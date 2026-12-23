@@ -30,7 +30,7 @@ A person who can't speak, sign or read taps pictures on a phone. An AI voice age
 
 | Who | What they see | What they do |
 |---|---|---|
-| **User** (deaf, speech-disabled, or can't talk right now) | Large pictures, a big emoji line saying what's happening and what to do, and the call as text | Taps the emergency, confirms location, answers picture questions, taps changes ("I can't breathe") |
+| **User** (deaf, speech-disabled, or can't talk right now) | Large pictures, big pictograms saying what's happening and what to do, and the call as text | Taps the emergency, confirms location, answers picture questions, taps changes ("I can't breathe") |
 | **AI agent** | Both sides | Talks with the operator in Urdu, like a person on the phone. It asks the user with pictures, keeps the user informed, and fills in the incident card |
 | **Operator** (a judge in the demo) | Live conversation log, incident card, approve/reject | Just speaks. The microphone stays on, and a short pause ends their turn |
 
@@ -52,7 +52,7 @@ The agent's rules:
 │   public/user.html     │   POST /start /tap            │   public/operator.html      │
 │  pictures, ✔ / ✖,      │ ──────────────┐   ┌────────── │  mic always on; a pause     │
 │  picture questions,    │               ▼   ▼           │  sends the turn (POST /talk)│
-│  emoji "what to do",   │        ┌─────────────────┐    │  log, incident card,        │
+│  pictures of what to do,   │        ┌─────────────────┐    │  log, incident card,        │
 │  the call as text      │ ◀ SSE ─│    server.js    │─SSE▶  approve/reject            │
 └────────────────────────┘ state  │ (one live call) │    └────────────────────────────┘
                                   └───────┬─────────┘ state + say
@@ -99,7 +99,7 @@ When the AI's words are blocked, the facts are still spoken and the operator log
 | Mode | Who writes the words |
 |---|---|
 | `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest |
-| `fixed` | The AI only sorts the question into a slot; code answers with one of 31 fixed sentences. A safe backup for the demo |
+| `fixed` | The AI only sorts the question into a slot; code answers with one of the fixed sentences. A safe backup for the demo |
 
 **How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). There is no WebSocket library, no WebRTC and no phone line. The operator page detects speech in the browser by watching the microphone level. When the operator pauses for 0.9 s, the clip is uploaded.
 
@@ -136,7 +136,7 @@ sequenceDiagram
 
 **What happens when things go wrong:**
 
-- **The user doesn't answer a picture question within 20 seconds.** The agent says "They could not answer that question."
+- **The user taps "don't know", or doesn't answer within 20 seconds.** If the operator was waiting for it, the agent says "They could not answer that question." The next question then comes up.
 - **Gemini fails or is too slow (over 8 s).** The agent falls back to the fixed sentences. If nothing was heard, it asks the operator to repeat.
 
 ---
@@ -169,7 +169,7 @@ Everything in the call is live. Nothing is pre-recorded.
 | What the agent says | Planned fresh by the AI each turn; the facts in it are fixed sentences |
 | The agent's voice | Each reply is spoken fresh by Uplift (or Azure) when it is said, and kept in memory only, never saved to disk |
 | Picture questions | The AI decides when to ask, and the user's phone shows them straight away |
-| The user's screen | Code writes an emoji line from the call's state, and the call is shown as text |
+| The user's screen | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text |
 | Urgent interruption, incident card, approval | Live |
 
 ---
@@ -181,16 +181,16 @@ The eleven items we promised to show:
 | # | Item | Status |
 |---|---|---|
 | 1 | Picture-based emergency selection with visual confirmation | ✅ |
-| 2 | Picture telling the user to get out if they can | ✅ (fire: 🏃 🚪, plus the emoji line) |
-| 3 | Location found and confirmed on the Lahore map | 🟡 GPS captured and sent; **no map yet** |
+| 2 | Picture telling the user to get out if they can | ✅ (fire: get low, run, door; plus what-to-do pictograms) |
+| 3 | Location found and confirmed on the Lahore map | ✅ GPS or a tapped pin, confirmed and correctable; operator sees GPS accuracy and whether it is confirmed |
 | 4 | AI explains the emergency in spoken Urdu and says it is an AI | ✅ live voice |
 | 5 | AI understands the operator's spoken Urdu questions | ✅ hands-free mic |
-| 6 | AI asks the user with a picture when it doesn't know | ✅ floor, people, injured, trapped, breathing |
+| 6 | AI asks the user with a picture when it doesn't know | ✅ floor, people, who needs help, conscious, breathing, heavy bleeding, injured, trapped. For medical and accident calls the first ones are asked while the phone rings |
 | 7 | Check that only confirmed facts are spoken | ✅ `composeReply`: the AI can't write a fact, tested by `npm test` |
 | 8 | Urgent "I can't breathe" interrupts | ✅ |
 | 9 | Sound recognition for a smoke alarm | ❌ not started |
 | 10 | Incident card filled in by the AI | ✅ basic |
-| 11 | Operator approval, status and simulated help on the map | 🟡 approval and status work; **no map or moving help** |
+| 11 | Operator approval, status and simulated help on the map | ✅ simulated ambulance moves to the flag on both maps after approval |
 
 ---
 
@@ -239,7 +239,10 @@ agent.test.js     Proves unconfirmed facts are asked, not guessed, and that the 
 speech.js         think(): Gemini hears + replies in live mode. understand(): slot only, for fixed mode.
                   tts(): Uplift → Azure → Gemini voice, in memory.
 server.js         HTTP routes, Server-Sent Events, live/fixed modes, the 20 s answer timer.
-public/user.html      The user's picture app, emoji "what to do" line, the call as text.
+public/user.html      The user's picture app, "what to do" pictograms, the call as text.
+public/icons.js       Pictograms (Font Awesome Free, CC BY 4.0).
+public/ui.css         The look of both pages: colours, type, layout.
+public/map.js         The map on both pages: pin, GPS accuracy, simulated ambulance.
 public/operator.html  The operator's screen: hands-free mic, conversation log, incident card.
 voices/           Only used by the last-resort Gemini voice.
 ```
@@ -252,7 +255,9 @@ voices/           Only used by the last-resort Gemini voice.
 | `GET /config` | both pages | Allowed emergencies, picture answers, voices, modes |
 | `POST /start` | user | Starts a call: emergency type and GPS |
 | `POST /accept` | operator | Picks up; the agent opens the call |
+| `POST /location` | user | GPS found after the call started, or a confirmed/corrected pin |
 | `POST /tap` | user | A confirmed fact (validated against the allowed values) |
+| `POST /skip` | user | "Don't know" to the picture question on screen |
 | `POST /talk` | operator | One turn of the operator's speech (audio) |
 | `POST /ask` | operator | A typed question, for testing without a microphone |
 | `POST /decision` | operator | Approve or reject help |
@@ -267,7 +272,7 @@ voices/           Only used by the last-resort Gemini voice.
 
 1. Add it to `QUESTIONS` and `FACT` in `agent.js`.
 2. Add its wording to `ASKING` in `agent.js`, and any new words to `ASKABLE`.
-3. Give it an icon in `user.html`.
+3. Give it a pictogram in `user.html` (shapes are in `icons.js`).
 4. Add a row in `operator.html`.
 
 ---
@@ -314,6 +319,8 @@ All in `.env` (never committed).
 - **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
 - **Voice quota.** Uplift's free plan is 10 minutes in total; Azure is the automatic backup.
 - **Speech detection is a simple level check.** In a loud room, raise the threshold (sensitivity slider) or use headphones.
+- **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
+- **The ambulance is simulated.** It moves in a straight line for one minute, from a made-up start point.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).
 - **Privacy.** Google's free tier may use requests to improve its products. Fine for a demo with fake emergencies, not for real calls.
 
@@ -324,9 +331,9 @@ All in `.env` (never committed).
 **Build order** (from the team brief; stop wherever time runs out):
 
 1. ~~Judge asks a question and the AI answers in Urdu~~ ✅ live conversation
-2. ~~Pictures, confirmed summary and location~~ ✅ (map still to do)
+2. ~~Pictures, confirmed summary and location~~ ✅ and map
 3. ~~AI asks the user when it doesn't know~~ ✅
-4. Lahore map with the character, flag and moving ambulance (Leaflet + OpenStreetMap)
+4. ~~Lahore map with the flag and moving ambulance (Leaflet + OpenStreetMap)~~ ✅ (character not done)
 5. Smoke-alarm detection in the browser (MediaPipe audio classifier), spoken as "not confirmed"
 6. Extras: small dashboard, special-needs picture, linking reports from the same place
 

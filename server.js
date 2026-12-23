@@ -20,7 +20,11 @@ const clients = new Set();
 const send = (event, data) => {
   for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
-const view = () => ({ ...state, screen: state.status === 'idle' ? '' : agent.screenLine(state) });
+// elapsed, not a clock time: the phones' clocks may disagree with the server's.
+const view = () => {
+  const line = state.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(state);
+  return { ...state, help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt }, screen: line.text, screenIcons: line.icons };
+};
 const publish = () => send('state', view());
 
 async function speak(lines, urgent = false) {
@@ -33,6 +37,14 @@ async function speak(lines, urgent = false) {
   publish();
 }
 
+// The user doesn't know, or ran out of time: tell the operator if they were waiting, and move on.
+async function skipQuestion() {
+  const say = agent.skip(state);
+  armWaitTimer();
+  publish();
+  if (say.length) await speak(say);
+}
+
 // If the user never answers, say so instead of leaving the operator hanging.
 function armWaitTimer() {
   clearTimeout(waitTimer);
@@ -40,8 +52,7 @@ function armWaitTimer() {
   if (!slot) return;
   waitTimer = setTimeout(() => {
     if (state.pending !== slot) return;
-    state.pending = null;
-    speak([agent.LINES.noAnswer]);
+    skipQuestion();
   }, ANSWER_WAIT_MS);
 }
 
@@ -58,7 +69,7 @@ async function live(event, fallback) {
       console.log(`  gate blocked (${blocked})`);
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
-    if (ask) state.pending = ask;
+    if (ask) agent.askUser(state, ask);
     await speak([say]);
     return r;
   } catch (e) {
@@ -83,12 +94,14 @@ async function handleQuestion(input) {
 }
 
 const routes = {
-  'POST /start': ({ emergency_type, lat, lng }) => {
+  'POST /start': ({ emergency_type, ...location }) => {
     clearTimeout(waitTimer);
     state = agent.newState();
     agent.tap(state, 'emergency_type', emergency_type); // validates the value
-    if (Number.isFinite(lat) && Number.isFinite(lng)) state.location = { lat, lng };
+    try { agent.setLocation(state, location); } catch {} // no usable location must never stop the call
     state.status = 'ringing';
+    agent.nextQuestion(state);
+    armWaitTimer();
     state.log.push({ who: 'user', text: `emergency: ${emergency_type}${state.location ? ', location shared' : ''}` });
     publish();
   },
@@ -97,19 +110,34 @@ const routes = {
     state.status = 'active';
     return mode === 'live' ? live({ intro: true }, () => agent.intro(state)) : speak(agent.intro(state));
   },
+  // GPS that arrived after the call started, or the user confirming or correcting their pin.
+  'POST /location': async (location) => {
+    if (state.status === 'idle') return;
+    const say = agent.setLocation(state, location);
+    if (location.confirmed) state.log.push({ who: 'user', text: 'location confirmed on the map' });
+    agent.sendHelp(state, Date.now());
+    publish(); // the map moves at once; the voice follows
+    if (say.length) await speak(say);
+  },
   'POST /tap': async ({ slot, value }) => {
-    const answersQuestion = state.pending === slot;
+    const answersQuestion = state.asks.includes(slot);
     const { say, urgent } = agent.tap(state, slot, value);
     state.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(); // clears the timer once the pending question is answered
     if (!say.length) return publish();
-    // Urgent taps skip the AI: the fixed, ready-made sentence cuts in instantly.
-    if (mode === 'live' && !urgent) await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
+    // Only an answer to the operator needs the AI's words. News, and above all urgent news, goes out
+    // at once as a fixed sentence.
+    publish();
+    if (mode === 'live' && answersQuestion && !urgent) await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
     else await speak(say, urgent);
   },
+  'POST /skip': ({ slot }) => { if (slot === state.pending) return skipQuestion(); }, // the user tapped "don't know"
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
   'POST /decision': ({ approve }) => {
+    if (state.status === 'idle') return;
     state.status = approve ? 'approved' : 'rejected';
+    if (!approve) state.help = null;
+    agent.sendHelp(state, Date.now());
     publish();
   },
   'POST /voice': ({ provider }) => {
@@ -166,6 +194,7 @@ createServer(async (req, res) => {
     // Static files: pages from public/, Gemini voice clips from voices/.
     const file = pathname === '/' ? 'public/user.html'
       : /^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname) ? `voices/${pathname.slice(7)}`
+      : /^\/leaflet\.(js|css)$/.test(pathname) ? `node_modules/leaflet/dist${pathname}`
       : /^\/[\w-]+\.(html|js|css)$/.test(pathname) ? `public${pathname}` : null;
     if (!file) return json(404, { error: 'not found' });
     const body = await readFile(new URL(file, import.meta.url));

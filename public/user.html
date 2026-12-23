@@ -4,136 +4,223 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bin Bole</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; min-height: 100vh; }
-  button { font-size: 64px; border: 4px solid #444; border-radius: 24px; background: #222; color: #fff; padding: 16px; cursor: pointer; }
-  button:active { transform: scale(.96); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
-  .grid button { aspect-ratio: 1; font-size: 96px; }
-  .big { font-size: 120px; margin: 24px 0 8px; }
-  .yes { background: #1b5e20; border-color: #4caf50; }
-  .no { background: #7f1010; border-color: #f44336; }
-  .row { display: flex; gap: 16px; justify-content: center; padding: 16px; }
-  .row button { flex: 1; }
-  #overlay { position: fixed; inset: 0; background: #000e; display: none; flex-direction: column; justify-content: center; }
-  .floors { display: flex; flex-direction: column; gap: 8px; width: 60%; margin: 0 auto; }
-  .floors button { font-size: 40px; padding: 8px; background: #37474f; }
-  .bar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; padding: 8px; background: #000; }
-  .bar button { flex: 1; font-size: 48px; }
-  [hidden] { display: none !important; }
-  #screen { font-size: 40px; margin: 8px 16px; line-height: 1.4; }
-  #said { font-size: 20px; color: #bbb; margin: 8px 16px 120px; direction: rtl; text-align: right; }
-  #said p { margin: 6px 0; }
-</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="stylesheet" href="/leaflet.css">
+<link rel="stylesheet" href="/ui.css">
+<script src="/leaflet.js"></script>
+<script src="/map.js"></script>
 </head>
-<body>
+<body class="phone">
 
 <!-- 1. Pick the emergency -->
-<section id="pick" class="grid"></section>
+<section id="pick">
+  <div class="wordmark">Bin Bole <span lang="ur">بن بولے</span></div>
+  <div class="signs" id="signs"></div>
+</section>
 
-<!-- 2. Confirm what was understood -->
+<!-- 2. Confirm what was understood, and where -->
 <section id="confirm" hidden>
-  <div class="big" id="confirmIcon"></div>
-  <div class="big" id="gps">📍⏳</div>
-  <div class="row">
-    <button class="no" onclick="show('pick')" aria-label="back">✖</button>
-    <button class="yes" onclick="start()" aria-label="confirm">✔</button>
+  <div class="band"><span id="confirmIcon"></span><span class="title" id="confirmTitle"></span><span class="state" id="gps"></span></div>
+  <div id="pinMap"></div>
+  <div class="pair">
+    <button class="no" onclick="cancel()" aria-label="back"><i data-icon="cross"></i></button>
+    <button class="yes" onclick="confirmPin()" aria-label="confirm"><i data-icon="check"></i></button>
   </div>
 </section>
 
 <!-- 3. Live: what is happening now -->
 <section id="live" hidden>
-  <div class="big"><span id="liveIcon"></span> 🚩</div>
-  <div class="big" id="statusIcon"></div>
-  <div class="big" id="exitHint" hidden>🏃 🚪</div>
-  <div id="screen" lang="ur" dir="rtl"></div>
-  <div id="said"></div>
+  <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><span class="state" id="statusIcon"></span></div>
+  <div id="liveMap"></div>
+  <div class="todo" aria-live="polite"><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
+  <div class="said" id="said"></div>
   <div class="bar">
-    <button class="no" onclick="tap('breathing','no')" aria-label="cannot breathe">🫁✖</button>
-    <button onclick="tap('injured','yes')" aria-label="injured">🩸</button>
-    <button onclick="tap('trapped','yes')" aria-label="trapped">🔒</button>
+    <span id="taps"></span>
+    <button id="fixPin" onclick="editPin()" aria-label="my location"><i data-icon="pin"></i></button>
   </div>
 </section>
 
 <!-- A picture question from the agent -->
-<div id="overlay"></div>
+<div id="overlay" role="dialog" aria-live="assertive"></div>
 
+<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
+
+<script src="/icons.js"></script>
 <script>
-const ICON = { fire: '🔥', medical: '🚑', accident: '💥', violence: '⚠️' };
-const Q_ICON = { floor: '🏢', people_count: '👥', injured: '🩸', trapped: '🔒', breathing: '🫁' };
-const STATUS = { ringing: '📞⏳', active: '📞', approved: '🚑 ➡️ 🚩', rejected: '❌' };
-const PEOPLE = { 1: '🧍', 2: '🧍🧍', 3: '🧍🧍🧍', 4: '🧍🧍🧍🧍+' };
+// Few words, in Urdu first: the user may not read, but someone beside them might.
+const KIND = { fire: ['آگ', 'Fire'], medical: ['طبیعت خراب', 'Medical'], accident: ['حادثہ', 'Accident'], violence: ['خطرہ', 'Danger'] };
+const ASK = { patient: 'مدد کس کو چاہیے؟', conscious: 'کیا ہوش میں ہے؟', bleeding: 'کیا خون زیادہ بہہ رہا ہے؟', floor: 'کون سی منزل؟', people_count: 'کتنے لوگ ہیں؟', injured: 'کیا کوئی زخمی ہے؟', trapped: 'کیا آپ پھنسے ہوئے ہیں؟', breathing: 'کیا سانس ٹھیک ہے؟' };
+const ASK_ICON = { patient: 'medical', conscious: 'lying', bleeding: 'bleeding', floor: 'building', people_count: 'people', injured: 'injured', trapped: 'trapped', breathing: 'lungs' };
+// The four things worth one tap during the call, by emergency: [question, answer, picture, label].
+const TAPS = {
+  breath: ['breathing', 'no', `<span class="struck">${icon('lungs')}</span>`, 'cannot breathe properly'],
+  out: ['conscious', 'no', icon('unconscious'), 'unconscious'],
+  blood: ['bleeding', 'yes', icon('bleeding'), 'heavy bleeding'],
+  hurt: ['injured', 'yes', icon('injured'), 'someone is injured'],
+  stuck: ['trapped', 'yes', icon('trapped'), 'trapped'],
+};
+const BAR = { fire: ['breath', 'hurt', 'stuck'], medical: ['breath', 'out', 'blood'], accident: ['out', 'blood', 'stuck'], violence: ['hurt', 'blood', 'stuck'] };
+// The person holding the phone, and someone beside them. The one who needs help is solid.
+const pair = (me) => `<span class="who"><span class="${me ? '' : 'faint'}">${icon('person')}${icon('phoneInHand')}</span><span class="${me ? 'faint' : ''}">${icon('person')}</span></span>`;
+const STATE_ICON = { ringing: 'call', active: 'phone', approved: 'check', rejected: 'cross' };
+const title = (kind) => `<span lang="ur">${KIND[kind][0]}</span>${KIND[kind][1]}`;
 const $ = (id) => document.getElementById(id);
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-let chosen, location_, questions, askedSlot;
+let chosen, questions, askedSlot, state = { status: 'idle' };
+let pin = null;      // where the user is, as far as this phone knows: { lat, lng, accuracy, byHand }
+let editing = false; // correcting the pin during a call
+let watch;
 
-function show(id) { for (const s of ['pick', 'confirm', 'live']) $(s).hidden = s !== id; }
+const pinMap = makeMap('pinMap', { onPick: ({ lat, lng }) => { pin = { lat, lng, byHand: true }; drawPin(); } });
+const liveMap = makeMap('liveMap');
+const inCall = () => state.status !== 'idle';
+
+function drawPin() {
+  pinMap.show(pin && { ...pin, confirmed: pin.byHand });
+  $('gps').innerHTML = icon(pin ? 'pin' : 'tap'); // no GPS: tap the map to say where you are
+  $('confirm').classList.remove('searching');
+}
+
+// Keep improving the fix until the user confirms a pin. GPS never moves one placed by hand.
+function findMe() {
+  if (watch !== undefined || !navigator.geolocation) return;
+  $('gps').innerHTML = icon('pin');
+  $('confirm').classList.add('searching');
+  watch = navigator.geolocation.watchPosition(({ coords }) => {
+    const { latitude: lat, longitude: lng, accuracy } = coords;
+    if (pin?.byHand || state.location?.confirmed || (pin && accuracy >= pin.accuracy)) return;
+    pin = { lat, lng, accuracy };
+    drawPin();
+    if (inCall()) post('/location', { lat, lng, accuracy }); // found after the call started: send it now
+  }, () => { if (!pin) drawPin(); }, { enableHighAccuracy: true, timeout: 10000 });
+}
+function stopFinding() { navigator.geolocation?.clearWatch(watch); watch = undefined; }
+
+function show(id) { for (const s of ['pick', 'confirm', 'live']) $(s).hidden = s !== id; (id === 'confirm' ? pinMap : id === 'live' ? liveMap : null)?.resize(); }
 
 fetch('/config').then((r) => r.json()).then((cfg) => {
   questions = cfg.questions;
   for (const e of cfg.emergencies) {
     const b = document.createElement('button');
-    b.textContent = ICON[e];
+    b.className = 'sign';
+    b.dataset.kind = e;
+    b.innerHTML = `${icon(e)}<span lang="ur">${KIND[e][0]}</span><small>${KIND[e][1]}</small>`;
     b.onclick = () => choose(e);
-    $('pick').append(b);
+    $('signs').append(b);
   }
 });
 
-function choose(e) {
-  chosen = e;
-  $('confirmIcon').textContent = ICON[e];
-  show('confirm');
-  navigator.geolocation?.getCurrentPosition(
-    (p) => { location_ = { lat: p.coords.latitude, lng: p.coords.longitude }; $('gps').textContent = '📍✔'; },
-    () => { $('gps').textContent = '📍❓'; },
-    { enableHighAccuracy: true, timeout: 10000 });
+function heading(kind) {
+  $('confirm').dataset.kind = kind;
+  $('confirmIcon').innerHTML = icon(kind);
+  $('confirmTitle').innerHTML = title(kind);
 }
 
-function start() { post('/start', { emergency_type: chosen, ...location_ }); }
+function choose(e) {
+  chosen = e;
+  heading(e);
+  show('confirm');
+  pin ? drawPin() : findMe();
+}
+
+// Tick: start the call, or send the corrected pin. Works without a location too: help must never wait for GPS.
+function confirmPin() {
+  const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
+  if (place) stopFinding();
+  if (!editing) return post('/start', { emergency_type: chosen, ...place });
+  editing = false;
+  show('live');
+  if (place) post('/location', place);
+}
+function editPin() {
+  editing = true;
+  if (state.location && !pin?.byHand) pin = { ...state.location };
+  heading(state.facts.emergency_type);
+  drawPin();
+  show('confirm');
+}
+function cancel() {
+  if (!editing) return show('pick');
+  editing = false;
+  pin = state.location && { ...state.location }; // forget the move
+  show('live');
+}
 function tap(slot, value) { navigator.vibrate?.(80); post('/tap', { slot, value }); }
 
 function ask(slot) {
   const o = $('overlay');
-  o.innerHTML = `<div class="big">${Q_ICON[slot]}</div>`;
-  const add = (parent, label, value, cls = '') => {
+  o.innerHTML = `<div class="asked">${icon(ASK_ICON[slot])}<span lang="ur">${ASK[slot]}</span></div>`;
+  const add = (label, value, cls = '', name = value) => {
     const b = document.createElement('button');
-    b.textContent = label;
+    b.innerHTML = label;
     b.className = cls;
+    b.ariaLabel = name;
     b.onclick = () => tap(slot, value);
-    parent.append(b);
+    box.append(b);
   };
   const box = document.createElement('div');
   if (slot === 'floor') {
-    box.className = 'floors';
-    for (const v of [...questions.floor].reverse()) add(box, v === '6' ? '6+' : v, v);
+    box.className = 'tower';
+    for (const v of [...questions.floor].reverse()) add(`<b>${v === '6' ? '6+' : v}</b>`, v);
   } else if (slot === 'people_count') {
-    box.className = 'grid';
-    for (const v of questions.people_count) add(box, PEOPLE[v], v);
+    box.className = 'crowd';
+    for (const v of questions.people_count) add(icon('person').repeat(v) + (v === '4' ? '<b>+</b>' : ''), v);
+  } else if (slot === 'patient') {
+    box.className = 'crowd two';
+    add(pair(true), 'me', '', 'me');
+    add(pair(false), 'other', '', 'someone else');
+  } else if (slot === 'conscious') {
+    box.className = 'pair';
+    add(icon('unconscious'), 'no', 'no', 'unconscious');
+    add(icon('awake'), 'yes', 'yes', 'awake');
   } else {
-    box.className = 'row';
-    add(box, '✖', 'no', 'no');
-    add(box, '✔', 'yes', 'yes');
+    box.className = 'pair';
+    add(icon('cross'), 'no', 'no');
+    add(icon('check'), 'yes', 'yes');
   }
   o.append(box);
+  const unsure = document.createElement('button');
+  unsure.className = 'unsure';
+  unsure.innerHTML = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
+  unsure.onclick = () => post('/skip', { slot });
+  o.append(unsure);
   o.style.display = 'flex';
   navigator.vibrate?.([200, 100, 200]);
 }
 
-new EventSource('/events').addEventListener('state', (e) => {
+const es = new EventSource('/events');
+es.onerror = () => document.body.classList.add('offline'); // the browser keeps retrying by itself
+es.onopen = () => document.body.classList.remove('offline');
+es.addEventListener('state', (e) => {
   const s = JSON.parse(e.data);
-  if (s.status === 'idle') { if ($('live').hidden === false) show('pick'); }
-  else {
-    show('live');
-    $('liveIcon').textContent = ICON[s.facts.emergency_type];
-    $('statusIcon').textContent = STATUS[s.status];
-    $('exitHint').hidden = !!s.screen || s.facts.emergency_type !== 'fire';
-    $('screen').textContent = s.screen ?? '';
+  const wasInCall = inCall();
+  state = s;
+  if (s.status === 'idle') {
+    if (wasInCall) { stopFinding(); pin = null; editing = false; pinMap.show(null); show('pick'); }
+    liveMap.show(null); liveMap.drive(null);
+  } else {
+    if (!editing && $('live').hidden) show('live');
+    liveMap.show(s.location, { follow: !s.help });
+    liveMap.drive(s.help);
+    $('fixPin').className = s.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
+    $('live').dataset.kind = s.facts.emergency_type;
+    $('live').className = s.status;
+    $('taps').innerHTML = BAR[s.facts.emergency_type].map((k) => {
+      const [slot, value, picture, label] = TAPS[k];
+      const sent = s.facts[slot] === value;
+      return `<button class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}" onclick="tap('${slot}','${value}')">${picture}</button>`;
+    }).join('');
+    $('liveIcon').innerHTML = icon(s.facts.emergency_type);
+    $('liveTitle').innerHTML = title(s.facts.emergency_type);
+    $('statusIcon').innerHTML = icon(STATE_ICON[s.status]);
+    $('todoIcons').innerHTML = s.screenIcons.map(icon).join('');
+    $('screen').textContent = s.screen;
     // The call, as text: the user can't hear it, so show the last few lines.
     const esc = (t) => t.replace(/</g, '&lt;');
-    $('said').innerHTML = s.log.filter((l) => l.who === 'operator' || l.who === 'ai').slice(-3)
-      .map((l) => `<p>${l.who === 'ai' ? '🤖' : '🎧'} ${esc(l.text)}</p>`).join('');
+    $('said').innerHTML = s.log.filter((l) => l.who === 'operator' || l.who === 'ai').slice(-2)
+      .map((l) => `<p lang="ur">${icon(l.who === 'ai' ? 'voice' : 'headset')}<span>${esc(l.text)}</span></p>`).join('');
   }
   if (s.pending !== askedSlot) {
     askedSlot = s.pending;

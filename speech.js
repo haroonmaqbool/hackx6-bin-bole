@@ -26,7 +26,10 @@ Pick the slot it asks about:
 - emergency_type: what happened, what is the emergency (kya hua hai?)
 - floor: which floor or storey (kaunsi manzil par?)
 - people_count: how many people (kitne log hain?)
-- injured: is anyone hurt or bleeding (koi zakhmi hai?)
+- injured: is anyone hurt (koi zakhmi hai?)
+- bleeding: is there heavy bleeding (khoon beh raha hai?)
+- conscious: is the person awake, conscious, responding (hosh mein hai? behosh hai?)
+- patient: who needs help, the caller or someone else (mareez kaun hai? aap ko kya hua ya kisi aur ko?)
 - trapped: is anyone stuck, can they get out (koi phansa hua hai?)
 - breathing: are they breathing, can they breathe (saans le rahe hain?)
 - location: where are they, address, area, landmark (kahan par hain?)
@@ -80,6 +83,7 @@ You are talking to a human emergency operator. The deaf person answers you only 
 Your reply has two parts, and code joins them:
 - facts: the names of the confirmed facts to say now. Code speaks each one's sentence. Pick only what was asked, not the whole story.
 - talk: your own few words around them, like a calm, polite Pakistani person on the phone: simple everyday Urdu, one short sentence, Urdu script. It may be empty when the facts are enough.
+What you can ask the person, by name: floor, people_count, trapped, breathing, injured = is anyone hurt, bleeding = heavy bleeding, conscious = awake or unconscious, patient = who needs help, the caller or someone else.
 Hard rules:
 - talk must never contain a fact, a number, advice, or a yes/no about the emergency. Never say "ہاں" or agree with what the operator suggests. If talk contains anything like that it is thrown away.
 - If the operator asks about something you can ask the person (${Object.keys(QUESTIONS).join(', ')}) and it isn't confirmed, set ask to it, and let talk say you are asking them, e.g. "ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔"
@@ -103,7 +107,7 @@ export async function think(state, event) {
 Confirmed facts (name: the sentence code will speak):
 ${confirmed(state).map((f) => '- ' + f).join('\n')}
 Call status: ${state.status}.
-${state.pending ? `You are still waiting for the person to answer about: ${state.pending}.` : ''}
+${state.asks.length ? `You are still waiting for the person to answer about: ${state.asks.join(', ')}.` : ''}
 
 Conversation so far:
 ${history}

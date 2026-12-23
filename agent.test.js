@@ -133,8 +133,103 @@ assert.ok(agent.composeReply(call({ ...fire, injured: 'yes' }), { talk: '', fact
 assert.equal(agent.composeReply(call(fire), { talk: 'وہ گلبرگ میں ہیں۔', facts: [], ask: null, slot: 'other' }).say, LINES.other);
 
 // The user's phone: help is only shown after approval, and a trapped person isn't told to leave.
-for (const status of ['ringing', 'active', 'rejected']) assert.ok(!agent.screenLine(call(fire, status)).includes('🚑'), status);
-assert.ok(agent.screenLine(call(fire, 'approved')).includes('🚑'));
-assert.ok(agent.screenLine(call(fire)).includes('🚪'));
-assert.ok(!agent.screenLine(call({ ...fire, trapped: 'yes' })).includes('🚪'));
+const shows = (state, name) => agent.screenLine(state).icons.includes(name);
+for (const status of ['ringing', 'active', 'rejected']) assert.ok(!shows(call(fire, status), 'ambulance'), status);
+assert.ok(shows(call(fire, 'approved'), 'ambulance'));
+assert.ok(shows(call(fire), 'door'));
+assert.ok(!shows(call({ ...fire, trapped: 'yes' }), 'door'));
 console.log('gate ok');
+
+// --- Location: never invented, the user's pin beats GPS, and the operator hears about changes.
+{
+  const home = { lat: 31.5204, lng: 74.3587 }, near = { lat: 31.52041, lng: 74.35871 }, away = { lat: 31.5304, lng: 74.3587 };
+  const s = call(fire, 'ringing');
+  assert.deepEqual(agent.setLocation(s, { ...home, accuracy: 30 }), []); // silent before pickup
+  assert.deepEqual(s.location, { ...home, accuracy: 30, confirmed: false });
+  assert.ok(intro(s).includes(LINES.locationGps)); // says it is not confirmed yet
+
+  s.status = 'active';
+  assert.deepEqual(agent.setLocation(s, { ...near, accuracy: 10 }), []); // a sharper GPS fix is not news
+  assert.ok(agent.setLocation(s, { ...near, confirmed: true }).includes(LINES.location)); // confirming is
+  assert.ok(agent.composeReply(s, { talk: '', facts: [], ask: null, slot: 'location' }).say.includes(LINES.location));
+  assert.deepEqual(agent.setLocation(s, { ...away, accuracy: 5 }), []); // GPS can't move a confirmed pin
+  assert.equal(s.location.lat, near.lat);
+  assert.ok(agent.setLocation(s, { ...away, confirmed: true }).includes(LINES.locationMoved));
+  assert.equal(s.location.lat, away.lat);
+
+  for (const bad of [{ lat: 91, lng: 0 }, { lat: 0, lng: 181 }, { lat: '31', lng: 74 }, { lat: NaN, lng: 74 }, {}]) assert.throws(() => agent.setLocation(s, bad));
+  assert.equal(s.location.lat, away.lat); // a bad one changes nothing
+
+  const late = call(fire); // GPS arrives after the operator picked up
+  assert.ok(agent.setLocation(late, home).includes(LINES.locationGps));
+}
+// The (simulated) ambulance sets off only once a human approved and there is somewhere to go.
+{
+  const s = call(fire);
+  agent.sendHelp(s, 1000);
+  assert.equal(s.help, null);
+  s.status = 'approved';
+  agent.sendHelp(s, 1000);
+  assert.equal(s.help, null);
+  agent.setLocation(s, { lat: 31.5204, lng: 74.3587, confirmed: true });
+  agent.sendHelp(s, 2000);
+  assert.equal(s.help.startedAt, 2000);
+  agent.sendHelp(s, 9000);
+  assert.equal(s.help.startedAt, 2000); // approving twice doesn't restart it
+}
+console.log('location ok');
+
+// --- Questions: asked early, one at a time, never swapped under the user's finger, never lost.
+{
+  const start = (kind) => { const s = newState(); tap(s, 'emergency_type', kind); s.status = 'ringing'; agent.nextQuestion(s); return s; };
+  // Medical: the app asks the dispatcher's first questions while the phone is still ringing.
+  const s = start('medical');
+  assert.equal(s.pending, 'patient');
+  assert.deepEqual(tap(s, 'patient', 'other').say, []); // silent before pickup
+  assert.equal(s.pending, 'conscious');
+  tap(s, 'conscious', 'no');
+  assert.equal(s.pending, 'breathing');
+  // The opening gives life-threatening facts before the others.
+  const order = intro(s);
+  assert.ok(order.findIndex((l) => l.includes('بے ہوش')) < order.findIndex((l) => l.includes('کسی اور')));
+
+  // The operator asks something else: it waits its turn, then comes before the app's own questions.
+  s.status = 'active';
+  agent.answer(s, 'floor');
+  assert.equal(s.pending, 'breathing');
+  agent.answer(s, 'people_count');
+  // "Don't know" to the app's own question says nothing.
+  assert.deepEqual(agent.skip(s), []);
+  assert.equal(s.pending, 'floor');
+  // Answering the operator is a plain answer; the next one they asked is not lost.
+  assert.deepEqual(tap(s, 'floor', '2').say, ['وہ دوسری منزل پر ہیں۔']);
+  assert.equal(s.pending, 'people_count');
+  // "Don't know" to the operator's question is reported.
+  assert.deepEqual(agent.skip(s), [LINES.noAnswer]);
+  assert.equal(s.pending, 'bleeding');
+  // The app's own question, answered mid-call: news, and urgent if life-threatening.
+  const b = tap(s, 'bleeding', 'yes');
+  assert.ok(b.urgent && b.say.length === 2);
+  assert.equal(s.pending, null);
+  // Skipped before, but now the operator asks: ask the user again.
+  agent.answer(s, 'breathing');
+  assert.equal(s.pending, 'breathing');
+
+  // Get out or stay hidden first: nothing pops up on its own.
+  assert.equal(start('fire').pending, null);
+  assert.equal(start('violence').pending, null);
+  assert.equal(agent.skip(start('fire')).length, 0);
+}
+// "Unconscious?" is now asked properly, and never answered without a tap.
+{
+  const r = agent.composeReply(call({ emergency_type: 'medical' }), { talk: 'میں ان سے پوچھ رہا ہوں کہ کیا وہ بے ہوش ہیں۔', facts: [], ask: 'conscious', slot: 'conscious' });
+  assert.equal(r.ask, 'conscious');
+  assert.equal(r.blocked, null);
+  assert.ok(agent.composeReply(call({ emergency_type: 'medical' }), { talk: 'میں پوچھ رہا ہوں، وہ بے ہوش ہیں۔', facts: [], ask: 'conscious', slot: 'conscious' }).blocked);
+}
+// Every question has everything it needs to be asked and spoken.
+for (const [slot, values] of Object.entries(agent.QUESTIONS)) {
+  assert.equal(agent.composeReply(call(fire), { talk: '', facts: [], ask: slot, slot }).ask, slot);
+  for (const v of values) assert.ok(tap(call(fire), slot, v).say.length, `${slot}=${v}`);
+}
+console.log('questions ok');

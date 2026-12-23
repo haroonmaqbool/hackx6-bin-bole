@@ -6,6 +6,9 @@ export const EMERGENCIES = ['fire', 'medical', 'accident', 'violence'];
 
 // What the user can be asked with pictures, and the answers they can tap.
 export const QUESTIONS = {
+  patient: ['me', 'other'], // who needs help
+  conscious: ['yes', 'no'],
+  bleeding: ['yes', 'no'], // heavily
   floor: ['0', '1', '2', '3', '4', '5', '6'],
   people_count: ['1', '2', '3', '4'],
   injured: ['yes', 'no'],
@@ -19,11 +22,13 @@ export const SLOTS = ['emergency_type', ...Object.keys(QUESTIONS), 'location', '
 export const LINES = {
   intro: 'السلام علیکم۔ میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔',
   location: 'ان کا مقام نقشے پر بھیج دیا گیا ہے۔',
+  locationGps: 'ان کے فون کا مقام نقشے پر بھیج دیا گیا ہے۔ انہوں نے ابھی اس کی تصدیق نہیں کی۔',
+  locationMoved: 'انہوں نے نقشے پر اپنا مقام درست کیا ہے۔ براہ کرم نیا مقام دیکھیں۔',
   noLocation: 'ان کا مقام ابھی معلوم نہیں ہے۔',
   ai: 'جی، میں ایک اے آئی ہوں۔ میں صرف وہی بتاتا ہوں جس کی اس شخص نے تصویروں سے تصدیق کی ہے۔',
   wait: 'ایک لمحہ، میں ان سے تصویر کے ذریعے پوچھ رہا ہوں۔',
   noAnswer: 'وہ اس سوال کا جواب نہیں دے سکے۔',
-  other: 'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، زخمی، پھنسے ہونے اور سانس کے بارے میں پوچھ سکتا ہوں۔',
+  other: 'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، ہوش، سانس، خون بہنے، زخمی اور پھنسے ہونے کے بارے میں پوچھ سکتا ہوں۔',
   repeat: 'معذرت، سمجھ نہیں آیا۔ براہ کرم دوبارہ بتائیں۔',
 };
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
@@ -54,7 +59,10 @@ const FACT = {
   },
   injured: { yes: 'کوئی زخمی ہے۔', no: 'کوئی زخمی نہیں ہے۔' },
   trapped: { yes: 'وہ پھنسے ہوئے ہیں اور باہر نہیں نکل سکتے۔', no: 'وہ پھنسے ہوئے نہیں ہیں۔' },
-  breathing: { yes: 'وہ ٹھیک سے سانس لے رہے ہیں۔', no: 'انہیں سانس لینے میں مشکل ہو رہی ہے۔' },
+  breathing: { yes: 'وہ ٹھیک سے سانس لے رہے ہیں۔', no: 'انہیں ٹھیک سے سانس نہیں آ رہی۔' }, // covers both hard breathing and none, as dispatchers ask it
+  patient: { me: 'مدد اسی شخص کو چاہیے جو یہ تصویریں دبا رہا ہے۔', other: 'مدد کسی اور شخص کو چاہیے۔' },
+  conscious: { yes: 'متاثرہ شخص ہوش میں ہے۔', no: 'متاثرہ شخص بے ہوش ہے۔' },
+  bleeding: { yes: 'خون بہت زیادہ بہہ رہا ہے۔', no: 'خون زیادہ نہیں بہہ رہا۔' },
 };
 
 // The gate: a fact sentence exists only for a slot and value from the lists above.
@@ -64,28 +72,70 @@ function factLine(slot, value) {
   return line;
 }
 
-const isUrgent = (slot, value) => slot === 'breathing' && value === 'no';
+// Signs that can kill in minutes: they interrupt, and come first in the opening.
+const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes' };
+const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
 
-export const newState = () => ({ status: 'idle', facts: {}, location: null, pending: null, log: [] });
+// What a dispatcher asks first, so the app asks it while the phone is still ringing.
+// Nothing for fire or violence: getting out or staying hidden comes before answering pictures.
+const FIRST_QUESTIONS = {
+  medical: ['patient', 'conscious', 'breathing', 'bleeding'],
+  accident: ['people_count', 'conscious', 'bleeding', 'trapped'],
+};
+
+export const newState = () => ({ status: 'idle', facts: {}, location: null, help: null, pending: null, asks: [], skipped: [], log: [] });
+
+// pending: the picture question on the user's screen. asks: what the operator is waiting to hear.
+// The one on screen stays until it is answered or skipped, so it never changes under a finger.
+export function nextQuestion(state) {
+  const open = (slot) => !Object.hasOwn(state.facts, slot);
+  state.asks = state.asks.filter(open);
+  if (state.pending && open(state.pending)) return;
+  state.pending = state.asks[0]
+    ?? (FIRST_QUESTIONS[state.facts.emergency_type] ?? []).find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
+}
+
+// The operator wants to know: ask the user, after whatever is on their screen now.
+export function askUser(state, slot) {
+  state.skipped = state.skipped.filter((s) => s !== slot);
+  if (!state.asks.includes(slot)) state.asks.push(slot);
+  nextQuestion(state);
+}
+
+// The user doesn't know, or didn't answer in time. Returns what to tell the operator.
+export function skip(state) {
+  const slot = state.pending;
+  if (!slot) return [];
+  const asked = state.asks.includes(slot);
+  state.asks = state.asks.filter((s) => s !== slot);
+  state.skipped.push(slot);
+  state.pending = null;
+  nextQuestion(state);
+  return asked ? [LINES.noAnswer] : [];
+}
+
+// Life-threatening facts first, then in the order they were tapped.
+const byUrgency = (state) => Object.keys(state.facts).sort((a, b) => isUrgent(b, state.facts[b]) - isUrgent(a, state.facts[a]));
+
+const locationLine = ({ location }) => (!location ? LINES.noLocation : location.confirmed ? LINES.location : LINES.locationGps);
 
 // What the agent says when the operator picks up.
 export function intro(state) {
-  const { emergency_type, ...rest } = state.facts;
   return [
     LINES.intro,
-    factLine('emergency_type', emergency_type),
-    state.location ? LINES.location : LINES.noLocation,
-    ...Object.entries(rest).map(([slot, value]) => factLine(slot, value)),
+    factLine('emergency_type', state.facts.emergency_type),
+    locationLine(state),
+    ...byUrgency(state).filter((slot) => slot !== 'emergency_type').map((slot) => factLine(slot, state.facts[slot])),
   ];
 }
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
-  if (slot === 'location') return { say: [state.location ? LINES.location : LINES.noLocation] };
+  if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {
-    state.pending = slot; // ponytail: one open question at a time; a new one replaces it
+    askUser(state, slot);
     return { say: [LINES.wait], ask: slot };
   }
   return { say: [LINES.other] };
@@ -96,14 +146,40 @@ export function tap(state, slot, value) {
   const allowed = slot === 'emergency_type' ? EMERGENCIES : QUESTIONS[slot];
   if (!allowed?.includes(value)) throw new Error(`bad tap ${slot}=${value}`);
   const changed = state.facts[slot] !== value;
-  const wasAsked = state.pending === slot;
+  const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
   state.facts[slot] = value;
-  if (wasAsked) state.pending = null;
+  nextQuestion(state);
   const urgent = isUrgent(slot, value);
   // Before the operator picks up, facts wait for intro().
   if (!['active', 'approved'].includes(state.status) || (!changed && !wasAsked)) return { say: [], urgent: false };
   const line = factLine(slot, value);
   return { say: wasAsked ? [line] : [urgent ? URGENT : UPDATE, line], urgent };
+}
+
+const metres = (a, b) => {
+  const rad = Math.PI / 180;
+  return 6371000 * Math.hypot((a.lat - b.lat) * rad, (a.lng - b.lng) * rad * Math.cos(a.lat * rad));
+};
+
+// Where the user is: from GPS (unconfirmed) or a pin they confirmed. Returns what to tell the operator.
+// GPS never moves a pin the user confirmed.
+export function setLocation(state, { lat, lng, accuracy, confirmed }) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('bad location');
+  const old = state.location;
+  if (old?.confirmed && !confirmed) return [];
+  state.location = { lat, lng, accuracy: Number.isFinite(accuracy) && accuracy > 0 ? accuracy : null, confirmed: confirmed === true };
+  if (!['active', 'approved'].includes(state.status)) return [];
+  if (!old) return [UPDATE, locationLine(state)];
+  if (!confirmed) return []; // a sharper GPS fix: the map shows it, no need to interrupt
+  if (metres(old, state.location) > 25) return [UPDATE, LINES.locationMoved];
+  return old.confirmed ? [] : [UPDATE, LINES.location];
+}
+
+// Demo only: a pretend ambulance sets off from about 2 km away once a human approved.
+export function sendHelp(state, now) {
+  if (state.status !== 'approved' || !state.location || state.help) return;
+  const { lat, lng } = state.location;
+  state.help = { from: { lat: lat + 0.014, lng: lng - 0.014 }, startedAt: now, duration: 60000 };
 }
 
 // Every sentence the agent can ever say, so the voices can be made in advance.
@@ -121,7 +197,7 @@ export const confirmed = (state) =>
   Object.entries({ ...state.facts, location: null }).map(([slot, value]) => `${slot}: ${sentence(state, slot, value)}`);
 
 const sentence = (state, slot, value = state.facts[slot]) =>
-  slot === 'location' ? (state.location ? LINES.location : LINES.noLocation) : factLine(slot, value);
+  slot === 'location' ? locationLine(state) : factLine(slot, value);
 const known = (state, slot) => slot === 'location' || Object.hasOwn(state.facts, slot);
 
 const list = (s) => new Set(s.trim().split(/\s+/));
@@ -135,7 +211,7 @@ const SMALL_TALK = list(`
   تصویر تصویروں تصویری فون لائن رابطے کال بارے تصدیق اطلاع معلومات ملتے ملتا ملے ملی ہی آواز صاف`);
 // Allowed only in a clause that asks: "I'm asking them whether…".
 const ASKABLE = list(`
-  کیا کتنے کتنی کون کونسی کس سی سا یا کوئی وہاں منزل فلور لوگ افراد زخمی پھنسے پھنسا ہوئے ہوا باہر نکل سانس لے رہے ٹھیک لینے مشکل موجود`);
+  کیا کتنے کتنی کون کونسی کس سی سا یا کوئی وہاں منزل فلور لوگ افراد زخمی پھنسے پھنسا ہوئے ہوا باہر نکل ہوش بے خون بہہ زیادہ بہت مدد چاہیے مریض متاثرہ سانس لے رہے ٹھیک لینے مشکل موجود`);
 const QUESTION = /(^| )(کیا|کتنے|کتنی|کون|کونسی|کس)( |$)/;
 // "Not" is only for what the agent can't know, hear or say.
 const CANNOT = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا|سن|سنائی|بول|بتا|جواب)( |$)/;
@@ -150,6 +226,9 @@ const clean = (s) => s.normalize('NFC')
 // What the operator is told when a picture question goes out, so they know exactly what is being
 // asked. The key is the word the AI's own version must contain to be used instead.
 const ASKING = {
+  patient: ['مدد', 'مدد کس کو چاہیے'],
+  conscious: ['ہوش', 'کیا متاثرہ شخص ہوش میں ہے'],
+  bleeding: ['خون', 'کیا خون زیادہ بہہ رہا ہے'],
   floor: ['منزل', 'وہ کس منزل پر ہیں'],
   people_count: ['لوگ', 'وہاں کتنے لوگ ہیں'],
   injured: ['زخمی', 'کیا کوئی زخمی ہے'],
@@ -184,7 +263,7 @@ export function composeReply(state, plan, event = {}) {
   if (blocked) talk = '';
 
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
-  const wanted = event.intro ? ['emergency_type', 'location', ...Object.keys(state.facts)]
+  const wanted = event.intro ? ['emergency_type', 'location', ...byUrgency(state)]
     : [event.slot ?? plan.slot, ...(plan.facts ?? [])];
   const facts = [...new Set(wanted)].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot));
 
@@ -202,11 +281,13 @@ export function composeReply(state, plan, event = {}) {
   return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, blocked };
 }
 
-// The big line on the user's phone. Written by code, so it can't promise help or give new advice.
+// What the user's phone tells them to do: pictograms (names from public/icons.js) and a short line.
+// Written by code, so it can't promise help or give new advice.
 export function screenLine(state) {
-  if (state.status === 'approved') return '🚑 ➡️ 🚩 مدد منظور ہو گئی ہے';
-  if (state.status === 'rejected') return '❌ درخواست منظور نہیں ہوئی';
-  if (state.pending) return '❓ 👆 تصویر چنیں';
-  if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes') return '🔥 ⬇️ 🏃 🚪 جھک کر باہر نکلیں';
-  return '📞 ⏳ بات ہو رہی ہے';
+  const line = (icons, text) => ({ icons, text });
+  if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے');
+  if (state.status === 'rejected') return line(['cross'], 'درخواست منظور نہیں ہوئی');
+  if (state.pending) return line(['tap'], 'تصویر چنیں');
+  if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes') return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
+  return line(['call'], 'بات ہو رہی ہے');
 }

@@ -3,64 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bin Bole · Operator</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f4f4; color: #111; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #b71c1c; color: #fff; }
-  main { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px; }
-  .panel { background: #fff; border-radius: 12px; padding: 16px; }
-  #ring { display: none; text-align: center; font-size: 24px; }
-  #ring button { font-size: 24px; padding: 16px 40px; background: #2e7d32; color: #fff; border: 0; border-radius: 12px; }
-  #mic { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 12px; background: #e3f2fd; font-size: 20px; }
-  #mic.rec { background: #ffcdd2; }
-  #level { flex: 1; height: 10px; background: #ddd; border-radius: 5px; overflow: hidden; }
-  #meter { height: 100%; width: 0; background: #1565c0; }
-  #log { list-style: none; padding: 0; max-height: 50vh; overflow: auto; }
-  #log li { padding: 8px 12px; margin: 6px 0; border-radius: 8px; font-size: 20px; }
-  #log li.ai { background: #e8f5e9; direction: rtl; text-align: right; }
-  #log li.operator { background: #e3f2fd; }
-  #log li.user { background: #fff3e0; }
-  #log li.gate { background: #fce4ec; font-size: 15px; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 6px 4px; border-bottom: 1px solid #eee; }
-  td:first-child { color: #666; }
-  .urgent { color: #c62828; font-weight: bold; }
-  .actions { display: flex; gap: 8px; margin-top: 12px; }
-  .actions button { flex: 1; padding: 12px; font-size: 18px; border: 0; border-radius: 8px; color: #fff; }
-  #hint { color: #666; font-size: 14px; }
-</style>
+<title>Bin Bole Operator</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="stylesheet" href="/leaflet.css">
+<link rel="stylesheet" href="/ui.css">
+<script src="/leaflet.js"></script>
+<script src="/map.js"></script>
 </head>
-<body>
-<header><strong>Bin Bole · Operator</strong><span id="status"></span><span>Agent <select id="mode" onchange="post('/mode',{mode:this.value})"></select> Voice <select id="voice" onchange="post('/voice',{provider:this.value})"></select> <button onclick="post('/reset')">Reset</button></span></header>
+<body class="desk">
+<header>
+  <strong>Bin Bole</strong><span id="status">Connecting</span>
+  <span class="tools">
+    <label>Agent <select id="mode" onchange="post('/mode',{mode:this.value})"></select></label>
+    <label>Voice <select id="voice" onchange="post('/voice',{provider:this.value})"></select></label>
+    <button onclick="post('/reset')"><i data-icon="reset"></i>New call</button>
+  </span>
+</header>
 <main>
-  <div>
-    <div class="panel" id="ring">📞 Incoming Bin Bole call<br><br><button onclick="accept()">Accept</button></div>
-    <div class="panel">
-      <div id="mic"><span id="micState">🎙️ Accept the call to turn on the microphone</span><div id="level"><div id="meter"></div></div>
-        <label style="font-size:13px">sensitivity <input id="sens" type="range" min="1" max="10" value="5"></label>
-        <button id="mute" onclick="muted = !muted; this.textContent = muted ? 'Unmute' : 'Mute'">Mute</button></div>
-      <form id="typed" style="margin-top:8px;display:flex;gap:8px">
-        <input id="q" placeholder="Or type a question to test, e.g. kaunsi manzil par?" style="flex:1;padding:8px;font-size:16px">
-        <button>Ask</button>
+  <div class="panel">
+    <div id="ring"><i data-icon="call"></i><div>Incoming call<small>An AI is calling for someone who cannot speak</small></div><button onclick="accept()">Accept</button></div>
+    <ul id="log"></ul>
+    <div class="talk">
+      <div id="mic"><i data-icon="mic"></i><span id="micState">Microphone turns on when you accept</span><div id="level"><div id="meter"></div></div>
+        <label>Sensitivity <input id="sens" type="range" min="1" max="10" value="5"></label>
+        <button class="quiet" id="mute" onclick="muted = !muted; this.textContent = muted ? 'Unmute' : 'Mute'">Mute</button></div>
+      <form id="typed">
+        <input id="q" aria-label="Type a question" placeholder="Or type a question: kaunsi manzil par?">
+        <button class="quiet">Ask</button>
       </form>
       <div id="hint"></div>
-      <ul id="log"></ul>
     </div>
   </div>
-  <div class="panel">
-    <h3>Incident card</h3>
-    <table id="card"></table>
+  <div class="panel incident" id="incident">
+    <div class="band"><span id="kindIcon"></span><span class="title" id="kind"></span></div>
+    <dl id="card" style="margin:0"></dl>
+    <div id="map"></div>
+    <div id="mapNote"></div>
     <div class="actions">
-      <button style="background:#2e7d32" onclick="post('/decision',{approve:true})">Approve help</button>
-      <button style="background:#757575" onclick="post('/decision',{approve:false})">Reject</button>
+      <button class="yes" id="approve" onclick="post('/decision',{approve:true})"><i data-icon="ambulance"></i>Approve help</button>
+      <button class="no" onclick="post('/decision',{approve:false})">Reject</button>
     </div>
   </div>
 </main>
 
+<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span>Connection lost. Reconnecting.</div>
+
+<script src="/icons.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
-const FIELDS = { emergency_type: 'Emergency', floor: 'Floor', people_count: 'People', injured: 'Injured', trapped: 'Trapped', breathing: 'Breathing OK' };
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const FIELDS = { patient: 'Needs help', conscious: 'Conscious', breathing: 'Breathing', bleeding: 'Bleeding', floor: 'Floor', people_count: 'People', injured: 'Injured', trapped: 'Trapped' };
+
+const KIND = { fire: 'Fire', medical: 'Medical emergency', accident: 'Road accident', violence: 'Danger from a person' };
+const STATUS = { idle: 'No call', ringing: 'Incoming call', active: 'On call', approved: 'Help approved', rejected: 'Rejected' };
+const LOG_ICON = { ai: 'voice', operator: 'headset', user: 'tap', gate: 'shield' };
+const YES = { yes: 'Yes', no: 'No' };
+
+// "people_count: 2" -> "People: 2"
+const tapped = (t) => t.replace(/^(\w+):/, (_, k) => `${FIELDS[k] ?? k[0].toUpperCase() + k.slice(1)}:`).replace(/^location/, 'Location');
 
 // --- Voice out: a queue of clips; an urgent line cuts off whatever is playing.
 let queue = [], playing = null;
@@ -85,9 +87,11 @@ function stopVoice() { queue = []; playing?.pause(); playing = null; }
 let stream, muted = false, busy = false;
 const SILENCE_MS = 900; // a pause this long ends the operator's turn
 async function accept() {
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  if (!stream) try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    listen();
+  } catch { $('hint').textContent = 'No microphone. You can still type your questions.'; } // never leave a call unanswered
   post('/accept');
-  listen();
 }
 function listen() {
   const ctx = new AudioContext();
@@ -96,7 +100,8 @@ function listen() {
   ctx.createMediaStreamSource(stream).connect(meter);
   const buf = new Float32Array(meter.fftSize);
   let rec = null, lastLoud = 0, startedAt = 0;
-  $('micState').textContent = '🎙️ Listening… just speak';
+  $('micState').textContent = 'Listening, just speak';
+  $('mic').classList.add('on');
   setInterval(() => {
     meter.getFloatTimeDomainData(buf);
     const level = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
@@ -116,19 +121,19 @@ function listen() {
         rec.start();
         startedAt = now;
         $('mic').classList.add('rec');
-        $('micState').textContent = '🔴 Hearing you…';
+        $('micState').textContent = 'Hearing you';
       }
     } else if (rec && now - lastLoud > SILENCE_MS) {
       const r = rec; rec = null;
       r.stop();
       $('mic').classList.remove('rec');
-      $('micState').textContent = '🎙️ Listening… just speak';
+      $('micState').textContent = 'Listening, just speak';
     }
   }, 50);
 }
 async function send(blob) {
   const t = Date.now();
-  $('hint').textContent = '🤖 Thinking…';
+  $('hint').textContent = 'Thinking';
   const r = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob }).then((r) => r.json());
   $('hint').textContent = r.error ?? `Heard "${r.text ?? ''}" (${Date.now() - t} ms)`;
 }
@@ -136,7 +141,7 @@ $('typed').onsubmit = async (e) => {
   e.preventDefault();
   const t = Date.now();
   const r = await post('/ask', { text: $('q').value });
-  $('hint').textContent = r.error ?? `→ ${r.slot} (${Date.now() - t} ms)`;
+  $('hint').textContent = r.error ?? `Understood as ${r.slot} (${Date.now() - t} ms)`;
   $('q').value = '';
 };
 
@@ -146,7 +151,10 @@ fetch('/config').then((r) => r.json()).then((c) => {
 });
 
 // --- Live state from the server.
+const map = makeMap('map', { zoomControl: true });
 const es = new EventSource('/events');
+es.onerror = () => document.body.classList.add('offline'); // the browser keeps retrying by itself
+es.onopen = () => document.body.classList.remove('offline');
 es.addEventListener('say', (e) => {
   const line = JSON.parse(e.data);
   if (line.urgent) stopVoice();
@@ -155,16 +163,40 @@ es.addEventListener('say', (e) => {
 });
 es.addEventListener('state', (e) => {
   const s = JSON.parse(e.data);
-  $('status').textContent = s.status;
-  $('ring').style.display = s.status === 'ringing' ? 'block' : 'none';
-  $('log').innerHTML = s.log.map((l) => `<li class="${l.who}" lang="${l.who === 'ai' ? 'ur' : ''}">${({ ai: '🤖 ', operator: '🎧 ', user: '👆 User tapped: ', gate: '🛡️ ' }[l.who] ?? '')}${l.text.replace(/</g, '&lt;')}</li>`).join('');
+  $('status').textContent = STATUS[s.status];
+  $('status').dataset.status = s.status;
+  $('ring').style.display = s.status === 'ringing' ? 'flex' : 'none';
+  $('log').innerHTML = s.log.map((l) => `<li class="${l.who}">${icon(LOG_ICON[l.who])}<span${l.who === 'ai' ? ' lang="ur"' : ' dir="auto"'}>${esc(l.who === 'user' ? tapped(l.text) : l.text)}</span></li>`).join('');
   $('log').scrollTop = 1e9;
-  const loc = s.location ? `<a target="_blank" href="https://maps.google.com/?q=${s.location.lat},${s.location.lng}">${s.location.lat.toFixed(5)}, ${s.location.lng.toFixed(5)}</a>` : 'unknown';
+
+  const kind = s.facts.emergency_type;
+  if (kind) $('incident').dataset.kind = kind; else delete $('incident').dataset.kind;
+  $('kindIcon').innerHTML = icon(kind ?? 'shield');
+  $('kind').textContent = kind ? KIND[kind] : 'No incident';
+  const fact = (k) => {
+    if (s.asks.includes(k) || s.pending === k) return ['asking', 'Asking'];
+    if (!Object.hasOwn(s.facts, k)) return ['none', 'Not known'];
+    if (k === 'breathing') return s.facts[k] === 'no' ? ['urgent', 'Not normal'] : ['', 'Normal'];
+    if (k === 'conscious') return s.facts[k] === 'no' ? ['urgent', 'No'] : ['', 'Yes'];
+    if (k === 'bleeding') return s.facts[k] === 'yes' ? ['urgent', 'Heavy'] : ['', 'Not heavy'];
+    return ['', { patient: { me: 'The caller', other: 'Someone else' }, floor: { 0: 'Ground', 6: '6 or above' }, people_count: { 4: '4 or more' }, injured: YES, trapped: YES }[k][s.facts[k]] ?? s.facts[k]];
+  };
+  const place = !s.location ? '<dd>Not known</dd>'
+    : `<dd><a target="_blank" rel="noopener" href="https://maps.google.com/?q=${s.location.lat},${s.location.lng}">${s.location.lat.toFixed(5)}, ${s.location.lng.toFixed(5)}</a></dd>`;
+  const sure = !s.location ? '' : s.location.confirmed ? '<span class="tag">Confirmed by the user</span>'
+    : `<span class="tag unsure">GPS only${s.location.accuracy ? `, within ${Math.round(s.location.accuracy)} m` : ''}</span>`;
   $('card').innerHTML = Object.entries(FIELDS).map(([k, label]) => {
-    const v = s.pending === k ? '⏳ asking user…' : s.facts[k] ?? '—';
-    const cls = k === 'breathing' && s.facts[k] === 'no' ? 'urgent' : '';
-    return `<tr><td>${label}</td><td class="${cls}">${v}</td></tr>`;
-  }).join('') + `<tr><td>Location</td><td>${loc}</td></tr>`;
+    const [cls, value] = fact(k);
+    return `<div class="${cls}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+  }).join('') + `<div class="place ${s.location ? '' : 'none'}"><span><dt>Location</dt>${place}</span>${sure}</div>`;
+  for (const b of document.querySelectorAll('.actions button')) b.disabled = s.status === 'idle';
+  $('approve').lastChild.textContent = s.status === 'approved' ? 'Help approved' : 'Approve help';
+  const missing = s.status !== 'idle' && !s.location;
+  $('mapNote').className = missing ? 'warn' : '';
+  $('mapNote').innerHTML = s.help ? 'Demo: the ambulance is simulated.'
+    : missing ? icon('warning') + (s.status === 'approved' ? 'Approved, but there is no location to send help to yet.' : 'No location yet.') : '';
+  map.show(s.location, { follow: !s.help });
+  map.drive(s.help);
 });
 </script>
 </body>
