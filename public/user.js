@@ -1,0 +1,225 @@
+// The user's phone: pick the emergency, confirm the place, then answer pictures during the call.
+
+const KINDS = {
+  fire: { urdu: 'آگ', english: 'Fire' },
+  medical: { urdu: 'طبیعت خراب', english: 'Medical' },
+  accident: { urdu: 'حادثہ', english: 'Accident' },
+  violence: { urdu: 'خطرہ', english: 'Danger' },
+};
+const STATUS_ICON = { ringing: 'call', active: 'phone', approved: 'check', rejected: 'cross' };
+
+// News worth one tap during the call.
+const UPDATES = {
+  breathing: { value: 'no', label: 'cannot breathe properly', picture: `<span class="struck">${icon('lungs')}</span>` },
+  conscious: { value: 'no', label: 'unconscious', picture: icon('unconscious') },
+  bleeding: { value: 'yes', label: 'heavy bleeding', picture: icon('bleeding') },
+  injured: { value: 'yes', label: 'someone is injured', picture: icon('injured') },
+  trapped: { value: 'yes', label: 'trapped', picture: icon('trapped') },
+};
+const UPDATES_FOR = {
+  fire: ['breathing', 'injured', 'trapped'],
+  medical: ['breathing', 'conscious', 'bleeding'],
+  accident: ['conscious', 'bleeding', 'trapped'],
+  violence: ['injured', 'bleeding', 'trapped'],
+};
+
+let call = { status: 'idle' }; // the latest state from the server
+let questions; // the answers the server accepts, by question
+let chosen; // the emergency picked, before the call starts
+let shownQuestion;
+let pin = null; // where the user is, as far as this phone knows: { lat, lng, accuracy, byHand }
+let editing = false; // correcting the pin during a call
+let watch; // the running GPS search
+
+const inCall = () => call.status !== 'idle';
+
+// --- Screens ---------------------------------------------------------------
+
+const pinMap = makeMap('pinMap', {
+  onPick: ({ lat, lng }) => {
+    pin = { lat, lng, byHand: true };
+    drawPin();
+  },
+});
+const liveMap = makeMap('liveMap');
+const MAPS = { confirm: pinMap, live: liveMap };
+
+function show(screen) {
+  for (const id of ['pick', 'confirm', 'live']) $(id).hidden = id !== screen;
+  MAPS[screen]?.resize();
+}
+
+const titleOf = (kind) => `<span lang="ur">${KINDS[kind].urdu}</span>${KINDS[kind].english}`;
+
+function showConfirm(kind) {
+  $('confirm').dataset.kind = kind;
+  $('confirmIcon').innerHTML = icon(kind);
+  $('confirmTitle').innerHTML = titleOf(kind);
+  show('confirm');
+}
+
+// --- Where the user is -----------------------------------------------------
+
+function drawPin() {
+  pinMap.show(pin && { ...pin, confirmed: pin.byHand });
+  $('gps').innerHTML = icon(pin ? 'pin' : 'tap'); // no GPS: tap the map to say where you are
+  $('confirm').classList.remove('searching');
+}
+
+// Keep improving the fix until the user confirms a pin. GPS never moves one placed by hand.
+function findMe() {
+  if (watch !== undefined || !navigator.geolocation) return;
+  $('gps').innerHTML = icon('pin');
+  $('confirm').classList.add('searching');
+  watch = navigator.geolocation.watchPosition(
+    onFix,
+    () => {
+      if (!pin) drawPin();
+    },
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+}
+
+function onFix({ coords: { latitude: lat, longitude: lng, accuracy } }) {
+  const settled = pin?.byHand || call.location?.confirmed;
+  if (settled || (pin && accuracy >= pin.accuracy)) return;
+  pin = { lat, lng, accuracy };
+  drawPin();
+  if (inCall()) post('/location', pin); // found after the call started: send it now
+}
+
+function stopFinding() {
+  navigator.geolocation?.clearWatch(watch);
+  watch = undefined;
+}
+
+// --- What the user taps ----------------------------------------------------
+
+function choose(kind) {
+  chosen = kind;
+  showConfirm(kind);
+  if (pin) drawPin();
+  else findMe();
+}
+
+// Tick: start the call, or send the corrected pin.
+// Works without a location too: help must never wait for GPS.
+function confirmPin() {
+  const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
+  if (place) stopFinding();
+  if (!editing) return post('/start', { emergency_type: chosen, ...place });
+  editing = false;
+  show('live');
+  if (place) post('/location', place);
+}
+
+function editPin() {
+  editing = true;
+  if (call.location && !pin?.byHand) pin = { ...call.location };
+  showConfirm(call.facts.emergency_type);
+  drawPin();
+}
+
+function cancel() {
+  if (!editing) return show('pick');
+  editing = false;
+  pin = call.location && { ...call.location }; // forget the move
+  show('live');
+}
+
+function tap(slot, value) {
+  navigator.vibrate?.(80);
+  post('/tap', { slot, value });
+}
+
+$('back').onclick = cancel;
+$('confirmPin').onclick = confirmPin;
+$('fixPin').onclick = editPin;
+$('updates').onclick = (event) => {
+  const slot = event.target.closest('button')?.dataset.slot;
+  if (slot) tap(slot, UPDATES[slot].value);
+};
+
+// --- The call, as the server sees it ---------------------------------------
+
+function updateButton(slot) {
+  const { value, label, picture } = UPDATES[slot];
+  const sent = call.facts[slot] === value;
+  return `<button data-slot="${slot}" class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}">${picture}</button>`;
+}
+
+// The user can't hear the call, so show its last lines as text.
+function lastLines() {
+  return call.log
+    .filter(({ who }) => who === 'operator' || who === 'ai')
+    .slice(-2)
+    .map(
+      ({ who, text }) => `<p lang="ur">${icon(who === 'ai' ? 'voice' : 'headset')}<span>${escapeHtml(text)}</span></p>`,
+    )
+    .join('');
+}
+
+function renderCall() {
+  const kind = call.facts.emergency_type;
+  if (!editing && $('live').hidden) show('live');
+  liveMap.show(call.location, { follow: !call.help });
+  liveMap.drive(call.help);
+
+  $('live').dataset.kind = kind;
+  $('live').className = call.status;
+  $('liveIcon').innerHTML = icon(kind);
+  $('liveTitle').innerHTML = titleOf(kind);
+  $('statusIcon').innerHTML = icon(STATUS_ICON[call.status]);
+  $('todoIcons').innerHTML = call.screenIcons.map(icon).join('');
+  $('screen').textContent = call.screen;
+  $('said').innerHTML = lastLines();
+  $('updates').innerHTML = UPDATES_FOR[kind].map(updateButton).join('');
+  $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
+}
+
+function renderIdle(callEnded) {
+  if (callEnded) {
+    stopFinding();
+    pin = null;
+    editing = false;
+    pinMap.show(null);
+    show('pick');
+  }
+  liveMap.show(null);
+  liveMap.drive(null);
+}
+
+function ask(slot) {
+  showQuestion($('overlay'), slot, questions[slot], {
+    onAnswer: (value) => tap(slot, value),
+    onSkip: () => post('/skip', { slot }),
+  });
+  navigator.vibrate?.([200, 100, 200]);
+}
+
+function render(state) {
+  const wasInCall = inCall();
+  call = state;
+  if (inCall()) renderCall();
+  else renderIdle(wasInCall);
+
+  if (call.pending === shownQuestion) return;
+  shownQuestion = call.pending;
+  if (shownQuestion) ask(shownQuestion);
+  else $('overlay').style.display = 'none';
+}
+
+async function start() {
+  const config = await getConfig();
+  questions = config.questions;
+  for (const kind of config.emergencies) {
+    const sign = document.createElement('button');
+    sign.className = 'sign';
+    sign.dataset.kind = kind;
+    sign.innerHTML = `${icon(kind)}<span lang="ur">${KINDS[kind].urdu}</span><small>${KINDS[kind].english}</small>`;
+    sign.onclick = () => choose(kind);
+    $('signs').append(sign);
+  }
+  connect({ state: render });
+}
+start();

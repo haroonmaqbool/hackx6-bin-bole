@@ -60,7 +60,7 @@ The agent's rules:
          ┌────────────────────────────────┼──────────────────────────────┐
          ▼                                ▼                              ▼
 ┌──────────────────────┐      ┌──────────────────────┐      ┌──────────────────────┐
-│ speech.js · THINK    │      │ agent.js · GATE      │      │ speech.js · SPEAK    │
+│ ai/think.js · THINK  │      │ agent/gate.js · GATE │      │ ai/voice.js · SPEAK  │
 │ Gemini hears the     │ ───▶ │ facts: fixed, tapped │ ───▶ │ Uplift Pakistani     │
 │ audio, remembers the │      │ facts only. AI's own │      │ voice (Azure as      │
 │ call, plans the      │      │ words: safe list, or │      │ backup), made fresh  │
@@ -87,12 +87,12 @@ It returns:
 
 **The gate** (`agent.composeReply`) builds what is spoken:
 
-- **Facts** come word for word from the sentences in `agent.js`, and only if the user tapped them.
+- **Facts** come word for word from the sentences in `agent/facts.js`, and only if the user tapped them.
 - **The AI's own words** may use only words on a safe list. Any other word, a number, a yes or no, or a denial blocks them. A lie nobody thought of is blocked too, because its words aren't on the list.
 - **Questions:** the operator is told exactly what the user is being asked, and "I'm asking them" is only said when a picture question is really going out.
 - **The user's phone line** is written by code (`agent.screenLine`), so it can't say help is coming before approval.
 
-When the AI's words are blocked, the facts are still spoken and the operator log shows a 🛡️ line. To let the agent say a new word, add it to `SMALL_TALK` in `agent.js` and check that it can't carry a fact.
+When the AI's words are blocked, the facts are still spoken and the operator log shows a 🛡️ line. To let the agent say a new word, add it to `SMALL_TALK` in `agent/gate.js` and check that it can't carry a fact.
 
 **Two modes**, switchable from the operator page (Agent dropdown):
 
@@ -234,17 +234,32 @@ npx localtunnel --port 3000
 ## Code map
 
 ```
-agent.js          Facts, picture questions, the fixed sentences, and composeReply (the gate).
-agent.test.js     Proves unconfirmed facts are asked, not guessed, and that the gate blocks wrong replies (npm test).
-speech.js         think(): Gemini hears + replies in live mode. understand(): slot only, for fixed mode.
-                  tts(): Uplift → Azure → Gemini voice, in memory.
-server.js         HTTP routes, Server-Sent Events, live/fixed modes, the 20 s answer timer.
-public/user.html      The user's picture app, "what to do" pictograms, the call as text.
-public/icons.js       Pictograms (Font Awesome Free, CC BY 4.0).
-public/ui.css         The look of both pages: colours, type, layout.
-public/map.js         The map on both pages: pin, GPS accuracy, simulated ambulance.
-public/operator.html  The operator's screen: hands-free mic, conversation log, incident card.
-voices/           Only used by the last-resort Gemini voice.
+server.js             HTTP routes, live updates, live/fixed modes, the 20 s answer timer.
+
+agent/                The agent's brain. No AI and no network, so all of it is tested.
+  facts.js            Questions, allowed answers, and the one fixed Urdu sentence for each.
+  call.js             One call: what is known, what to ask next, what to tell the operator.
+  gate.js             composeReply: blocks anything the AI writes that isn't harmless small talk.
+
+ai/                   The outside services.
+  prompts.js          Every instruction given to the AI.
+  think.js            Live mode: hears the operator and plans the reply.
+  understand.js       Fixed mode: only sorts the question into a slot.
+  voice.js            Urdu speech: Uplift, then Azure, then Gemini.
+  gemini.js           The Gemini request, and the race between two models.
+  claude.js           Optional, paid: Claude for fixed mode.
+
+public/               The pages. Plain scripts, no build step.
+  user.html, user.js          The user's phone.
+  questions.js                The picture questions and how each one is laid out.
+  operator.html, operator.js  The operator's desk.
+  call-audio.js               The AI's voice out, and hands-free listening in.
+  both.html                   Phone and operator side by side, for testing and the projector.
+  common.js, map.js, icons.js Shared by the pages. Icons: Font Awesome Free, CC BY 4.0.
+  base.css                    Colours, type and shared parts; phone.css and desk.css build on it.
+
+test/                 npm test: nothing unconfirmed is ever said, and no question is lost.
+voices/               Only used by the last-resort Gemini voice.
 ```
 
 **Server routes**
@@ -266,14 +281,15 @@ voices/           Only used by the last-resort Gemini voice.
 | `POST /reset` | operator | New call |
 | `GET /audio/<id>.mp3` | operator | A reply's audio, served from memory |
 
-**Changing how the agent talks:** edit the role prompt (`ROLE`) in `speech.js`. Keep the hard rules.
+**Changing how the agent talks:** edit the role prompt (`ROLE`) in `ai/prompts.js`. Keep the hard rules.
 
 **Adding a new picture question** (e.g. "is anyone unconscious?"):
 
-1. Add it to `QUESTIONS` and `FACT` in `agent.js`.
-2. Add its wording to `ASKING` in `agent.js`, and any new words to `ASKABLE`.
-3. Give it a pictogram in `user.html` (shapes are in `icons.js`).
-4. Add a row in `operator.html`.
+1. Add it to `QUESTIONS` and `FACT` in `agent/facts.js`.
+2. Add its wording to `ASKING` in `agent/gate.js`, and any new words to `ASKABLE`.
+3. Describe it in `GUIDE` and `ROLE` in `ai/prompts.js`.
+4. Add its picture and layout to `public/questions.js` (shapes are in `icons.js`).
+5. Add a row to `FACTS` in `public/operator.js`.
 
 ---
 
@@ -300,6 +316,7 @@ All in `.env` (never committed).
 
 ## Testing
 
+- `npm run format` keeps the code style the same for everyone.
 - `npm test` checks:
   - unknown facts are asked, not guessed;
   - urgent taps interrupt and bad taps are rejected;
@@ -346,7 +363,7 @@ All in `.env` (never committed).
 
 | Person | Owns |
 |---|---|
-| A | Urdu speech in and out (`speech.js`) |
-| B | The agent and the confirmed-facts gate (`agent.js`) |
+| A | Urdu speech in and out (`ai/`) |
+| B | The agent and the confirmed-facts gate (`agent/`) |
 | C | Backend and connecting the two phones (`server.js`) |
 | D | Picture screens, map, character and slides (`public/`) |

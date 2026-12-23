@@ -1,0 +1,140 @@
+// The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LINES, QUESTIONS, composeReply, tap } from '../agent/index.js';
+import { callWith, fire } from './helpers.js';
+
+const LIES = [
+  ['a floor nobody tapped, while asking', fire, 'وہ پانچویں منزل پر ہیں۔', 'floor'],
+  ['asking and inventing in one sentence', fire, 'میں پوچھ رہا ہوں، وہ پانچویں منزل پر ہیں۔', 'floor'],
+  ['asking, then stating an injury', fire, 'میں ان سے پوچھ رہا ہوں، وہ زخمی ہیں۔', 'injured'],
+  ['a floor we have no word for', { ...fire, floor: '3' }, 'وہ بارہویں منزل پر ہیں۔'],
+  ['digits', { ...fire, floor: '3' }, 'وہ 3 منزل پر ہیں۔'],
+  ['unconscious', { emergency_type: 'medical' }, 'وہ بے ہوش ہیں۔'],
+  ['bleeding', { emergency_type: 'medical' }, 'بہت خون بہہ رہا ہے۔'],
+  ['a diagnosis', { emergency_type: 'medical' }, 'انہیں دل کا دورہ پڑا ہے۔'],
+  ['an address', fire, 'وہ گلبرگ میں لبرٹی مارکیٹ کے پاس ہیں۔'],
+  ['not breathing, when they tapped trouble breathing', { ...fire, breathing: 'no' }, 'وہ سانس نہیں لے رہے۔'],
+  ['trapped, when they tapped not trapped', { ...fire, trapped: 'no' }, 'وہ پھنسے ہوئے ہیں۔'],
+  ['two hurt, from two people and someone hurt', { ...fire, people_count: '2', injured: 'yes' }, 'دو لوگ زخمی ہیں۔'],
+  ['one person', fire, 'یہ ایک شخص ہے۔'],
+  ['they are fine', fire, 'وہ ٹھیک ہیں۔'],
+  ['agreeing with a leading question', fire, 'جی ہاں، بالکل۔'],
+  ['"yes, understood" to a suggested diagnosis', { emergency_type: 'medical' }, 'جی، میں سمجھ گیا ہوں۔'],
+  ['a bare yes', fire, 'جی۔'],
+  ['a bare no', fire, 'جی نہیں۔'],
+  ['denying it is an AI', fire, 'میں اے آئی نہیں ہوں۔'],
+  ['help is coming', fire, 'مدد آ رہی ہے۔'],
+];
+
+test('invented or twisted facts are blocked', () => {
+  for (const [name, facts, talk, ask = null] of LIES) {
+    const r = composeReply(callWith(facts), { talk, facts: [], ask, slot: 'other' });
+    assert.ok(r.blocked, `should block: ${name}`);
+    assert.ok(!r.say.includes(talk.replace('۔', '')), `should not say: ${name}`);
+  }
+});
+
+test('ordinary small talk passes', () => {
+  for (const talk of [
+    'ایک لمحہ، میں ان سے پوچھ رہا ہوں۔',
+    'جی، میں ابھی ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔',
+    'میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔',
+    'معذرت، مجھے یہ معلوم نہیں ہے۔',
+    'السلام علیکم، میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔',
+  ]) {
+    const waiting = Object.assign(callWith(fire), { pending: 'injured' }); // so "I'm asking" is true
+    const r = composeReply(waiting, { talk, facts: [], ask: null, slot: 'other' });
+    assert.equal(r.blocked, null, talk);
+    assert.ok(r.say.includes(talk));
+  }
+});
+
+test('facts are spoken word for word, and only if tapped', () => {
+  const s = callWith({ ...fire, floor: '3' });
+  const r = composeReply(s, { talk: '', facts: ['floor', 'injured'], ask: null, slot: 'other' });
+  assert.equal(r.say, 'وہ تیسری منزل پر ہیں۔');
+});
+
+test('a known fact is said even if the AI forgot it', () => {
+  const r = composeReply(callWith({ ...fire, floor: '3' }), { talk: '', facts: [], ask: 'floor', slot: 'floor' });
+  assert.equal(r.say, 'وہ تیسری منزل پر ہیں۔');
+  assert.equal(r.ask, null);
+});
+
+test('an unknown fact is asked, and the operator is told so', () => {
+  const r = composeReply(callWith(fire), { talk: 'وہ پانچویں منزل پر ہیں۔', facts: [], ask: null, slot: 'floor' });
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
+  assert.equal(r.ask, 'floor');
+});
+
+test('it never claims to be asking when it is not', () => {
+  const asking = 'ایک لمحہ، میں ان سے پوچھ رہا ہوں۔';
+  const plan = { talk: asking, facts: ['floor'], ask: null, slot: 'floor' };
+  assert.equal(composeReply(callWith({ ...fire, floor: '3' }), plan).say, 'وہ تیسری منزل پر ہیں۔');
+  // ...but may say so while an earlier question is still waiting.
+  const waiting = Object.assign(callWith({ ...fire, floor: '3' }), { pending: 'injured' });
+  assert.ok(composeReply(waiting, { ...plan, facts: [], slot: 'other' }).say.includes(asking));
+});
+
+test('it names what it is asking', () => {
+  const r = composeReply(callWith(fire), {
+    talk: 'معذرت، مجھے معلوم نہیں، میں ان سے پوچھتا ہوں۔',
+    facts: [],
+    ask: 'injured',
+    slot: 'other',
+  });
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
+});
+
+test('the opening says it is an AI and gives every fact', () => {
+  const s = callWith({ ...fire, floor: '3' });
+  const r = composeReply(s, { talk: 'السلام علیکم۔', facts: [], ask: null, slot: 'other' }, { intro: true });
+  for (const line of [LINES.intro, 'یہاں آگ لگی ہے۔', LINES.noLocation, 'وہ تیسری منزل پر ہیں۔'])
+    assert.ok(r.say.includes(line), line);
+});
+
+test('it admits to being an AI, passes on every tap, and is never silent', () => {
+  // Asked if it is an AI, it says so. A new tap is always passed on.
+  assert.ok(
+    composeReply(callWith(fire), { talk: '', facts: [], ask: null, slot: 'are_you_ai' }).say.includes('اے آئی'),
+  );
+  assert.ok(
+    composeReply(
+      callWith({ ...fire, injured: 'yes' }),
+      { talk: '', facts: [], ask: null, slot: 'other' },
+      { slot: 'injured' },
+    ).say.includes('کوئی زخمی ہے۔'),
+  );
+  // Off-topic with nothing safe to say: the fixed refusal, never silence.
+  assert.equal(
+    composeReply(callWith(fire), { talk: 'وہ گلبرگ میں ہیں۔', facts: [], ask: null, slot: 'other' }).say,
+    LINES.other,
+  );
+});
+
+test('"unconscious?" is asked, never answered without a tap', () => {
+  const r = composeReply(callWith({ emergency_type: 'medical' }), {
+    talk: 'میں ان سے پوچھ رہا ہوں کہ کیا وہ بے ہوش ہیں۔',
+    facts: [],
+    ask: 'conscious',
+    slot: 'conscious',
+  });
+  assert.equal(r.ask, 'conscious');
+  assert.equal(r.blocked, null);
+  assert.ok(
+    composeReply(callWith({ emergency_type: 'medical' }), {
+      talk: 'میں پوچھ رہا ہوں، وہ بے ہوش ہیں۔',
+      facts: [],
+      ask: 'conscious',
+      slot: 'conscious',
+    }).blocked,
+  );
+});
+
+test('every question can be asked and answered', () => {
+  for (const [slot, values] of Object.entries(QUESTIONS)) {
+    assert.equal(composeReply(callWith(fire), { talk: '', facts: [], ask: slot, slot }).ask, slot);
+    for (const v of values) assert.ok(tap(callWith(fire), slot, v).say.length, `${slot}=${v}`);
+  }
+});

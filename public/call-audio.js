@@ -1,0 +1,92 @@
+// The operator's sound: the AI's voice out, and hands-free listening in.
+
+// --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing.
+const speaker = {
+  queue: [],
+  playing: null,
+
+  say(line) {
+    if (line.urgent) this.stop();
+    this.queue.push(line);
+    this.playNext();
+  },
+
+  stop() {
+    this.queue = [];
+    this.playing?.pause();
+    this.playing = null;
+  },
+
+  playNext() {
+    if (this.playing || !this.queue.length) return;
+    const { text, audio } = this.queue.shift();
+    let clip;
+    const done = () => {
+      if (this.playing !== clip) return; // already cut off by an urgent line
+      this.playing = null;
+      this.playNext();
+    };
+    if (audio) {
+      clip = this.playing = new Audio(audio);
+      clip.onended = clip.onerror = done;
+      clip.play().catch(done);
+    } else {
+      // No voice service worked: try the browser's own Urdu voice, if it has one.
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = 'ur-PK';
+      speech.onend = speech.onerror = done;
+      clip = this.playing = { pause: () => speechSynthesis.cancel() };
+      speechSynthesis.speak(speech);
+    }
+  },
+};
+
+// --- Voice in: the microphone stays on, and a pause ends the operator's turn.
+const SILENCE_MS = 900;
+const SHORTEST_TURN_MS = 300; // anything shorter is a click or a cough
+const CHECK_EVERY_MS = 50;
+
+const openMicrophone = () =>
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+
+// options: isMuted(), threshold() from 0 to 1, onLevel(level), onHearing(boolean), onTurn(blob)
+function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTurn }) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 1024;
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  let recorder = null;
+  let startedAt = 0;
+  let lastLoud = 0;
+
+  function startTurn(now) {
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.onstop = () => {
+      if (lastLoud - startedAt > SHORTEST_TURN_MS) onTurn(new Blob(chunks, { type: chunks[0]?.type }));
+    };
+    recorder.start();
+    startedAt = now;
+    onHearing(true);
+  }
+
+  function endTurn() {
+    recorder.stop();
+    recorder = null;
+    onHearing(false);
+  }
+
+  setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+    onLevel(level);
+    if (isMuted()) return;
+    const now = performance.now();
+    if (level > threshold()) {
+      lastLoud = now;
+      if (!recorder) startTurn(now);
+    } else if (recorder && now - lastLoud > SILENCE_MS) endTurn();
+  }, CHECK_EVERY_MS);
+}

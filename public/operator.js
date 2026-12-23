@@ -1,0 +1,181 @@
+// The operator's desk: answer the call, talk to the AI, see the facts, approve help.
+
+const KINDS = {
+  fire: 'Fire',
+  medical: 'Medical emergency',
+  accident: 'Road accident',
+  violence: 'Danger from a person',
+};
+const STATUS = {
+  idle: 'No call',
+  ringing: 'Incoming call',
+  active: 'On call',
+  approved: 'Help approved',
+  rejected: 'Rejected',
+};
+const LOG_ICON = { ai: 'voice', operator: 'headset', user: 'tap', gate: 'shield' };
+
+// The facts card. words: how to show an answer (else as it is). urgent: the answer to show in red.
+const YES_NO = { yes: 'Yes', no: 'No' };
+const FACTS = {
+  patient: { label: 'Needs help', words: { me: 'The caller', other: 'Someone else' } },
+  conscious: { label: 'Conscious', words: YES_NO, urgent: 'no' },
+  breathing: { label: 'Breathing', words: { yes: 'Normal', no: 'Not normal' }, urgent: 'no' },
+  bleeding: { label: 'Bleeding', words: { yes: 'Heavy', no: 'Not heavy' }, urgent: 'yes' },
+  floor: { label: 'Floor', words: { 0: 'Ground', 6: '6 or above' } },
+  people_count: { label: 'People', words: { 4: '4 or more' } },
+  injured: { label: 'Injured', words: YES_NO },
+  trapped: { label: 'Trapped', words: YES_NO },
+};
+
+// --- Talking to the AI -----------------------------------------------------
+
+let microphone;
+let muted = false;
+
+const hint = (text) => {
+  $('hint').textContent = text;
+};
+
+async function accept() {
+  try {
+    if (!microphone) {
+      microphone = await openMicrophone();
+      listen();
+    }
+  } catch {
+    hint('No microphone. You can still type your questions.'); // never leave a call unanswered
+  }
+  post('/accept');
+}
+
+function listen() {
+  const onHearing = (hearing) => {
+    if (hearing) speaker.stop(); // talking over the AI stops it, like on a real call
+    $('mic').classList.toggle('rec', hearing);
+    $('micState').textContent = hearing ? 'Hearing you' : 'Listening, just speak';
+  };
+  $('mic').classList.add('on');
+  onHearing(false);
+  listenHandsFree(microphone, {
+    isMuted: () => muted,
+    // Higher while the AI is speaking, so its own voice from the speaker doesn't start a turn.
+    threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.playing ? 3 : 1),
+    onLevel: (level) => {
+      $('meter').style.width = `${Math.min(100, level * 1000)}%`;
+    },
+    onHearing,
+    onTurn: sendTurn,
+  });
+}
+
+async function sendTurn(blob) {
+  const started = Date.now();
+  hint('Thinking');
+  const response = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+  const { error, text = '' } = await response.json();
+  hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
+}
+
+async function sendTyped(event) {
+  event.preventDefault();
+  const started = Date.now();
+  const { error, slot } = await post('/ask', { text: $('question').value });
+  hint(error ?? `Understood as ${slot} (${Date.now() - started} ms)`);
+  $('question').value = '';
+}
+
+// --- Buttons ---------------------------------------------------------------
+
+$('accept').onclick = accept;
+$('typed').onsubmit = sendTyped;
+$('mute').onclick = () => {
+  muted = !muted;
+  $('mute').textContent = muted ? 'Unmute' : 'Mute';
+};
+$('newCall').onclick = () => post('/reset');
+$('approve').onclick = () => post('/decision', { approve: true });
+$('reject').onclick = () => post('/decision', { approve: false });
+$('mode').onchange = () => post('/mode', { mode: $('mode').value });
+$('voice').onchange = () => post('/voice', { provider: $('voice').value });
+
+// --- The call, as the server sees it ---------------------------------------
+
+const map = makeMap('map', { zoomControl: true });
+
+// "people_count: 2" becomes "People: 2"
+const readable = (text) =>
+  text
+    .replace(/^(\w+):/, (_, slot) => `${FACTS[slot]?.label ?? slot[0].toUpperCase() + slot.slice(1)}:`)
+    .replace(/^location/, 'Location');
+
+function logLine({ who, text }) {
+  const direction = who === 'ai' ? 'lang="ur"' : 'dir="auto"';
+  return `<li class="${who}">${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span></li>`;
+}
+
+function factCell(call, slot) {
+  const { label, words, urgent } = FACTS[slot];
+  const value = call.facts[slot];
+  let style = value === urgent ? 'urgent' : '';
+  let text = words[value] ?? value;
+  if (call.asks.includes(slot) || call.pending === slot) [style, text] = ['asking', 'Asking'];
+  else if (value === undefined) [style, text] = ['none', 'Not known'];
+  return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`;
+}
+
+function locationCell({ location }) {
+  if (!location) return '<div class="place none"><span><dt>Location</dt><dd>Not known</dd></span></div>';
+  const { lat, lng, accuracy, confirmed } = location;
+  const within = accuracy ? `, within ${Math.round(accuracy)} m` : '';
+  const tag = confirmed
+    ? '<span class="tag">Confirmed by the user</span>'
+    : `<span class="tag unsure">GPS only${within}</span>`;
+  const link = `<a target="_blank" rel="noopener" href="https://maps.google.com/?q=${lat},${lng}">${lat.toFixed(5)}, ${lng.toFixed(5)}</a>`;
+  return `<div class="place"><span><dt>Location</dt><dd>${link}</dd></span>${tag}</div>`;
+}
+
+function renderIncident(call) {
+  const kind = call.facts.emergency_type;
+  if (kind) $('incident').dataset.kind = kind;
+  else delete $('incident').dataset.kind;
+  $('kindIcon').innerHTML = icon(kind ?? 'shield');
+  $('kind').textContent = KINDS[kind] ?? 'No incident';
+  $('card').innerHTML =
+    Object.keys(FACTS)
+      .map((slot) => factCell(call, slot))
+      .join('') + locationCell(call);
+}
+
+// The note comes first: it changes the map's height, and the map must measure itself after that.
+function renderMap(call) {
+  const approved = call.status === 'approved';
+  const missing = call.status !== 'idle' && !call.location;
+  const warning = approved ? 'Approved, but there is no location to send help to yet.' : 'No location yet.';
+  $('mapNote').className = missing ? 'warn' : '';
+  if (call.help) $('mapNote').textContent = 'Demo: the ambulance is simulated.';
+  else $('mapNote').innerHTML = missing ? icon('warning') + warning : '';
+  map.show(call.location, { follow: !call.help });
+  map.drive(call.help);
+}
+
+function render(call) {
+  $('status').textContent = STATUS[call.status];
+  $('status').dataset.status = call.status;
+  $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
+  $('log').innerHTML = call.log.map(logLine).join('');
+  $('log').scrollTop = $('log').scrollHeight;
+  $('approve').disabled = $('reject').disabled = call.status === 'idle';
+  $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
+  renderIncident(call);
+  renderMap(call);
+}
+
+async function fillChoices() {
+  const { modes, mode, voices, voice } = await getConfig();
+  $('mode').replaceChildren(...modes.map((name) => new Option(name, name, false, name === mode)));
+  $('voice').replaceChildren(...voices.map((name) => new Option(name, name, false, name === voice)));
+}
+
+fillChoices();
+connect({ state: render, say: (line) => speaker.say(line) });

@@ -1,0 +1,38 @@
+// Google Gemini: the plain request, and the race between two models used while a caller waits.
+const { env } = process;
+export const TIMEOUT_MS = 8000; // past this, the agent asks the operator to repeat
+
+export async function gemini(model, parts, generationConfig, timeout = TIMEOUT_MS) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts }], generationConfig }),
+    signal: AbortSignal.timeout(timeout),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`${model} ${r.status}: ${j.error?.message}`);
+  return j.candidates[0].content.parts;
+}
+
+// The free tier swings from 1 s to 30+ s, so ask two models at once and take the first answer.
+const HEDGE_MS = 2500;
+const MODELS = (env.GEMINI_MODELS || 'gemini-3.1-flash-lite,gemini-3.5-flash-lite').split(',');
+
+// To save free quota, the backup model is only asked if the first hasn't answered in HEDGE_MS.
+export function fastest(parts, config) {
+  let done = false;
+  return Promise.any(
+    MODELS.map(async (m, i) => {
+      if (i) await new Promise((r) => setTimeout(r, i * HEDGE_MS));
+      if (done) throw new Error('not needed');
+      const out = JSON.parse((await gemini(m, parts, config)).at(-1).text);
+      done = true;
+      console.log(`  answered by ${m}`);
+      return out;
+    }),
+  );
+}
+
+export const audioPart = (input) => ({
+  inlineData: { mimeType: input.mime.split(';')[0], data: input.audio.toString('base64') },
+});

@@ -7,9 +7,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
 <link rel="stylesheet" href="/leaflet.css">
-<link rel="stylesheet" href="/ui.css">
-<script src="/leaflet.js"></script>
-<script src="/map.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/phone.css">
 </head>
 <body class="phone">
 
@@ -24,8 +23,8 @@
   <div class="band"><span id="confirmIcon"></span><span class="title" id="confirmTitle"></span><span class="state" id="gps"></span></div>
   <div id="pinMap"></div>
   <div class="pair">
-    <button class="no" onclick="cancel()" aria-label="back"><i data-icon="cross"></i></button>
-    <button class="yes" onclick="confirmPin()" aria-label="confirm"><i data-icon="check"></i></button>
+    <button class="no" id="back" aria-label="back"><i data-icon="cross"></i></button>
+    <button class="yes" id="confirmPin" aria-label="confirm"><i data-icon="check"></i></button>
   </div>
 </section>
 
@@ -36,8 +35,8 @@
   <div class="todo" aria-live="polite"><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
   <div class="said" id="said"></div>
   <div class="bar">
-    <span id="taps"></span>
-    <button id="fixPin" onclick="editPin()" aria-label="my location"><i data-icon="pin"></i></button>
+    <span id="updates"></span>
+    <button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button>
   </div>
 </section>
 
@@ -46,187 +45,11 @@
 
 <div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
 
+<script src="/leaflet.js"></script>
+<script src="/map.js"></script>
 <script src="/icons.js"></script>
-<script>
-// Few words, in Urdu first: the user may not read, but someone beside them might.
-const KIND = { fire: ['آگ', 'Fire'], medical: ['طبیعت خراب', 'Medical'], accident: ['حادثہ', 'Accident'], violence: ['خطرہ', 'Danger'] };
-const ASK = { patient: 'مدد کس کو چاہیے؟', conscious: 'کیا ہوش میں ہے؟', bleeding: 'کیا خون زیادہ بہہ رہا ہے؟', floor: 'کون سی منزل؟', people_count: 'کتنے لوگ ہیں؟', injured: 'کیا کوئی زخمی ہے؟', trapped: 'کیا آپ پھنسے ہوئے ہیں؟', breathing: 'کیا سانس ٹھیک ہے؟' };
-const ASK_ICON = { patient: 'medical', conscious: 'lying', bleeding: 'bleeding', floor: 'building', people_count: 'people', injured: 'injured', trapped: 'trapped', breathing: 'lungs' };
-// The four things worth one tap during the call, by emergency: [question, answer, picture, label].
-const TAPS = {
-  breath: ['breathing', 'no', `<span class="struck">${icon('lungs')}</span>`, 'cannot breathe properly'],
-  out: ['conscious', 'no', icon('unconscious'), 'unconscious'],
-  blood: ['bleeding', 'yes', icon('bleeding'), 'heavy bleeding'],
-  hurt: ['injured', 'yes', icon('injured'), 'someone is injured'],
-  stuck: ['trapped', 'yes', icon('trapped'), 'trapped'],
-};
-const BAR = { fire: ['breath', 'hurt', 'stuck'], medical: ['breath', 'out', 'blood'], accident: ['out', 'blood', 'stuck'], violence: ['hurt', 'blood', 'stuck'] };
-// The person holding the phone, and someone beside them. The one who needs help is solid.
-const pair = (me) => `<span class="who"><span class="${me ? '' : 'faint'}">${icon('person')}${icon('phoneInHand')}</span><span class="${me ? 'faint' : ''}">${icon('person')}</span></span>`;
-const STATE_ICON = { ringing: 'call', active: 'phone', approved: 'check', rejected: 'cross' };
-const title = (kind) => `<span lang="ur">${KIND[kind][0]}</span>${KIND[kind][1]}`;
-const $ = (id) => document.getElementById(id);
-const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-
-let chosen, questions, askedSlot, state = { status: 'idle' };
-let pin = null;      // where the user is, as far as this phone knows: { lat, lng, accuracy, byHand }
-let editing = false; // correcting the pin during a call
-let watch;
-
-const pinMap = makeMap('pinMap', { onPick: ({ lat, lng }) => { pin = { lat, lng, byHand: true }; drawPin(); } });
-const liveMap = makeMap('liveMap');
-const inCall = () => state.status !== 'idle';
-
-function drawPin() {
-  pinMap.show(pin && { ...pin, confirmed: pin.byHand });
-  $('gps').innerHTML = icon(pin ? 'pin' : 'tap'); // no GPS: tap the map to say where you are
-  $('confirm').classList.remove('searching');
-}
-
-// Keep improving the fix until the user confirms a pin. GPS never moves one placed by hand.
-function findMe() {
-  if (watch !== undefined || !navigator.geolocation) return;
-  $('gps').innerHTML = icon('pin');
-  $('confirm').classList.add('searching');
-  watch = navigator.geolocation.watchPosition(({ coords }) => {
-    const { latitude: lat, longitude: lng, accuracy } = coords;
-    if (pin?.byHand || state.location?.confirmed || (pin && accuracy >= pin.accuracy)) return;
-    pin = { lat, lng, accuracy };
-    drawPin();
-    if (inCall()) post('/location', { lat, lng, accuracy }); // found after the call started: send it now
-  }, () => { if (!pin) drawPin(); }, { enableHighAccuracy: true, timeout: 10000 });
-}
-function stopFinding() { navigator.geolocation?.clearWatch(watch); watch = undefined; }
-
-function show(id) { for (const s of ['pick', 'confirm', 'live']) $(s).hidden = s !== id; (id === 'confirm' ? pinMap : id === 'live' ? liveMap : null)?.resize(); }
-
-fetch('/config').then((r) => r.json()).then((cfg) => {
-  questions = cfg.questions;
-  for (const e of cfg.emergencies) {
-    const b = document.createElement('button');
-    b.className = 'sign';
-    b.dataset.kind = e;
-    b.innerHTML = `${icon(e)}<span lang="ur">${KIND[e][0]}</span><small>${KIND[e][1]}</small>`;
-    b.onclick = () => choose(e);
-    $('signs').append(b);
-  }
-});
-
-function heading(kind) {
-  $('confirm').dataset.kind = kind;
-  $('confirmIcon').innerHTML = icon(kind);
-  $('confirmTitle').innerHTML = title(kind);
-}
-
-function choose(e) {
-  chosen = e;
-  heading(e);
-  show('confirm');
-  pin ? drawPin() : findMe();
-}
-
-// Tick: start the call, or send the corrected pin. Works without a location too: help must never wait for GPS.
-function confirmPin() {
-  const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
-  if (place) stopFinding();
-  if (!editing) return post('/start', { emergency_type: chosen, ...place });
-  editing = false;
-  show('live');
-  if (place) post('/location', place);
-}
-function editPin() {
-  editing = true;
-  if (state.location && !pin?.byHand) pin = { ...state.location };
-  heading(state.facts.emergency_type);
-  drawPin();
-  show('confirm');
-}
-function cancel() {
-  if (!editing) return show('pick');
-  editing = false;
-  pin = state.location && { ...state.location }; // forget the move
-  show('live');
-}
-function tap(slot, value) { navigator.vibrate?.(80); post('/tap', { slot, value }); }
-
-function ask(slot) {
-  const o = $('overlay');
-  o.innerHTML = `<div class="asked">${icon(ASK_ICON[slot])}<span lang="ur">${ASK[slot]}</span></div>`;
-  const add = (label, value, cls = '', name = value) => {
-    const b = document.createElement('button');
-    b.innerHTML = label;
-    b.className = cls;
-    b.ariaLabel = name;
-    b.onclick = () => tap(slot, value);
-    box.append(b);
-  };
-  const box = document.createElement('div');
-  if (slot === 'floor') {
-    box.className = 'tower';
-    for (const v of [...questions.floor].reverse()) add(`<b>${v === '6' ? '6+' : v}</b>`, v);
-  } else if (slot === 'people_count') {
-    box.className = 'crowd';
-    for (const v of questions.people_count) add(icon('person').repeat(v) + (v === '4' ? '<b>+</b>' : ''), v);
-  } else if (slot === 'patient') {
-    box.className = 'crowd two';
-    add(pair(true), 'me', '', 'me');
-    add(pair(false), 'other', '', 'someone else');
-  } else if (slot === 'conscious') {
-    box.className = 'pair';
-    add(icon('unconscious'), 'no', 'no', 'unconscious');
-    add(icon('awake'), 'yes', 'yes', 'awake');
-  } else {
-    box.className = 'pair';
-    add(icon('cross'), 'no', 'no');
-    add(icon('check'), 'yes', 'yes');
-  }
-  o.append(box);
-  const unsure = document.createElement('button');
-  unsure.className = 'unsure';
-  unsure.innerHTML = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
-  unsure.onclick = () => post('/skip', { slot });
-  o.append(unsure);
-  o.style.display = 'flex';
-  navigator.vibrate?.([200, 100, 200]);
-}
-
-const es = new EventSource('/events');
-es.onerror = () => document.body.classList.add('offline'); // the browser keeps retrying by itself
-es.onopen = () => document.body.classList.remove('offline');
-es.addEventListener('state', (e) => {
-  const s = JSON.parse(e.data);
-  const wasInCall = inCall();
-  state = s;
-  if (s.status === 'idle') {
-    if (wasInCall) { stopFinding(); pin = null; editing = false; pinMap.show(null); show('pick'); }
-    liveMap.show(null); liveMap.drive(null);
-  } else {
-    if (!editing && $('live').hidden) show('live');
-    liveMap.show(s.location, { follow: !s.help });
-    liveMap.drive(s.help);
-    $('fixPin').className = s.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
-    $('live').dataset.kind = s.facts.emergency_type;
-    $('live').className = s.status;
-    $('taps').innerHTML = BAR[s.facts.emergency_type].map((k) => {
-      const [slot, value, picture, label] = TAPS[k];
-      const sent = s.facts[slot] === value;
-      return `<button class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}" onclick="tap('${slot}','${value}')">${picture}</button>`;
-    }).join('');
-    $('liveIcon').innerHTML = icon(s.facts.emergency_type);
-    $('liveTitle').innerHTML = title(s.facts.emergency_type);
-    $('statusIcon').innerHTML = icon(STATE_ICON[s.status]);
-    $('todoIcons').innerHTML = s.screenIcons.map(icon).join('');
-    $('screen').textContent = s.screen;
-    // The call, as text: the user can't hear it, so show the last few lines.
-    const esc = (t) => t.replace(/</g, '&lt;');
-    $('said').innerHTML = s.log.filter((l) => l.who === 'operator' || l.who === 'ai').slice(-2)
-      .map((l) => `<p lang="ur">${icon(l.who === 'ai' ? 'voice' : 'headset')}<span>${esc(l.text)}</span></p>`).join('');
-  }
-  if (s.pending !== askedSlot) {
-    askedSlot = s.pending;
-    if (s.pending) ask(s.pending); else $('overlay').style.display = 'none';
-  }
-});
-</script>
+<script src="/common.js"></script>
+<script src="/questions.js"></script>
+<script src="/user.js"></script>
 </body>
 </html>

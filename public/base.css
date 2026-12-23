@@ -1,0 +1,174 @@
+/* Bin Bole: emergency signage. Solid sign colours that mean something, white pictograms, few words.
+   Red fire, green medical and "help", amber road, blue police. */
+:root {
+  --ink: #14181c;
+  --ink-2: #22282e;
+  --ink-3: #3a434c;
+  --paper: #fff;
+  --desk: #e6eaed;
+  --line: #d3dadf;
+  --mute: #5a6670;
+  --fire: #d3261c;
+  --medical: #00794a;
+  --accident: #f7b500;
+  --violence: #1f4fb8;
+  --card: #e9eef1;
+  --warn: #fff3cd;
+  --warn-ink: #6b4b00;
+  --good: #dff0e8;
+  --go: #00794a;
+  --stop: #b3201a;
+  --latin: Archivo, 'Segoe UI', Arial, sans-serif;
+  --urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  font-family: var(--latin);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 4px solid #6db3ff;
+  outline-offset: 2px;
+}
+.icon {
+  height: 1em;
+  width: 1.25em;
+  display: block;
+  flex: none;
+}
+body [lang='ur'] {
+  font-family: var(--urdu);
+  line-height: 2;
+  direction: rtl;
+}
+::selection {
+  background: var(--violence);
+  color: #fff;
+}
+
+/* No connection to the server: say so at once, on either page. */
+#offline {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  background: var(--accident);
+  color: var(--ink);
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 14px;
+  font-size: 18px;
+  font-weight: 800;
+}
+#offline .icon {
+  font-size: 38px;
+}
+#offline .struck::after {
+  box-shadow: 0 0 0 3px var(--accident);
+}
+.offline #offline {
+  display: flex;
+}
+
+/* The emergency's own colour, for everything inside. */
+[data-kind='fire'] {
+  --sign: var(--fire);
+  --on: #fff;
+}
+[data-kind='medical'] {
+  --sign: var(--medical);
+  --on: #fff;
+}
+[data-kind='accident'] {
+  --sign: var(--accident);
+  --on: var(--ink);
+}
+[data-kind='violence'] {
+  --sign: var(--violence);
+  --on: #fff;
+}
+
+/* The band keeps the emergency's colour all through the call. */
+.band {
+  background: var(--sign);
+  color: var(--on);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  min-height: 76px;
+}
+.band > .icon,
+.band > span:first-child .icon {
+  font-size: 44px;
+}
+.band .title {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.band .title [lang='ur'] {
+  display: block;
+  text-align: left;
+  font-size: 20px;
+  line-height: 1.9;
+}
+.band .state {
+  font-size: 32px;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.yes {
+  background: var(--go);
+}
+.no {
+  background: var(--stop);
+}
+
+/* A pictogram crossed out. */
+.struck {
+  position: relative;
+}
+.struck::after {
+  content: '';
+  position: absolute;
+  inset: -4px 46%;
+  background: currentColor;
+  transform: rotate(45deg);
+  border-radius: 3px;
+  box-shadow: 0 0 0 3px var(--stop);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

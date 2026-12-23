@@ -2,8 +2,10 @@
 // the server pushes state and "say" lines back over Server-Sent Events.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import * as agent from './agent.js';
-import { understand, think, tts, VOICE_PROVIDERS, CLIPS } from './speech.js';
+import * as agent from './agent/index.js';
+import { think } from './ai/think.js';
+import { understand } from './ai/understand.js';
+import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 
 const PORT = process.env.PORT || 3000;
 const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question

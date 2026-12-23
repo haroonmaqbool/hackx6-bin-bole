@@ -1,0 +1,153 @@
+// The call itself: nothing unconfirmed is ever said, and no question is lost.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  FACT,
+  LINES,
+  UPDATE,
+  URGENT,
+  answer,
+  composeReply,
+  intro,
+  newState,
+  nextQuestion,
+  screenLine,
+  sendHelp,
+  setLocation,
+  skip,
+  tap,
+} from '../agent/index.js';
+import { callWith, fire } from './helpers.js';
+
+test('confirmed facts are spoken and unknown ones are asked', () => {
+  const s = newState();
+  s.facts.emergency_type = 'fire';
+  s.status = 'ringing';
+
+  // A tap before pickup is silent, then included in the intro.
+  assert.deepEqual(tap(s, 'floor', '2').say, []);
+  assert.ok(intro(s).some((l) => l.includes('دوسری منزل')));
+  s.status = 'active';
+
+  // Known fact: answered. Unknown fact: never guessed; the user is asked.
+  assert.ok(answer(s, 'floor').say[0].includes('دوسری منزل'));
+  const a = answer(s, 'people_count');
+  assert.deepEqual(a, { say: [LINES.wait], ask: 'people_count' });
+  assert.equal(s.pending, 'people_count');
+
+  // The answer tap clears the question and is spoken plainly.
+  const t = tap(s, 'people_count', '3');
+  assert.equal(s.pending, null);
+  assert.ok(t.say[0].includes('تین لوگ') && !t.urgent);
+
+  // "Can't breathe" interrupts.
+  const u = tap(s, 'breathing', 'no');
+  assert.ok(u.urgent && u.say[0] === 'ضروری اطلاع۔' && u.say[1].includes('سانس'));
+
+  // Things the user can't be asked get a fixed refusal, not an invented answer.
+  assert.deepEqual(answer(s, 'other').say, [LINES.other]);
+
+  // Bad input from the browser is rejected.
+  assert.throws(() => tap(s, 'floor', '99'));
+  assert.throws(() => tap(s, 'injured', 'maybe'));
+
+  // Every sentence above is one of the fixed ones in facts.js.
+  const all = new Set([LINES, ...Object.values(FACT)].flatMap(Object.values).concat(UPDATE, URGENT));
+  for (const line of [...intro(s), ...t.say, ...u.say, LINES.wait]) assert.ok(all.has(line), line);
+});
+
+test('questions come one at a time and are never lost', () => {
+  const start = (kind) => {
+    const s = newState();
+    tap(s, 'emergency_type', kind);
+    s.status = 'ringing';
+    nextQuestion(s);
+    return s;
+  };
+  // Medical: the app asks the dispatcher's first questions while the phone is still ringing.
+  const s = start('medical');
+  assert.equal(s.pending, 'patient');
+  assert.deepEqual(tap(s, 'patient', 'other').say, []); // silent before pickup
+  assert.equal(s.pending, 'conscious');
+  tap(s, 'conscious', 'no');
+  assert.equal(s.pending, 'breathing');
+  // The opening gives life-threatening facts before the others.
+  const order = intro(s);
+  assert.ok(order.findIndex((l) => l.includes('بے ہوش')) < order.findIndex((l) => l.includes('کسی اور')));
+
+  // The operator asks something else: it waits its turn, then comes before the app's own questions.
+  s.status = 'active';
+  answer(s, 'floor');
+  assert.equal(s.pending, 'breathing');
+  answer(s, 'people_count');
+  // "Don't know" to the app's own question says nothing.
+  assert.deepEqual(skip(s), []);
+  assert.equal(s.pending, 'floor');
+  // Answering the operator is a plain answer; the next one they asked is not lost.
+  assert.deepEqual(tap(s, 'floor', '2').say, ['وہ دوسری منزل پر ہیں۔']);
+  assert.equal(s.pending, 'people_count');
+  // "Don't know" to the operator's question is reported.
+  assert.deepEqual(skip(s), [LINES.noAnswer]);
+  assert.equal(s.pending, 'bleeding');
+  // The app's own question, answered mid-call: news, and urgent if life-threatening.
+  const b = tap(s, 'bleeding', 'yes');
+  assert.ok(b.urgent && b.say.length === 2);
+  assert.equal(s.pending, null);
+  // Skipped before, but now the operator asks: ask the user again.
+  answer(s, 'breathing');
+  assert.equal(s.pending, 'breathing');
+
+  // Get out or stay hidden first: nothing pops up on its own.
+  assert.equal(start('fire').pending, null);
+  assert.equal(start('violence').pending, null);
+  assert.equal(skip(start('fire')).length, 0);
+});
+
+test('the location is never invented, and the pin beats GPS', () => {
+  const home = { lat: 31.5204, lng: 74.3587 },
+    near = { lat: 31.52041, lng: 74.35871 },
+    away = { lat: 31.5304, lng: 74.3587 };
+  const s = callWith(fire, 'ringing');
+  assert.deepEqual(setLocation(s, { ...home, accuracy: 30 }), []); // silent before pickup
+  assert.deepEqual(s.location, { ...home, accuracy: 30, confirmed: false });
+  assert.ok(intro(s).includes(LINES.locationGps)); // says it is not confirmed yet
+
+  s.status = 'active';
+  assert.deepEqual(setLocation(s, { ...near, accuracy: 10 }), []); // a sharper GPS fix is not news
+  assert.ok(setLocation(s, { ...near, confirmed: true }).includes(LINES.location)); // confirming is
+  assert.ok(composeReply(s, { talk: '', facts: [], ask: null, slot: 'location' }).say.includes(LINES.location));
+  assert.deepEqual(setLocation(s, { ...away, accuracy: 5 }), []); // GPS can't move a confirmed pin
+  assert.equal(s.location.lat, near.lat);
+  assert.ok(setLocation(s, { ...away, confirmed: true }).includes(LINES.locationMoved));
+  assert.equal(s.location.lat, away.lat);
+
+  for (const bad of [{ lat: 91, lng: 0 }, { lat: 0, lng: 181 }, { lat: '31', lng: 74 }, { lat: NaN, lng: 74 }, {}])
+    assert.throws(() => setLocation(s, bad));
+  assert.equal(s.location.lat, away.lat); // a bad one changes nothing
+
+  const late = callWith(fire); // GPS arrives after the operator picked up
+  assert.ok(setLocation(late, home).includes(LINES.locationGps));
+});
+
+test('the simulated ambulance needs approval and a location', () => {
+  const s = callWith(fire);
+  sendHelp(s, 1000);
+  assert.equal(s.help, null);
+  s.status = 'approved';
+  sendHelp(s, 1000);
+  assert.equal(s.help, null);
+  setLocation(s, { lat: 31.5204, lng: 74.3587, confirmed: true });
+  sendHelp(s, 2000);
+  assert.equal(s.help.startedAt, 2000);
+  sendHelp(s, 9000);
+  assert.equal(s.help.startedAt, 2000); // approving twice doesn't restart it
+});
+
+test('the phone shows help only after approval, and never tells a trapped person to leave', () => {
+  const shows = (state, name) => screenLine(state).icons.includes(name);
+  for (const status of ['ringing', 'active', 'rejected'])
+    assert.ok(!shows(callWith(fire, status), 'ambulance'), status);
+  assert.ok(shows(callWith(fire, 'approved'), 'ambulance'));
+  assert.ok(shows(callWith(fire), 'door'));
+  assert.ok(!shows(callWith({ ...fire, trapped: 'yes' }), 'door'));
+});

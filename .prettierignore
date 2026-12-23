@@ -1,0 +1,11 @@
+# Codex is working in these; format them once that work is merged.
+public/dashboard/
+server.js
+
+# Aligned by hand, or one path per line.
+README.md
+public/icons.js
+public/*.html
+
+package-lock.json
+voices/
