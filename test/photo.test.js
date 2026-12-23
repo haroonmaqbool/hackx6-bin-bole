@@ -1,0 +1,54 @@
+// The photo from the user's camera: who may take one, and what it may change.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LINES, UPDATE, addPhoto, askAboutPhoto, intro, mayPhotograph, skip, tap } from '../agent/index.js';
+import { callWith, fire } from './helpers.js';
+
+const medical = { emergency_type: 'medical', patient: 'other', conscious: 'yes', breathing: 'yes', bleeding: 'no' };
+const accident = { emergency_type: 'accident' };
+const photo = { id: 'a1', x: 0.5, y: 0.8 };
+
+test('nobody is invited to take photos when they should be getting out or staying hidden', () => {
+  assert.equal(mayPhotograph(callWith(medical)), true);
+  assert.equal(mayPhotograph(callWith(accident, 'ringing')), true);
+  assert.equal(mayPhotograph(callWith(fire)), false);
+  assert.equal(mayPhotograph(callWith({ ...fire, trapped: 'yes' })), true);
+  assert.equal(mayPhotograph(callWith({ emergency_type: 'violence' })), false);
+  assert.equal(mayPhotograph(callWith({}, 'idle')), false);
+  assert.equal(mayPhotograph(callWith(medical, 'rejected')), false);
+  assert.throws(() => addPhoto(callWith(fire), photo));
+});
+
+test('the operator is told about a photo, now or when they pick up', () => {
+  const live = callWith(medical);
+  assert.deepEqual(addPhoto(live, photo), [UPDATE, LINES.photo]);
+  assert.deepEqual(live.photo, photo);
+  const ringing = callWith(medical, 'ringing');
+  assert.deepEqual(addPhoto(ringing, photo), []);
+  assert.ok(intro(ringing).includes(LINES.photo));
+  assert.ok(!intro(callWith(medical)).includes(LINES.photo));
+});
+
+test('the flag must be inside the photo', () => {
+  for (const bad of [{ x: 1.2 }, { x: -1 }, { y: NaN }, { y: undefined }])
+    assert.throws(() => addPhoto(callWith(medical), { ...photo, ...bad }));
+});
+
+test('what the AI sees becomes a question, never a fact', () => {
+  const state = callWith({ ...medical });
+  askAboutPhoto(state, ['injured', 'bleeding', 'made_up', 'trapped']);
+  assert.deepEqual(state.facts, medical); // nothing is known until it is tapped
+  assert.equal(state.pending, 'injured'); // bleeding is already answered
+  assert.deepEqual(tap(state, 'injured', 'yes').say.length, 2);
+  assert.equal(state.pending, 'trapped');
+  assert.deepEqual(skip(state), []); // the operator did not ask, so is not told
+  assert.equal(state.pending, null);
+});
+
+test('a photo question never replaces the one on screen or one the user skipped', () => {
+  const state = Object.assign(callWith({ ...medical }), { asks: ['floor'], pending: 'floor', skipped: ['trapped'] });
+  askAboutPhoto(state, ['trapped', 'injured']);
+  assert.equal(state.pending, 'floor');
+  tap(state, 'floor', '2');
+  assert.equal(state.pending, 'injured');
+});

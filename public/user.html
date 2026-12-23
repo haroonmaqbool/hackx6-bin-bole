@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="/leaflet.css">
 <link rel="stylesheet" href="/shared.css">
 <link rel="stylesheet" href="/user.css">
+<link rel="stylesheet" href="/rescuer.css">
+<link rel="stylesheet" href="/camera.css">
 <link rel="stylesheet" href="/silent-mode.css">
 </head>
 <body class="phone">
@@ -33,7 +35,7 @@
 <!-- 3. Live: what is happening now -->
 <section id="live" hidden>
   <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><span class="state" id="statusIcon"></span></div>
-  <div id="liveMap"></div>
+  <div class="mapBox"><div id="liveMap"></div><button id="openCamera" aria-label="send a photo" hidden><i data-icon="camera"></i></button></div>
   <div class="todo" aria-live="polite"><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
   <div class="said" id="said"></div>
   <div class="bar">
@@ -41,6 +43,16 @@
     <button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button>
   </div>
 </section>
+
+<!-- The camera: tap where help is needed, then send the photo -->
+<div id="camera" role="dialog" aria-label="camera" hidden>
+  <div id="cameraStage"><video id="cameraVideo" playsinline muted></video><canvas id="cameraStill"></canvas><div id="cameraGuide" class="guide"></div></div>
+  <div class="say"><span lang="ur">جہاں مدد چاہیے وہاں دبائیں</span><i data-icon="tap"></i></div>
+  <button id="cameraClose" aria-label="close"><i data-icon="cross"></i></button>
+  <div class="controls live"><button id="cameraShoot" aria-label="take the photo"></button></div>
+  <div class="controls still"><button class="no" id="cameraRetake" aria-label="take it again"><i data-icon="reset"></i></button><button class="yes" id="cameraSend" aria-label="send the photo"><i data-icon="check"></i></button></div>
+  <div class="controls file"><label for="cameraFile"><i data-icon="camera"></i><span lang="ur">تصویر لیں</span></label><input type="file" id="cameraFile" accept="image/*" capture="environment"></div>
+</div>
 
 <!-- A picture question from the agent -->
 <div id="overlay" role="dialog" aria-live="assertive"></div>
@@ -57,6 +69,8 @@
 <script src="/shared.js"></script>
 <script src="/silent-mode.js"></script>
 <script src="/picture-questions.js"></script>
+<script src="/rescuer.js"></script>
+<script src="/camera.js"></script>
 <script src="/user.js"></script>
 </body>
 </html>

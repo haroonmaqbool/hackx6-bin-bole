@@ -4,20 +4,54 @@ What each feature does, why it exists, and which files to open to change it.
 
 New here? Read [One call, start to finish](#one-call-start-to-finish) first, then only the feature you need.
 
-| #   | Feature                                                                      | Main file                                 |
-| --- | ---------------------------------------------------------------------------- | ----------------------------------------- |
-| 1   | [Pick the emergency](#1-pick-the-emergency)                                  | `public/user.js`                          |
-| 2   | [Location](#2-location)                                                      | `agent/call.js`, `public/map.js`          |
-| 3   | [The spoken call](#3-the-spoken-call)                                        | `ai/live-mode.js`                         |
-| 4   | [The gate: no invented facts](#4-the-gate-no-invented-facts)                 | `agent/safety-gate.js`                    |
-| 5   | [Picture questions](#5-picture-questions)                                    | `public/picture-questions.js`             |
-| 6   | [One-tap updates](#6-one-tap-updates)                                        | `public/user.js`                          |
-| 7   | [Guidance and the call as text](#7-guidance-and-the-call-as-text)            | `agent/call.js`, `public/user.js`         |
-| 8   | [Silent mode](#8-silent-mode)                                                | `public/silent-mode.js`                   |
-| 9   | [The operator's desk](#9-the-operators-desk)                                 | `public/operator.js`                      |
-| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator-audio.js`, `ai/voice.js` |
-| 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                           |
-| 12  | [When something fails](#12-when-something-fails)                             | several                                   |
+| #   | Feature                                                                      | Main file                                              |
+| --- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1   | [Pick the emergency](#1-pick-the-emergency)                                  | `public/user.js`                                       |
+| 2   | [Location](#2-location)                                                      | `agent/call.js`, `public/map.js`                       |
+| 3   | [The spoken call](#3-the-spoken-call)                                        | `ai/live-mode.js`                                      |
+| 4   | [The gate: no invented facts](#4-the-gate-no-invented-facts)                 | `agent/safety-gate.js`                                 |
+| 5   | [Picture questions](#5-picture-questions)                                    | `public/picture-questions.js`                          |
+| 6   | [One-tap updates](#6-one-tap-updates)                                        | `public/user.js`                                       |
+| 7   | [Guidance and the call as text](#7-guidance-and-the-call-as-text)            | `agent/call.js`, `public/user.js`                      |
+| 8   | [Silent mode](#8-silent-mode)                                                | `public/silent-mode.js`                                |
+| 9   | [The operator's desk](#9-the-operators-desk)                                 | `public/operator.js`                                   |
+| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator-audio.js`, `ai/voice.js`              |
+| 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                                        |
+| 12  | [When something fails](#12-when-something-fails)                             | several                                                |
+| 13  | [Camera](#13-camera)                                                         | `public/camera.js`, `public/rescuer.js`, `ai/photo.js` |
+| 14  | [Dashboard](#14-dashboard)                                                   | `public/dashboard/`                                    |
+
+## 13. Camera
+
+**What the user sees:** a camera button on the call's map. They point the phone and tap where help is needed. A small rescuer walks there and plants a flag, which stays on its spot as the phone moves. The round button takes the photo, the tick sends it.
+
+**What the operator sees:** the photo with the same flag, beside the map, marked "Not checked". Clicking it makes it larger.
+
+**Why:** some things are quicker to show than to answer. HackX's own example, Mamdani, uses a phone camera and a small character in the same way.
+
+**How it works:**
+
+- The AI looks at the photo only to choose which picture question to ask next, two at most. What it sees is never told to the operator, so the rule "only what the user tapped" still holds.
+- The button is hidden for Danger, and for Fire unless the person is trapped. Nobody should stop to take photos while escaping or hiding.
+- Nothing leaves the phone before the tick. The server keeps the photo in memory for that call only. The AI look sends it to Google's free Gemini service, so use only staged scenes in the demo.
+- Without a camera or permission, it opens the phone's own camera app.
+
+**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/rescuer.js`.
+
+## 14. Dashboard
+
+**What it is:** a second, larger-screen design of the app, on the same call and the same rules.
+
+| Page          | Address                    |
+| ------------- | -------------------------- |
+| Landing page  | `/home`                    |
+| Caller        | `/dashboard/`              |
+| Operator      | `/dashboard/operator.html` |
+| City overview | `/dashboard/admin.html`    |
+
+**What it adds:** the caller can mark other people who need help on the map, and the city overview shows reports over time. The overview opens on sample data, labelled as such, and never holds transcripts or exact places.
+
+**Not there yet:** silent mode and the camera exist only on the main pages, so show those from `/demo.html`.
 
 ## How files are named
 

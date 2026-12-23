@@ -1,6 +1,5 @@
-# Codex is working in these; format them once that work is merged.
+# Still changing: format it once the design is settled.
 public/dashboard/
-server.js
 
 # Aligned by hand, or one path per line.
 README.md

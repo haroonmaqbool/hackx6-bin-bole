@@ -1,0 +1,200 @@
+/* The rescuer and the flag (rescuer.js). The box around them needs: position, container-type: size. */
+.guide {
+  --height: calc(30cqh * var(--near, 1));
+  position: absolute;
+  height: var(--height);
+  width: calc(var(--height) * 0.8);
+  transform: translate(-25%, -94%) scaleX(var(--side, 1)); /* 25%, 94%: the foot of the flag, in the drawing */
+  transform-origin: 25% 94%;
+  pointer-events: none;
+}
+.rescuer {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0.7px 0.65px #07142166);
+}
+.rescuer .shade {
+  fill: #08182750;
+  filter: blur(2.4px);
+}
+.rescuer .bootleg,
+.rescuer .swing,
+.rescuer .fore,
+.rescuer .coat,
+.rescuer .staff,
+.rescuer .reach,
+.rescuer .cloth {
+  transform-box: view-box;
+}
+.rescuer .left {
+  transform-origin: 65px 103px;
+}
+.rescuer .right {
+  transform-origin: 81px 103px;
+}
+.rescuer .swing {
+  transform-origin: 91px 74px;
+}
+.rescuer .fore {
+  transform-origin: 99px 91px;
+}
+.rescuer .staff {
+  transform-origin: 30px 77px;
+}
+.rescuer .reach {
+  transform-origin: 63px 73px;
+}
+.rescuer .cloth {
+  transform-origin: 30px 20px;
+}
+.rescuer .coat {
+  transform-origin: 75px 104px;
+}
+
+/* The still photo and reduced-motion version both use the planted drawing. */
+@media (prefers-reduced-motion: no-preference) {
+  .walking .rescuer .left,
+  .walking .rescuer .right {
+    animation: bbStep 0.55s linear infinite;
+  }
+  .walking .rescuer .right {
+    animation-delay: -0.275s;
+  }
+  .walking .rescuer .coat {
+    animation: bbRise 0.275s ease-in-out infinite;
+  }
+  .walking .rescuer .swing {
+    animation: bbSwing 0.55s ease-in-out infinite;
+  }
+  .walking .rescuer .fore {
+    transform: rotate(-22deg);
+  }
+  .walking .rescuer .reach {
+    transform: rotate(16deg);
+  }
+  .walking .rescuer .staff {
+    animation: bbCarry 0.275s ease-in-out infinite;
+  }
+  .walking .rescuer .cloth,
+  .planted .rescuer .cloth {
+    animation: bbBreeze 1.65s ease-in-out infinite alternate;
+  }
+  .planted .rescuer .staff {
+    animation: bbPlant 0.54s ease-in-out;
+  }
+  .planted .rescuer .reach {
+    animation: bbPress 0.54s ease-in-out;
+  }
+  .planted .rescuer .coat {
+    animation: bbSettle 0.62s ease-in-out;
+  }
+  .planted .rescuer .swing {
+    animation: bbRaise 2.1s ease-in-out 0.5s;
+  }
+  .planted .rescuer .fore {
+    animation: bbWave 2.1s ease-in-out 0.5s;
+  }
+}
+@keyframes bbStep {
+  0%,
+  100% {
+    transform: rotate(-19deg);
+  }
+  24% {
+    transform: translateY(1px) rotate(0);
+  }
+  50% {
+    transform: rotate(19deg);
+  }
+  65% {
+    transform: translateY(-4px) rotate(14deg);
+  }
+  80% {
+    transform: translateY(-5px) rotate(-5deg);
+  }
+}
+@keyframes bbSwing {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(30deg);
+  }
+}
+@keyframes bbRise {
+  50% {
+    transform: translateY(-2.6px);
+  }
+}
+@keyframes bbCarry {
+  0%,
+  100% {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-11.6px) rotate(-4deg);
+  }
+}
+@keyframes bbPlant {
+  0% {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+  43% {
+    transform: translateY(-19px) rotate(-2deg);
+  }
+  82%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes bbPress {
+  0% {
+    transform: rotate(16deg);
+  }
+  43% {
+    transform: rotate(30deg);
+  }
+  82% {
+    transform: rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes bbSettle {
+  36% {
+    transform: translateY(-2px);
+  }
+  72% {
+    transform: translateY(3px) rotate(-3deg);
+  }
+}
+@keyframes bbRaise {
+  15%,
+  85% {
+    transform: rotate(-26deg);
+  }
+}
+@keyframes bbWave {
+  15%,
+  38%,
+  61%,
+  84% {
+    transform: rotate(-129deg);
+  }
+  26.5%,
+  49.5%,
+  72.5% {
+    transform: rotate(-164deg);
+  }
+}
+@keyframes bbBreeze {
+  from {
+    transform: skewY(-2deg) scaleX(0.96);
+  }
+  to {
+    transform: skewY(2deg);
+  }
+}

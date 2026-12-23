@@ -13,6 +13,7 @@ They tap a picture. An AI phones the operator, explains the emergency in spoken 
 - **[No invented facts.](docs/features.md#4-the-gate-no-invented-facts)** The AI can only state what the person tapped. Code checks every sentence before it is spoken.
 - **[The right place.](docs/features.md#2-location)** GPS or a pin on the map, confirmed by the person.
 - **[Updates in one tap.](docs/features.md#6-one-tap-updates)** "Not breathing properly" interrupts the call at once.
+- **[Show, don't tell.](docs/features.md#13-camera)** Point the camera and tap: a small rescuer plants a flag on the spot, and the operator sees it.
 - **[Silent mode.](docs/features.md#8-silent-mode)** A dark, silent phone for someone hiding from danger.
 - **[A human decides.](docs/features.md#11-approval-and-the-ambulance)** Help is sent only when the operator approves it.
 

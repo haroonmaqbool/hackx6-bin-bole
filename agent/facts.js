@@ -35,6 +35,7 @@ export const LINES = {
   other:
     'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، ہوش، سانس، خون بہنے، زخمی اور پھنسے ہونے کے بارے میں پوچھ سکتا ہوں۔',
   thanks: 'آپ کا بہت بہت شکریہ۔ ہم لائن پر آپ کے ساتھ ہیں۔', // the operator told us something
+  photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
 };
 // Spoken as their own clip before a new fact, so each fact needs only one recording.

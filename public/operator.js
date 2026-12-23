@@ -148,6 +148,30 @@ function renderIncident(call) {
       .join('') + locationCell(call);
 }
 
+// The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
+let shownPhoto;
+function renderPhoto({ photo }) {
+  if (photo?.id === shownPhoto) return;
+  shownPhoto = photo?.id;
+  $('photo').hidden = !photo;
+  $('where').classList.toggle('withPhoto', !!photo);
+  map.map.invalidateSize();
+  if (!photo) return $('bigPhoto').close();
+  const image = $('photo').querySelector('img');
+  image.onload = () => {
+    image.parentElement.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
+    map.map.invalidateSize();
+  };
+  image.src = `/photo/${photo.id}.jpg`;
+  $('photo').querySelector('.guide').innerHTML = RESCUER;
+  placeRescuer($('photo').querySelector('.guide'), photo);
+}
+$('photo').onclick = () => {
+  $('bigPhoto').replaceChildren($('photo').querySelector('.frame').cloneNode(true));
+  $('bigPhoto').showModal();
+};
+$('bigPhoto').onclick = () => $('bigPhoto').close();
+
 // The note comes first: it changes the map's height, and the map must measure itself after that.
 function renderMap(call) {
   const approved = call.status === 'approved';
@@ -169,6 +193,7 @@ function render(call) {
   $('approve').disabled = $('reject').disabled = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
+  renderPhoto(call);
   renderMap(call);
 }
 

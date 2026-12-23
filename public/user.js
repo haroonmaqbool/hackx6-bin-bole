@@ -137,6 +137,14 @@ function tap(slot, value) {
   post('/tap', { slot, value });
 }
 
+const camera = makeCamera({
+  send(jpeg, { x, y }) {
+    buzz(80);
+    fetch(`/photo?x=${x}&y=${y}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg });
+  },
+});
+
+$('openCamera').onclick = camera.open;
 $('back').onclick = cancel;
 $('confirmPin').onclick = confirmPin;
 $('fixPin').onclick = editPin;
@@ -164,6 +172,16 @@ function lastLines() {
     .join('');
 }
 
+// The way into the camera, showing the photo already sent.
+function renderCamera() {
+  const { photo } = call;
+  if (!call.camera) camera.close();
+  $('openCamera').hidden = !call.camera;
+  $('openCamera').className = photo ? 'sent' : '';
+  $('openCamera').innerHTML = icon(photo ? 'check' : 'camera');
+  $('openCamera').style.backgroundImage = photo ? `url(/photo/${photo.id}.jpg)` : '';
+}
+
 function renderCall() {
   const kind = call.facts.emergency_type;
   silentMode.set(needsSilence(kind));
@@ -180,11 +198,13 @@ function renderCall() {
   $('screen').textContent = call.screen;
   $('said').innerHTML = lastLines();
   $('updates').innerHTML = UPDATES_FOR[kind].map(updateButton).join('');
+  renderCamera();
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
 }
 
 function renderIdle(callEnded) {
   if (callEnded) {
+    camera.close();
     stopFinding();
     pin = null;
     editing = false;

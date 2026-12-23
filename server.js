@@ -2,9 +2,11 @@
 // the server pushes state and "say" lines back over Server-Sent Events.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
+import { lookAt } from './ai/photo.js';
 import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 
 const PORT = process.env.PORT || 3000;
@@ -18,6 +20,7 @@ let voice = VOICE_PROVIDERS[0]; // switchable from the operator page, to compare
 const MODES = ['live', 'fixed'];
 let mode = 'live';
 const clients = new Set();
+const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
 const send = (event, data) => {
   for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -25,7 +28,7 @@ const send = (event, data) => {
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
 const view = () => {
   const line = state.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(state);
-  return { ...state, help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt }, screen: line.text, screenIcons: line.icons };
+  return { ...state, help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt }, screen: line.text, screenIcons: line.icons, camera: agent.mayPhotograph(state) };
 };
 const publish = () => send('state', view());
 
@@ -93,6 +96,24 @@ async function handleQuestion(input) {
   await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
   armWaitTimer();
   return { text: transcript, slot };
+}
+
+// The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question.
+async function receivePhoto(jpeg, flag) {
+  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
+  const call = state;
+  const say = agent.addPhoto(state, { id: randomUUID(), x: Number(flag.get('x') ?? NaN), y: Number(flag.get('y') ?? NaN) });
+  photos.set(state, jpeg);
+  state.log.push({ who: 'user', text: 'photo: sent, with a flag' });
+  publish();
+  lookAt(jpeg).then((slots) => {
+    if (state !== call) return;
+    const asking = state.pending;
+    agent.askAboutPhoto(state, slots);
+    if (state.pending !== asking) armWaitTimer();
+    publish();
+  }).catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
+  if (say.length) await speak(say);
 }
 
 const routes = {
@@ -174,7 +195,7 @@ function readBody(req, limit = 5e6) {
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wav: 'audio/wav', mp3: 'audio/mpeg' };
 
 createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://x');
+  const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
   try {
     if (pathname === '/events') {
@@ -187,6 +208,10 @@ createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
       return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
+    }
+    if (req.method === 'POST' && pathname === '/photo') return json(200, await receivePhoto(await readBody(req), searchParams));
+    if (state.photo && pathname === `/photo/${state.photo.id}.jpg`) {
+      return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(photos.get(state));
     }
     const route = routes[`${req.method} ${pathname}`];
     if (route) return json(200, await route(JSON.parse((await readBody(req, 1e5)).toString() || '{}')));

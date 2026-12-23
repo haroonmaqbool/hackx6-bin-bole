@@ -19,20 +19,23 @@ export const newState = () => ({
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
   skipped: [], // slots the user didn't know
+  photo: null, // { id, x, y }: the flag's place in the photo, from 0 to 1
+  photoAsks: [], // slots worth asking about after seeing the photo
   log: [], // the call as text: { who, text }
 });
 
 // The operator is on the line, so news is spoken. Before that, facts wait for intro().
 const onTheLine = (state) => ['active', 'approved'].includes(state.status);
 
-// Put the next question on the user's screen: the operator's first, then the dispatcher's list.
+// Put the next question on the user's screen: the operator's first, then what the photo raised, then
+// the dispatcher's list.
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
   const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
   if (state.pending && open(state.pending)) return;
-  const first = FIRST_QUESTIONS[state.facts.emergency_type] ?? [];
-  state.pending = state.asks[0] ?? first.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
+  const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[state.facts.emergency_type] ?? [])];
+  state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
 }
 
 // The operator wants to know: ask the user, after whatever is on their screen now.
@@ -74,6 +77,7 @@ export function openingFacts(state) {
     ...(kind === 'violence' ? [LINES.doNotCall] : []),
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
+    ...(state.photo ? [LINES.photo] : []),
     LINES.plea,
   ];
 }
@@ -132,6 +136,27 @@ export function setLocation(state, { lat, lng, accuracy, confirmed }) {
   if (!confirmed) return []; // a sharper GPS fix: the map shows it, no need to interrupt
   if (metres(old, state.location) > MOVED_METRES) return [UPDATE, LINES.locationMoved];
   return old.confirmed ? [] : [UPDATE, LINES.location];
+}
+
+// No camera for someone who should be getting out of a fire or staying hidden from a person.
+export function mayPhotograph({ status, facts }) {
+  if (!['ringing', 'active', 'approved'].includes(status)) return false;
+  if (facts.emergency_type === 'fire') return facts.trapped === 'yes';
+  return facts.emergency_type !== 'violence';
+}
+
+// The user sent a photo, with a flag where help is needed. Returns what to tell the operator.
+export function addPhoto(state, { id, x, y }) {
+  if (!mayPhotograph(state)) throw new Error('no photo now');
+  if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Error('bad flag');
+  state.photo = { id, x, y };
+  return onTheLine(state) ? [UPDATE, LINES.photo] : [];
+}
+
+// The AI looked at the photo. What it saw is only a reason to ask the user, never a fact.
+export function askAboutPhoto(state, slots) {
+  state.photoAsks = slots.filter((slot) => Object.hasOwn(QUESTIONS, slot));
+  nextQuestion(state);
 }
 
 // Demo only: a pretend ambulance sets off from about 2 km away once a human approved.
