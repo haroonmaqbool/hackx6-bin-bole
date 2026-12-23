@@ -1,0 +1,12 @@
+# agent: the rules
+
+What may be said, asked and decided. **No AI and no network here**, so all of it is tested.
+
+| File | What it does |
+|---|---|
+| `facts.js` | The questions, the allowed answers, and every fixed Urdu sentence |
+| `call.js` | One call: what is known, what to ask next, what to say |
+| `safety-gate.js` | Blocks anything the AI writes that isn't harmless small talk |
+| `index.js` | Lets other files import all of the above from one place |
+
+Features here: [location](../docs/features.md#2-location), [the gate](../docs/features.md#4-the-gate-no-invented-facts), [approval](../docs/features.md#11-approval-and-the-ambulance).

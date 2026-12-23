@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
 <link rel="stylesheet" href="/leaflet.css">
-<link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/shared.css">
+<link rel="stylesheet" href="/operator.css">
 </head>
 <body class="desk">
 <header>
@@ -36,6 +36,7 @@
   </div>
   <div class="panel incident" id="incident">
     <div class="band"><span id="kindIcon"></span><span class="title" id="kind"></span></div>
+    <div class="notice" id="doNotCall" hidden><i data-icon="warning"></i>Do not call this phone back. A ring could give the user away.</div>
     <dl id="card"></dl>
     <div id="map"></div>
     <div id="mapNote"></div>
@@ -51,8 +52,8 @@
 <script src="/leaflet.js"></script>
 <script src="/map.js"></script>
 <script src="/icons.js"></script>
-<script src="/common.js"></script>
-<script src="/call-audio.js"></script>
+<script src="/shared.js"></script>
+<script src="/operator-audio.js"></script>
 <script src="/operator.js"></script>
 </body>
 </html>

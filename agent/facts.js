@@ -16,25 +16,30 @@ export const QUESTIONS = {
 };
 
 // Every kind of operator question the AI may sort a question into. Anything unexpected counts as 'other'.
-export const SLOTS = ['emergency_type', ...Object.keys(QUESTIONS), 'location', 'are_you_ai', 'other'];
+export const SLOTS = ['emergency_type', ...Object.keys(QUESTIONS), 'location', 'are_you_ai', 'statement', 'other'];
 export const toSlot = (name) => (SLOTS.includes(name) ? name : 'other');
 
+// Warm in how it speaks, plain in what it states: kind words never describe the emergency or how the
+// person feels, because nobody tapped that.
 export const LINES = {
-  intro: 'السلام علیکم۔ میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔',
+  intro: 'السلام علیکم۔ میں ایک اے آئی ہوں۔ میں ایک ایسے شخص کی آواز ہوں جو خود بول نہیں سکتا۔',
+  plea: 'انہیں آپ کی مدد کی ضرورت ہے۔ آپ پوچھیے، میں ان کے ساتھ ہوں۔',
   location: 'ان کا مقام نقشے پر بھیج دیا گیا ہے۔',
   locationGps: 'ان کے فون کا مقام نقشے پر بھیج دیا گیا ہے۔ انہوں نے ابھی اس کی تصدیق نہیں کی۔',
   locationMoved: 'انہوں نے نقشے پر اپنا مقام درست کیا ہے۔ براہ کرم نیا مقام دیکھیں۔',
+  doNotCall: 'براہ کرم ان کے فون پر کال نہ کریں۔ گھنٹی کی آواز سے خطرہ بڑھ سکتا ہے۔',
   noLocation: 'ان کا مقام ابھی معلوم نہیں ہے۔',
   ai: 'جی، میں ایک اے آئی ہوں۔ میں صرف وہی بتاتا ہوں جس کی اس شخص نے تصویروں سے تصدیق کی ہے۔',
-  wait: 'ایک لمحہ، میں ان سے تصویر کے ذریعے پوچھ رہا ہوں۔',
-  noAnswer: 'وہ اس سوال کا جواب نہیں دے سکے۔',
+  wait: 'ایک لمحہ ساتھ رہیے، میں ان سے تصویر کے ذریعے پوچھ رہا ہوں۔',
+  noAnswer: 'وہ ابھی اس سوال کا جواب نہیں دے سکے۔ براہ کرم ان کے ساتھ رہیے۔',
   other:
     'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، ہوش، سانس، خون بہنے، زخمی اور پھنسے ہونے کے بارے میں پوچھ سکتا ہوں۔',
-  repeat: 'معذرت، سمجھ نہیں آیا۔ براہ کرم دوبارہ بتائیں۔',
+  thanks: 'آپ کا بہت بہت شکریہ۔ ہم لائن پر آپ کے ساتھ ہیں۔', // the operator told us something
+  repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
 };
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
-export const UPDATE = 'نئی اطلاع۔';
-export const URGENT = 'ضروری اطلاع۔';
+export const UPDATE = 'ابھی پتا چلا ہے۔';
+export const URGENT = 'براہ کرم فوراً سنیے۔';
 
 export const FACT = {
   emergency_type: {

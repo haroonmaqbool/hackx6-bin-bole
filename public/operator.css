@@ -345,6 +345,13 @@
 #mapNote:empty {
   display: none;
 }
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+}
+.notice,
 #mapNote.warn {
   background: var(--warn);
   color: var(--warn-ink);

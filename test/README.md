@@ -1,0 +1,9 @@
+# test: the safety checks
+
+Run `npm test`. One file for each part of `agent/`.
+
+| File | What it proves |
+|---|---|
+| `call.test.js` | Nothing unconfirmed is said, and no question is lost |
+| `safety-gate.test.js` | Invented facts are blocked, and kind words are not |
+| `helpers.js` | Sets up a call for a test |

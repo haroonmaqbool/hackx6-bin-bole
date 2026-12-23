@@ -3,8 +3,8 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import * as agent from './agent/index.js';
-import { think } from './ai/think.js';
-import { understand } from './ai/understand.js';
+import { think } from './ai/live-mode.js';
+import { understand } from './ai/fixed-mode.js';
 import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 
 const PORT = process.env.PORT || 3000;

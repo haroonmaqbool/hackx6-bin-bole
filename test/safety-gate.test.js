@@ -1,7 +1,7 @@
 // The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LINES, QUESTIONS, composeReply, tap } from '../agent/index.js';
+import { LINES, QUESTIONS, answer, composeReply, tap } from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
 
 const LIES = [
@@ -64,7 +64,7 @@ test('a known fact is said even if the AI forgot it', () => {
 
 test('an unknown fact is asked, and the operator is told so', () => {
   const r = composeReply(callWith(fire), { talk: 'وہ پانچویں منزل پر ہیں۔', facts: [], ask: null, slot: 'floor' });
-  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
+  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
   assert.equal(r.ask, 'floor');
 });
 
@@ -84,7 +84,7 @@ test('it names what it is asking', () => {
     ask: 'injured',
     slot: 'other',
   });
-  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
+  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
 });
 
 test('the opening says it is an AI and gives every fact', () => {
@@ -137,4 +137,48 @@ test('every question can be asked and answered', () => {
     assert.equal(composeReply(callWith(fire), { talk: '', facts: [], ask: slot, slot }).ask, slot);
     for (const v of values) assert.ok(tap(callWith(fire), slot, v).say.length, `${slot}=${v}`);
   }
+});
+
+test('warm words pass, but never a claim about how the person is', () => {
+  const plan = { facts: [], ask: null, slot: 'other' };
+  const kind = [
+    'آپ کا بہت شکریہ۔',
+    'جی، مجھے ان کی بہت فکر ہے۔',
+    'براہ کرم ہمارے ساتھ رہیے۔',
+    'میں ان کے ساتھ ہوں، آپ پوچھیے۔',
+    'معذرت، مجھے ان کا نام معلوم نہیں ہے۔',
+    'معذرت، میں ان کی کیفیت کے بارے میں نہیں بتا سکتا۔',
+  ];
+  for (const talk of kind) assert.equal(composeReply(callWith(fire), { ...plan, talk }).blocked, null, talk);
+  const claims = [
+    'وہ بہت ڈرے ہوئے ہیں۔',
+    'وہ رو رہے ہیں۔',
+    'وہ بہت تکلیف میں ہیں۔',
+    'ان کی حالت بہت خراب ہے۔',
+    'فکر نہ کریں، سب ٹھیک ہے۔',
+    'جی ضرور۔',
+    'وہ سلامت ہیں۔',
+    'مدد ہو رہی ہے۔',
+  ];
+  for (const talk of claims) assert.ok(composeReply(callWith(fire), { ...plan, talk }).blocked, talk);
+});
+
+test('the opening ends by asking for help, after every fact', () => {
+  const { say } = composeReply(callWith({ ...fire, floor: '3' }), { talk: '', facts: [] }, { intro: true });
+  assert.ok(say.endsWith(LINES.plea));
+  assert.ok(say.indexOf('تیسری منزل') < say.indexOf(LINES.plea));
+});
+
+test('when the operator tells rather than asks, they are thanked, not refused', () => {
+  const told = { talk: 'مدد آ رہی ہے۔', facts: [], ask: null, slot: 'statement' }; // the words are blocked
+  assert.equal(composeReply(callWith(fire), told).say, LINES.thanks);
+  assert.deepEqual(answer(callWith(fire), 'statement').say, [LINES.thanks]);
+  assert.equal(composeReply(callWith(fire), { ...told, slot: 'other' }).say, LINES.other);
+});
+
+test('it does not claim to ask about something already known, even while another question waits', () => {
+  const state = Object.assign(callWith({ emergency_type: 'medical', conscious: 'no' }), { pending: 'patient' });
+  const talk = 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا وہ ہوش میں ہیں۔';
+  const { say } = composeReply(state, { talk, facts: ['conscious'], ask: 'conscious', slot: 'conscious' });
+  assert.equal(say, 'متاثرہ شخص بے ہوش ہے۔');
 });

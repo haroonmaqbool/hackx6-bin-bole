@@ -32,6 +32,7 @@ let editing = false; // correcting the pin during a call
 let watch; // the running GPS search
 
 const inCall = () => call.status !== 'idle';
+const needsSilence = (kind) => kind === 'violence';
 
 // --- Screens ---------------------------------------------------------------
 
@@ -97,6 +98,7 @@ function stopFinding() {
 
 function choose(kind) {
   chosen = kind;
+  silentMode.set(needsSilence(kind)); // before the next screen lights up
   showConfirm(kind);
   if (pin) drawPin();
   else findMe();
@@ -121,14 +123,17 @@ function editPin() {
 }
 
 function cancel() {
-  if (!editing) return show('pick');
+  if (!editing) {
+    silentMode.set(false);
+    return show('pick');
+  }
   editing = false;
   pin = call.location && { ...call.location }; // forget the move
   show('live');
 }
 
 function tap(slot, value) {
-  navigator.vibrate?.(80);
+  buzz(80);
   post('/tap', { slot, value });
 }
 
@@ -161,6 +166,7 @@ function lastLines() {
 
 function renderCall() {
   const kind = call.facts.emergency_type;
+  silentMode.set(needsSilence(kind));
   if (!editing && $('live').hidden) show('live');
   liveMap.show(call.location, { follow: !call.help });
   liveMap.drive(call.help);
@@ -183,6 +189,7 @@ function renderIdle(callEnded) {
     pin = null;
     editing = false;
     pinMap.show(null);
+    silentMode.set(false);
     show('pick');
   }
   liveMap.show(null);
@@ -194,7 +201,7 @@ function ask(slot) {
     onAnswer: (value) => tap(slot, value),
     onSkip: () => post('/skip', { slot }),
   });
-  navigator.vibrate?.([200, 100, 200]);
+  buzz([200, 100, 200]);
 }
 
 function render(state) {

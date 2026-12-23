@@ -42,7 +42,7 @@ test('confirmed facts are spoken and unknown ones are asked', () => {
 
   // "Can't breathe" interrupts.
   const u = tap(s, 'breathing', 'no');
-  assert.ok(u.urgent && u.say[0] === 'ضروری اطلاع۔' && u.say[1].includes('سانس'));
+  assert.ok(u.urgent && u.say[0] === URGENT && u.say[1].includes('سانس'));
 
   // Things the user can't be asked get a fixed refusal, not an invented answer.
   assert.deepEqual(answer(s, 'other').say, [LINES.other]);
@@ -150,4 +150,18 @@ test('the phone shows help only after approval, and never tells a trapped person
   assert.ok(shows(callWith(fire, 'approved'), 'ambulance'));
   assert.ok(shows(callWith(fire), 'door'));
   assert.ok(!shows(callWith({ ...fire, trapped: 'yes' }), 'door'));
+});
+
+test('in danger, the operator is told not to call the phone back', () => {
+  const plan = { talk: '', facts: [], ask: null, slot: 'other' };
+  const danger = callWith({ emergency_type: 'violence', injured: 'yes' });
+  // Straight after the danger itself, before the details, in both modes.
+  const opening = intro(danger);
+  assert.equal(opening.indexOf(LINES.doNotCall), opening.indexOf(FACT.emergency_type.violence) + 1);
+  assert.ok(composeReply(danger, plan, { intro: true }).say.includes(LINES.doNotCall));
+  // Said once, in the opening, and only for danger.
+  assert.ok(!composeReply(danger, { ...plan, slot: 'injured' }).say.includes(LINES.doNotCall));
+  for (const kind of ['fire', 'medical', 'accident']) {
+    assert.ok(!intro(callWith({ emergency_type: kind })).includes(LINES.doNotCall), kind);
+  }
 });

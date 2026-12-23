@@ -55,7 +55,7 @@ export function skip(state) {
 }
 
 // Life-threatening facts first, then in the order they were tapped.
-export const byUrgency = (state) =>
+const byUrgency = (state) =>
   Object.keys(state.facts).sort((a, b) => isUrgent(b, state.facts[b]) - isUrgent(a, state.facts[a]));
 
 function locationLine({ location }) {
@@ -63,21 +63,28 @@ function locationLine({ location }) {
   return location.confirmed ? LINES.location : LINES.locationGps;
 }
 
-// What the agent says when the operator picks up.
-export function intro(state) {
+// What the operator must know at once: the emergency, where, and everything tapped so far. Then a
+// request for help, last so that it never delays a fact.
+// Someone in danger may be hiding, so the operator is also told not to ring their phone.
+export function openingFacts(state) {
+  const kind = state.facts.emergency_type;
+  const details = byUrgency(state).filter((slot) => slot !== 'emergency_type');
   return [
-    LINES.intro,
-    factLine('emergency_type', state.facts.emergency_type),
+    factLine('emergency_type', kind),
+    ...(kind === 'violence' ? [LINES.doNotCall] : []),
     locationLine(state),
-    ...byUrgency(state)
-      .filter((slot) => slot !== 'emergency_type')
-      .map((slot) => factLine(slot, state.facts[slot])),
+    ...details.map((slot) => factLine(slot, state.facts[slot])),
+    LINES.plea,
   ];
 }
+
+// What the agent says when the operator picks up.
+export const intro = (state) => [LINES.intro, ...openingFacts(state)];
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
+  if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {
@@ -147,10 +154,10 @@ export const known = (state, slot) => slot === 'location' || Object.hasOwn(state
 // Written by code, so it can't promise help or give new advice.
 export function screenLine(state) {
   const line = (icons, text) => ({ icons, text });
-  if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے');
-  if (state.status === 'rejected') return line(['cross'], 'درخواست منظور نہیں ہوئی');
+  if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے، حوصلہ رکھیں');
+  if (state.status === 'rejected') return line(['cross'], 'ہمیں افسوس ہے، درخواست منظور نہیں ہوئی');
   if (state.pending) return line(['tap'], 'تصویر چنیں');
   if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
-  return line(['call'], 'بات ہو رہی ہے');
+  return line(['call'], 'ہم آپ کے ساتھ ہیں، بات ہو رہی ہے');
 }

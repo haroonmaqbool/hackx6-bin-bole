@@ -1,5 +1,5 @@
 // Live mode: the AI hears the operator, remembers the call, and plans the reply, in one request.
-// It never writes a fact: it names them, and composeReply (agent/gate.js) speaks the sentences.
+// It never writes a fact: it names them, and composeReply (agent/safety-gate.js) speaks the sentences.
 import { QUESTIONS, SLOTS, toSlot } from '../agent/index.js';
 import { audioPart, fastest } from './gemini.js';
 import { turnPrompt } from './prompts.js';

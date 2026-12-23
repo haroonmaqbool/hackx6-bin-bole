@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14181c">
 <title>Bin Bole</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
 <link rel="stylesheet" href="/leaflet.css">
-<link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/phone.css">
+<link rel="stylesheet" href="/shared.css">
+<link rel="stylesheet" href="/user.css">
+<link rel="stylesheet" href="/silent-mode.css">
 </head>
 <body class="phone">
 
@@ -43,13 +45,18 @@
 <!-- A picture question from the agent -->
 <div id="overlay" role="dialog" aria-live="assertive"></div>
 
+<!-- Silent mode: hide the app behind a black screen; press and hold to come back -->
+<button id="hide"><i data-icon="moon"></i><span lang="ur">چھپائیں</span></button>
+<div id="cover" hidden><div id="coverHint"><i data-icon="tap"></i><span lang="ur">دبائے رکھیں</span></div></div>
+
 <div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
 
 <script src="/leaflet.js"></script>
 <script src="/map.js"></script>
 <script src="/icons.js"></script>
-<script src="/common.js"></script>
-<script src="/questions.js"></script>
+<script src="/shared.js"></script>
+<script src="/silent-mode.js"></script>
+<script src="/picture-questions.js"></script>
 <script src="/user.js"></script>
 </body>
 </html>

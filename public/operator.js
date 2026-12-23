@@ -141,6 +141,7 @@ function renderIncident(call) {
   else delete $('incident').dataset.kind;
   $('kindIcon').innerHTML = icon(kind ?? 'shield');
   $('kind').textContent = KINDS[kind] ?? 'No incident';
+  $('doNotCall').hidden = kind !== 'violence';
   $('card').innerHTML =
     Object.keys(FACTS)
       .map((slot) => factCell(call, slot))
