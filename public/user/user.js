@@ -46,7 +46,7 @@ const liveMap = makeMap('liveMap');
 const MAPS = { confirm: pinMap, live: liveMap };
 
 function show(screen) {
-  for (const id of ['pick', 'confirm', 'live']) $(id).hidden = id !== screen;
+  for (const id of ['pick', 'confirm', 'live', 'ended']) $(id).hidden = id !== screen;
   MAPS[screen]?.resize();
 }
 
@@ -54,7 +54,7 @@ const titleOf = (kind) => `<span lang="ur">${KINDS[kind].urdu}</span>${KINDS[kin
 
 function showConfirm(kind) {
   $('confirm').dataset.kind = kind;
-  $('confirmIcon').innerHTML = icon(kind);
+  $('confirmIcon').innerHTML = drawing(kind);
   $('confirmTitle').innerHTML = titleOf(kind);
   show('confirm');
 }
@@ -158,7 +158,7 @@ $('updates').onclick = (event) => {
 function updateButton(slot) {
   const { value, label, picture } = UPDATES[slot];
   const sent = call.facts[slot] === value;
-  return `<button data-slot="${slot}" class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}">${picture}</button>`;
+  return `<button data-slot="${slot}" class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}">${picture}${sent ? `<span class="told">${icon('check')}</span>` : ''}</button>`;
 }
 
 // The user can't hear the call, so show its last lines as text.
@@ -171,6 +171,52 @@ function lastLines() {
     )
     .join('');
 }
+
+// The voice wave moves while the AI speaks, for a user who can't hear it. The sound plays on the
+// operator's side, so how long it lasts is judged from the length of the text.
+const MS_PER_LETTER = 75;
+let quietAgain;
+let speakingUntil = 0;
+$('wave').innerHTML = '<i></i>'.repeat(11);
+function showSpeaking({ text, urgent }) {
+  const now = Date.now();
+  speakingUntil = (urgent ? now : Math.max(now, speakingUntil)) + text.length * MS_PER_LETTER;
+  $('wave').classList.add('speaking');
+  clearTimeout(quietAgain);
+  quietAgain = setTimeout(() => $('wave').classList.remove('speaking'), speakingUntil - now);
+}
+
+// Not knowing what happens next is the worst part of waiting, so three steps show how far the call is.
+const STEP = { ringing: 0, active: 1, approved: 2, rejected: 1 };
+function renderSteps() {
+  [...$('steps').children].forEach((step, index) => {
+    const now = index === STEP[call.status];
+    step.className = index < STEP[call.status] || call.status === 'approved' ? 'done' : now ? 'now' : '';
+    step.toggleAttribute('aria-current', now);
+  });
+}
+
+// The rescuer keeps the user company, and waves when the call is answered and when help is approved.
+// Never on the dim screen of someone who is hiding.
+function renderFriend(besideTheLine) {
+  $('friend').hidden = !besideTheLine || needsSilence(call.facts.emergency_type);
+  const mood = `friend ${call.status} ${call.status === 'ringing' ? '' : 'planted'}`;
+  if ($('friend').className === mood) return;
+  $('friend').className = mood;
+  $('friend').innerHTML = RESCUER; // drawn again, so the wave plays again
+}
+
+// A kind close instead of a sudden first screen. It only praises: it promises nothing.
+const FAREWELL = {
+  approved: 'آپ نے بہت ہمت سے کام لیا۔ آپ اکیلے نہیں ہیں۔',
+  other: 'کال ختم ہو گئی ہے۔ دوبارہ مدد چاہیے تو نیچے دبائیں۔',
+};
+function sayGoodbye({ status }) {
+  $('farewell').innerHTML = RESCUER;
+  $('endedText').textContent = FAREWELL[status] ?? FAREWELL.other;
+  show('ended');
+}
+$('again').onclick = () => show('pick');
 
 // The way into the camera, showing the photo already sent.
 function renderCamera() {
@@ -191,26 +237,31 @@ function renderCall() {
 
   $('live').dataset.kind = kind;
   $('live').className = call.status;
-  $('liveIcon').innerHTML = icon(kind);
+  $('liveIcon').innerHTML = drawing(kind);
   $('liveTitle').innerHTML = titleOf(kind);
   $('statusIcon').innerHTML = icon(STATUS_ICON[call.status]);
-  $('todoIcons').innerHTML = call.screenIcons.map(icon).join('');
+  const talking = call.screenIcons[0] === 'call'; // the wave says it better than a phone
+  $('wave').hidden = !talking;
+  $('todoIcons').innerHTML = talking ? '' : call.screenIcons.map(icon).join('');
   $('screen').textContent = call.screen;
+  renderSteps();
+  renderFriend(talking || call.status === 'approved');
   $('said').innerHTML = lastLines();
   $('updates').innerHTML = UPDATES_FOR[kind].map(updateButton).join('');
   renderCamera();
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
 }
 
-function renderIdle(callEnded) {
-  if (callEnded) {
+function renderIdle(lastCall) {
+  if (lastCall.status !== 'idle') {
     camera.close();
     stopFinding();
     pin = null;
     editing = false;
     pinMap.show(null);
     silentMode.set(false);
-    show('pick');
+    if (needsSilence(lastCall.facts.emergency_type)) show('pick');
+    else sayGoodbye(lastCall);
   }
   liveMap.show(null);
   liveMap.drive(null);
@@ -221,14 +272,14 @@ function ask(slot) {
     onAnswer: (value) => tap(slot, value),
     onSkip: () => post('/skip', { slot }),
   });
-  buzz([200, 100, 200]);
+  buzz([120, 90, 120]); // enough to notice, not enough to startle
 }
 
 function render(state) {
-  const wasInCall = inCall();
+  const before = call;
   call = state;
   if (inCall()) renderCall();
-  else renderIdle(wasInCall);
+  else renderIdle(before);
 
   if (call.pending === shownQuestion) return;
   shownQuestion = call.pending;
@@ -243,10 +294,10 @@ async function start() {
     const sign = document.createElement('button');
     sign.className = 'sign';
     sign.dataset.kind = kind;
-    sign.innerHTML = `${icon(kind)}<span lang="ur">${KINDS[kind].urdu}</span><small>${KINDS[kind].english}</small>`;
+    sign.innerHTML = `<span lang="ur">${KINDS[kind].urdu}</span><small>${KINDS[kind].english}</small>${drawing(kind)}`;
     sign.onclick = () => choose(kind);
     $('signs').append(sign);
   }
-  connect({ state: render });
+  connect({ state: render, say: showSpeaking });
 }
 start();

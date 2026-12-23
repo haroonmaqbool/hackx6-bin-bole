@@ -139,7 +139,7 @@ function renderIncident(call) {
   const kind = call.facts.emergency_type;
   if (kind) $('incident').dataset.kind = kind;
   else delete $('incident').dataset.kind;
-  $('kindIcon').innerHTML = icon(kind ?? 'shield');
+  $('kindIcon').innerHTML = kind ? drawing(kind) : icon('shield');
   $('kind').textContent = KINDS[kind] ?? 'No incident';
   $('doNotCall').hidden = kind !== 'violence';
   $('card').innerHTML =
@@ -188,6 +188,8 @@ function render(call) {
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
+  $('theySee').hidden = call.status === 'idle';
+  $('theirScreen').textContent = call.screen;
   $('log').innerHTML = call.log.map(logLine).join('');
   $('log').scrollTop = $('log').scrollHeight;
   $('approve').disabled = $('reject').disabled = call.status === 'idle';

@@ -1,6 +1,6 @@
 @font-face {
   font-family: Manrope;
-  src: url(Manrope.ttf) format('truetype');
+  src: url(/brand/Manrope.ttf) format('truetype');
   font-weight: 200 800;
   font-display: swap;
 }

@@ -4,16 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <base href="/dashboard/" />
-    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/brand/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/leaflet.css" />
     <link rel="stylesheet" href="style.css" />
     <script src="/leaflet.js"></script>
-    <script src="/map.js"></script>
+    <script src="/shared/map.js"></script>
     <title>Bin Bole · City overview</title>
   </head>
   <body class="city">
     <aside>
-      <a class="brand" href="home.html"><img src="logo.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a>
+      <a class="brand" href="home.html"><img src="/brand/logo.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a>
       <small>City operations</small>
       <nav>
         <a href="#overview" class="selected"><i data-symbol="grid"></i>Overview</a>
@@ -99,8 +99,8 @@
       <form method="dialog"><button>Close</button></form>
     </dialog>
     <div id="toast" role="alert" hidden></div>
-    <script src="/icons.js"></script>
-    <script src="art.js"></script>
+    <script src="/shared/icons.js"></script>
+    <script src="/shared/drawings.js"></script><script src="art.js"></script>
     <script src="admin.js"></script>
   </body>
 </html>

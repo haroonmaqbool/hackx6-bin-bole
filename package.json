@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node --env-file=.env server.js",
+    "phone": "node --env-file-if-exists=.env tools/phone-link.js",
     "test": "node --test \"test/*.test.js\"",
     "format": "prettier --write ."
   },

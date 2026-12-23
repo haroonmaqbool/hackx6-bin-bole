@@ -11,8 +11,8 @@ How the parts work together, and why we built it this way. For what each feature
 
 ```mermaid
 flowchart LR
-    U["User's phone<br/>public/user.html"] -- "taps" --> S["server.js<br/>one live call"]
-    O["Operator's desk<br/>public/operator.html"] -- "speech" --> S
+    U["User's phone<br/>public/user/user.html"] -- "taps" --> S["server.js<br/>one live call"]
+    O["Operator's desk<br/>public/operator/operator.html"] -- "speech" --> S
     S -- "live updates" --> U
     S -- "live updates, voice" --> O
     S --> T["ai/live-mode.js<br/>hears and plans the reply"]

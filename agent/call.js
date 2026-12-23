@@ -175,7 +175,7 @@ export const sentence = (state, slot, value = state.facts[slot]) =>
   slot === 'location' ? locationLine(state) : factLine(slot, value);
 export const known = (state, slot) => slot === 'location' || Object.hasOwn(state.facts, slot);
 
-// What the user's phone tells them to do: pictograms (names from public/icons.js) and a short line.
+// What the user's phone tells them to do: pictograms (names from public/shared/icons.js) and a short line.
 // Written by code, so it can't promise help or give new advice.
 export function screenLine(state) {
   const line = (icons, text) => ({ icons, text });
@@ -184,5 +184,6 @@ export function screenLine(state) {
   if (state.pending) return line(['tap'], 'تصویر چنیں');
   if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
+  if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں');
   return line(['call'], 'ہم آپ کے ساتھ ہیں، بات ہو رہی ہے');
 }

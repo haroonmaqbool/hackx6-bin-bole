@@ -10,12 +10,20 @@ To start the app, see [Run it](../README.md#run-it). This page covers the rest.
 
 ## On a real phone
 
-Browsers only allow the microphone and GPS over HTTPS. Run a tunnel and open the https link it prints:
+With the app running, open a second terminal:
 
 ```sh
-npx localtunnel --port 3000
-# or: cloudflared tunnel --url http://localhost:3000
+npm run phone
 ```
+
+1. Put the phone on the same Wi-Fi as the laptop, and turn off any VPN.
+2. Open the `https` address it prints, in Safari or Chrome.
+3. The phone warns that the connection is not private, because the laptop made its own certificate. For this address only, choose **Show Details**, then **visit this website**.
+4. Allow location and the camera when asked.
+
+**It doesn't open?** Some Wi-Fi networks keep devices apart. Connect the laptop to the phone's own hotspot and run the command again: the address changes.
+
+**Phone and laptop on different networks:** use a tunnel, `ssh -o ServerAliveInterval=30 -R 80:localhost:3000 nokey@localhost.run`. Its free link changes often, and anyone who has it can see and control the call.
 
 ## Demo tips
 
@@ -66,5 +74,5 @@ All in `.env` (never committed).
 1. Add it to `QUESTIONS` and `FACT` in `agent/facts.js`.
 2. Add its wording to `ASKING` in `agent/safety-gate.js`, and any new words to `ASKABLE`.
 3. Describe it in `GUIDE` and `ROLE` in `ai/prompts.js`.
-4. Add its picture and layout to `public/picture-questions.js` (shapes are in `icons.js`).
-5. Add a row to `FACTS` in `public/operator.js`.
+4. Add its picture and layout to `public/user/picture-questions.js` (shapes are in `icons.js`).
+5. Add a row to `FACTS` in `public/operator/operator.js`.

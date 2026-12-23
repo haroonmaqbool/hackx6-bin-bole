@@ -18,6 +18,10 @@ $('pinMap').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target === $('pinMap') && step !== 'live') setPin(view.map.getCenter(), true);
 });
 const drawFlags = flagsOnMap(view);
+// Someone in danger may be hiding: their phone must stay silent.
+const buzz = (pattern) => {
+  if (chosen !== 'violence') navigator.vibrate?.(pattern);
+};
 const active = () => state.status !== 'idle';
 const personal = () => person !== null;
 function setPin(p, manual) {
@@ -167,7 +171,7 @@ const questions = {
   breathing: ['lungs', 'Breathing normally?', 'کیا سانس ٹھیک ہے؟'],
 };
 function tap(slot, value) {
-  navigator.vibrate?.(50);
+  buzz(50);
   return post('/tap', { slot, value });
 }
 function ask(slot) {
@@ -207,7 +211,7 @@ function ask(slot) {
   skip.className = 'skip';
   skip.onclick = () => post('/skip', { slot });
   box.append(skip);
-  navigator.vibrate?.([120, 70, 120]);
+  buzz([120, 70, 120]);
 }
 const quick = {
   breathing: ['lungs', 'Can’t breathe', 'no'],

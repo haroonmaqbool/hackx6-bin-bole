@@ -1,7 +1,8 @@
 // Connects the two browsers. Pages send taps and voice clips with POST;
 // the server pushes state and "say" lines back over Server-Sent Events.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
@@ -271,6 +272,27 @@ const TYPES = {
   svg: 'image/svg+xml',
 };
 
+// Short addresses for the pages. Everything else is served from its own folder in public/.
+const PAGES = {
+  '/': 'user/user.html',
+  '/user.html': 'user/user.html',
+  '/operator.html': 'operator/operator.html',
+  '/demo.html': 'demo.html',
+  '/home': 'dashboard/home.html',
+  '/dashboard': 'dashboard/index.html',
+  '/dashboard/': 'dashboard/index.html',
+};
+
+// The file behind an address, or null. Only these folders and file types can be opened from outside.
+function findFile(pathname) {
+  if (Object.hasOwn(PAGES, pathname)) return `public/${PAGES[pathname]}`;
+  if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf)$/.test(pathname))
+    return `public${pathname}`;
+  if (/^\/leaflet\.(js|css)$/.test(pathname)) return `node_modules/leaflet/dist${pathname}`;
+  if (/^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname)) return `voices/${pathname.slice('/audio/'.length)}`;
+  return null;
+}
+
 createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) =>
@@ -309,28 +331,24 @@ createServer(async (req, res) => {
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
     if (clip) return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(clip);
-    // Static files: pages from public/, Gemini voice clips from voices/.
-    const file =
-      pathname === '/'
-        ? 'public/user.html'
-        : pathname === '/dashboard/' || pathname === '/dashboard'
-          ? 'public/dashboard/index.html'
-          : pathname === '/home'
-            ? 'public/dashboard/home.html'
-            : /^\/dashboard\/((index|operator|admin|home)\.html|(style|home)\.css|(art|caller|operator|admin|home)\.js|Manrope\.ttf|(logo|mark|reverse)\.svg)$/.test(
-                  pathname,
-                )
-              ? `public${pathname}`
-              : /^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname)
-                ? `voices/${pathname.slice(7)}`
-                : /^\/leaflet\.(js|css)$/.test(pathname)
-                  ? `node_modules/leaflet/dist${pathname}`
-                  : /^\/[\w-]+\.(html|js|css)$/.test(pathname)
-                    ? `public${pathname}`
-                    : null;
+    const file = findFile(pathname);
     if (!file) return json(404, { error: 'not found' });
-    const body = await readFile(new URL(file, import.meta.url));
-    res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] }).end(body);
+    // Unchanged since the last visit: send nothing. Otherwise text goes out compressed, about a quarter of its size.
+    const url = new URL(file, import.meta.url);
+    const { mtimeMs, size } = await stat(url);
+    const headers = {
+      'content-type': TYPES[file.split('.').pop()],
+      'cache-control': 'no-cache',
+      etag: `"${mtimeMs.toString(36)}-${size.toString(36)}"`,
+    };
+    if (req.headers['if-none-match'] === headers.etag) return res.writeHead(304, headers).end();
+    const body = await readFile(url);
+    if (/\.(html|js|css|svg|ttf)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'])) {
+      return res
+        .writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding' })
+        .end(gzipSync(body));
+    }
+    res.writeHead(200, headers).end(body);
   } catch (e) {
     console.error(e.message);
     json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });

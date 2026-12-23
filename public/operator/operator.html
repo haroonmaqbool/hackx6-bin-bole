@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bin Bole Operator</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
 <link rel="stylesheet" href="/leaflet.css">
-<link rel="stylesheet" href="/shared.css">
-<link rel="stylesheet" href="/rescuer.css">
-<link rel="stylesheet" href="/operator.css">
+<link rel="stylesheet" href="/shared/shared.css">
+<link rel="stylesheet" href="/shared/rescuer.css">
+<link rel="stylesheet" href="/operator/operator.css">
 </head>
 <body class="desk">
 <header>
-  <strong>Bin Bole</strong><span id="status">Connecting</span>
+  <img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48"><span id="status">Connecting</span>
   <span class="tools">
     <label>Agent <select id="mode"></select></label>
     <label>Voice <select id="voice"></select></label>
@@ -22,8 +22,9 @@
 </header>
 <main>
   <div class="panel">
-    <div id="ring"><i data-icon="call"></i><div>Incoming call<small>An AI is calling for someone who cannot speak</small></div><button id="accept">Accept</button></div>
+    <div id="ring"><i data-icon="call"></i><div>Incoming call<small>An AI is speaking for someone who cannot. They read your words on their phone.</small></div><button id="accept">Accept</button></div>
     <ul id="log"></ul>
+    <div class="theySee" id="theySee" hidden><i data-icon="phoneInHand"></i><span>On their phone now</span><b lang="ur" id="theirScreen"></b></div>
     <div class="talk">
       <div id="mic"><i data-icon="mic"></i><span id="micState">Microphone turns on when you accept</span><div id="level"><div id="meter"></div></div>
         <label>Sensitivity <input id="sensitivity" type="range" min="1" max="10" value="5"></label>
@@ -56,11 +57,12 @@
 <div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span>Connection lost. Reconnecting.</div>
 
 <script src="/leaflet.js"></script>
-<script src="/map.js"></script>
-<script src="/icons.js"></script>
-<script src="/shared.js"></script>
-<script src="/rescuer.js"></script>
-<script src="/operator-audio.js"></script>
-<script src="/operator.js"></script>
+<script src="/shared/map.js"></script>
+<script src="/shared/icons.js"></script>
+<script src="/shared/drawings.js"></script>
+<script src="/shared/shared.js"></script>
+<script src="/shared/rescuer.js"></script>
+<script src="/operator/operator-audio.js"></script>
+<script src="/operator/operator.js"></script>
 </body>
 </html>

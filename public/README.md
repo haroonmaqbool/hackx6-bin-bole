@@ -1,8 +1,17 @@
-# public: the two pages
+# public: what people see
 
 Shows the call and sends what people tap or say. **Decides nothing.** Plain scripts, no build step.
 
-**The user's phone**
+| Folder | What is inside |
+|---|---|
+| [`user/`](user) | The phone of the person who can't speak |
+| [`operator/`](operator) | The operator's desk |
+| [`shared/`](shared) | Used by both: map, pictures, colours, live updates |
+| [`brand/`](brand) | The logo and the font |
+| [`dashboard/`](dashboard) | Landing page, city overview and a second design of both sides. See [Dashboard](../docs/features.md#14-dashboard) |
+| `demo.html` | Phone and operator side by side |
+
+**user/**
 
 | File | What it does |
 |---|---|
@@ -11,21 +20,19 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | `silent-mode.js`, `silent-mode.css` | The dark, silent phone for someone hiding |
 | `camera.js`, `camera.css` | The camera: tap to place the flag, take the photo, send it |
 
-**The operator's desk**
+**operator/**
 
 | File | What it does |
 |---|---|
 | `operator.html`, `operator.js`, `operator.css` | The page: conversation, facts, map, approval |
 | `operator-audio.js` | The agent's voice, and hands-free listening |
 
-**Used by both**
+**shared/**
 
 | File | What it does |
 |---|---|
 | `shared.js`, `shared.css` | Live updates, colours, type |
 | `map.js` | The map, the pin and the ambulance |
 | `icons.js` | The pictograms (Font Awesome Free, CC BY 4.0) |
+| `drawings.js` | The four emergencies as illustrations |
 | `rescuer.js`, `rescuer.css` | The character who plants the flag |
-| `demo.html` | Phone and operator side by side |
-
-**`dashboard/`** is a second design of these pages, with a landing page and a city overview. See [Dashboard](../docs/features.md#14-dashboard).

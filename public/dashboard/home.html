@@ -6,14 +6,14 @@
   <base href="/dashboard/">
   <title>Bin Bole — Emergency calls without speaking</title>
   <meta name="description" content="Explore Bin Bole, a picture-based emergency call prototype that speaks to a demo operator in Urdu.">
-  <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="preload" href="Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/brand/Manrope.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
 <div class="intro" id="start">
   <header class="frame">
-    <a href="home.html" class="wordmark"><img src="reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
+    <a href="home.html" class="wordmark"><img src="/brand/reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
     <nav id="links"><a href="#steps">How it works</a><a href="#teams">For operators</a><a href="#answers">FAQ</a></nav>
     <a href="./" class="launch">Open demo <span>↗</span></a>
     <button id="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
@@ -33,7 +33,7 @@
       <div class="phone">
         <div class="screen">
           <div class="system"><b>9:41</b><i></i><svg viewBox="0 0 48 15" width="43" aria-hidden="true"><path d="M1 12V9h2v3zm4 0V7h2v5zm4 0V5h2v7zm4 0V3h2v9zM18 6q6-6 12 0l-6 7zM33 4h13v8H33z"/></svg></div>
-          <div class="phoneHead"><img src="logo.svg" width="92" height="37" alt=""><b>Preview</b></div>
+          <div class="phoneHead"><img src="/brand/logo.svg" width="92" height="37" alt=""><b>Preview</b></div>
           <div class="tapLine">What happened?<span lang="ur" dir="rtl">کیا ہوا؟</span></div>
           <div id="preview"></div>
           <div class="miniLocation"><i data-symbol="pin"></i>Location not shared</div>
@@ -90,8 +90,8 @@
   <details><summary>Do I have to share my location?</summary><p>No. The preview never requests GPS. In the demo, you can call without sharing a location. If you choose to share, anyone viewing this shared session can see your pin. Use a sample location for testing.</p></details>
   <details><summary>What if I don’t know an answer?</summary><p>Choose “Not sure.” The assistant can tell the operator the answer is unknown. You can still send updates using pictures.</p></details>
 </div></section>
-<footer><div class="frame"><img src="reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore · HackX 2026</span><a href="#start">Back to top ↑</a></div></footer>
+<footer><div class="frame"><img src="/brand/reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore · HackX 2026</span><a href="#start">Back to top ↑</a></div></footer>
 <audio id="voice" preload="none"></audio>
 <div id="toast" role="status" hidden></div>
-<script src="/icons.js"></script><script src="art.js"></script><script src="home.js"></script>
+<script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="art.js"></script><script src="home.js"></script>
 </body></html>

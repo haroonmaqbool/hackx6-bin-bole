@@ -1,24 +1,33 @@
-/* Bin Bole: emergency signage. Solid sign colours that mean something, white pictograms, few words.
-   Red fire, green medical and "help", amber road, blue police. */
+/* Bin Bole's look, shared with the landing page: night blue, warm paper, coral for the brand, and one
+   colour for each emergency. Green always means yes or help, red means no or danger to life. */
+@font-face {
+  font-family: Manrope;
+  src: url('/brand/Manrope.ttf') format('truetype');
+  font-weight: 200 800;
+  font-display: swap;
+}
 :root {
-  --ink: #14181c;
-  --ink-2: #22282e;
-  --ink-3: #3a434c;
-  --paper: #fff;
-  --desk: #e6eaed;
-  --line: #d3dadf;
-  --mute: #5a6670;
-  --fire: #d3261c;
-  --medical: #00794a;
-  --accident: #f7b500;
-  --violence: #1f4fb8;
-  --card: #e9eef1;
-  --warn: #fff3cd;
-  --warn-ink: #6b4b00;
-  --good: #dff0e8;
-  --go: #00794a;
-  --stop: #b3201a;
-  --latin: Archivo, 'Segoe UI', Arial, sans-serif;
+  --ink: #10222e;
+  --ink-2: #1d3442;
+  --ink-3: #345061;
+  --paper: #faf8f2;
+  --desk: #f1efe6;
+  --line: #e0ddd1;
+  --mute: #55656e;
+  --coral: #ff785f;
+  --mint: #aeebd3;
+  --blue: #3f4ab0;
+  --fire: #ffb39c;
+  --medical: #a6e5cb;
+  --accident: #ffd873;
+  --violence: #c2c8ff;
+  --card: #f4f1e7;
+  --warn: #ffedbd;
+  --warn-ink: #654600;
+  --good: #dcf3e8;
+  --go: #0c7a59;
+  --stop: #c2331f;
+  --latin: Manrope, 'Segoe UI', Arial, sans-serif;
   --urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
 }
 * {
@@ -45,7 +54,7 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 :focus-visible {
-  outline: 4px solid #6db3ff;
+  outline: 4px solid #e69b27;
   outline-offset: 2px;
 }
 .icon {
@@ -57,11 +66,12 @@ button {
 body [lang='ur'] {
   font-family: var(--urdu);
   line-height: 2;
+  letter-spacing: 0; /* Urdu letters are joined */
   direction: rtl;
 }
 ::selection {
-  background: var(--violence);
-  color: #fff;
+  background: var(--coral);
+  color: var(--ink);
 }
 
 /* No connection to the server: say so at once, on either page. */
@@ -92,11 +102,11 @@ body [lang='ur'] {
 /* The emergency's own colour, for everything inside. */
 [data-kind='fire'] {
   --sign: var(--fire);
-  --on: #fff;
+  --on: var(--ink);
 }
 [data-kind='medical'] {
   --sign: var(--medical);
-  --on: #fff;
+  --on: var(--ink);
 }
 [data-kind='accident'] {
   --sign: var(--accident);
@@ -104,29 +114,34 @@ body [lang='ur'] {
 }
 [data-kind='violence'] {
   --sign: var(--violence);
-  --on: #fff;
+  --on: var(--ink);
 }
 
 /* The band keeps the emergency's colour all through the call. */
 .band {
   background: var(--sign);
   color: var(--on);
-  border-radius: 14px;
+  border-radius: 22px;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 10px 16px;
+  padding: 8px 18px 8px 12px;
   min-height: 76px;
 }
 .band > .icon,
 .band > span:first-child .icon {
   font-size: 44px;
 }
+.band .drawing {
+  width: 84px;
+  display: block;
+}
 .band .title {
   flex: 1;
   font-size: 20px;
   font-weight: 800;
   line-height: 1.2;
+  letter-spacing: -0.035em;
 }
 .band .title [lang='ur'] {
   display: block;
@@ -136,6 +151,14 @@ body [lang='ur'] {
 }
 .band .state {
   font-size: 32px;
+}
+/* Calm streets, so the pins stand out. */
+.leaflet-tile-pane {
+  filter: saturate(0.6) contrast(0.94) brightness(1.03);
+}
+.leaflet-container {
+  background: #e2e8df;
+  font-family: var(--latin);
 }
 @keyframes pulse {
   to {

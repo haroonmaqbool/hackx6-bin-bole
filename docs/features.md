@@ -4,22 +4,22 @@ What each feature does, why it exists, and which files to open to change it.
 
 New here? Read [One call, start to finish](#one-call-start-to-finish) first, then only the feature you need.
 
-| #   | Feature                                                                      | Main file                                              |
-| --- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1   | [Pick the emergency](#1-pick-the-emergency)                                  | `public/user.js`                                       |
-| 2   | [Location](#2-location)                                                      | `agent/call.js`, `public/map.js`                       |
-| 3   | [The spoken call](#3-the-spoken-call)                                        | `ai/live-mode.js`                                      |
-| 4   | [The gate: no invented facts](#4-the-gate-no-invented-facts)                 | `agent/safety-gate.js`                                 |
-| 5   | [Picture questions](#5-picture-questions)                                    | `public/picture-questions.js`                          |
-| 6   | [One-tap updates](#6-one-tap-updates)                                        | `public/user.js`                                       |
-| 7   | [Guidance and the call as text](#7-guidance-and-the-call-as-text)            | `agent/call.js`, `public/user.js`                      |
-| 8   | [Silent mode](#8-silent-mode)                                                | `public/silent-mode.js`                                |
-| 9   | [The operator's desk](#9-the-operators-desk)                                 | `public/operator.js`                                   |
-| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator-audio.js`, `ai/voice.js`              |
-| 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                                        |
-| 12  | [When something fails](#12-when-something-fails)                             | several                                                |
-| 13  | [Camera](#13-camera)                                                         | `public/camera.js`, `public/rescuer.js`, `ai/photo.js` |
-| 14  | [Dashboard](#14-dashboard)                                                   | `public/dashboard/`                                    |
+| #   | Feature                                                                      | Main file                                                          |
+| --- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1   | [Pick the emergency](#1-pick-the-emergency)                                  | `public/user/user.js`                                              |
+| 2   | [Location](#2-location)                                                      | `agent/call.js`, `public/shared/map.js`                            |
+| 3   | [The spoken call](#3-the-spoken-call)                                        | `ai/live-mode.js`                                                  |
+| 4   | [The gate: no invented facts](#4-the-gate-no-invented-facts)                 | `agent/safety-gate.js`                                             |
+| 5   | [Picture questions](#5-picture-questions)                                    | `public/user/picture-questions.js`                                 |
+| 6   | [One-tap updates](#6-one-tap-updates)                                        | `public/user/user.js`                                              |
+| 7   | [Guidance and the call as text](#7-guidance-and-the-call-as-text)            | `agent/call.js`, `public/user/user.js`                             |
+| 8   | [Silent mode](#8-silent-mode)                                                | `public/user/silent-mode.js`                                       |
+| 9   | [The operator's desk](#9-the-operators-desk)                                 | `public/operator/operator.js`                                      |
+| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator/operator-audio.js`, `ai/voice.js`                 |
+| 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                                                    |
+| 12  | [When something fails](#12-when-something-fails)                             | several                                                            |
+| 13  | [Camera](#13-camera)                                                         | `public/user/camera.js`, `public/shared/rescuer.js`, `ai/photo.js` |
+| 14  | [Dashboard](#14-dashboard)                                                   | `public/dashboard/`                                                |
 
 ## 13. Camera
 
@@ -36,7 +36,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 - Nothing leaves the phone before the tick. The server keeps the photo in memory for that call only. The AI look sends it to Google's free Gemini service, so use only staged scenes in the demo.
 - Without a camera or permission, it opens the phone's own camera app.
 
-**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/rescuer.js`.
+**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
 
 ## 14. Dashboard
 
@@ -82,7 +82,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **How it works:** a tap opens the map to confirm. Nothing is sent until the user presses the tick.
 
-**Change it:** the list is `EMERGENCIES` in `agent/facts.js`; the labels are `KINDS` in `public/user.js`; the colours are in `public/shared.css`.
+**Change it:** the list is `EMERGENCIES` in `agent/facts.js`; the labels are `KINDS` in `public/user/user.js`; the colours are in `public/shared/shared.css`.
 
 ## 2. Location
 
@@ -97,7 +97,7 @@ Each step sends the whole call to both pages again, so they always show the same
 - No GPS? The call starts anyway, and the place can follow later.
 - Moving a confirmed pin by more than 25 metres is announced to the operator.
 
-**Change it:** the rules are `setLocation` in `agent/call.js`; the drawing is `public/map.js`.
+**Change it:** the rules are `setLocation` in `agent/call.js`; the drawing is `public/shared/map.js`.
 
 ## 3. The spoken call
 
@@ -152,7 +152,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **How it works:** not breathing properly, unconscious and heavy bleeding are life-threatening. They cut in at once with "please listen now", even while the agent is talking.
 
-**Change it:** the buttons are `UPDATES_FOR` in `public/user.js`; what counts as life-threatening is `LIFE_THREAT` in `agent/facts.js`.
+**Change it:** the buttons are `UPDATES_FOR` in `public/user/user.js`; what counts as life-threatening is `LIFE_THREAT` in `agent/facts.js`.
 
 ## 7. Guidance and the call as text
 
@@ -165,7 +165,16 @@ Each step sends the whole call to both pages again, so they always show the same
 - In a fire, it shows get low, run, door. Someone who tapped "trapped" is not told to leave.
 - Code writes the line, not the AI, so it can never promise help that nobody has approved.
 
-**Change it:** the line is `screenLine` in `agent/call.js`; the text of the call is `lastLines` in `public/user.js`.
+**Made to calm:**
+
+- Three steps (call, talk, help) show how far the call is, so the user is never left guessing.
+- The rescuer keeps them company and waves when the call is answered and when help is approved.
+- A soft light swells and fades at the pace of calm breathing. It never says "breathe": that is the wrong word for someone who can't.
+- The call ends with a kind line instead of a sudden first screen.
+- The words are kind but never promise help before it is approved (`test/comfort.test.js`).
+- In a Danger call the rescuer, the moving light and the goodbye are off, to keep the screen dark.
+
+**Change it:** the line is `screenLine` in `agent/call.js`; the text of the call is `lastLines` in `public/user/user.js`.
 
 ## 8. Silent mode
 
@@ -183,7 +192,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **Limits:** a web page can't mute the phone's own ringtone or lower its brightness setting. Questions still time out after 20 seconds while the screen is hidden; the operator can ask again.
 
-**Change it:** behaviour in `public/silent-mode.js`, look in `public/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`.
+**Change it:** behaviour in `public/user/silent-mode.js`, look in `public/user/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`.
 
 ## 9. The operator's desk
 
@@ -193,7 +202,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **How it works:** a fact is "Not known", "Asking", or the user's answer. Life-threatening answers are red.
 
-**Change it:** the card is `FACTS` in `public/operator.js`.
+**Change it:** the card is `FACTS` in `public/operator/operator.js`.
 
 ## 10. Hands-free listening and the voice
 
@@ -204,7 +213,7 @@ Each step sends the whole call to both pages again, so they always show the same
 - Listening is a loudness check in the browser. The sensitivity slider sets how loud counts as speech.
 - The voice tries the chosen service first, then the others: Uplift, Azure, Gemini, and last the browser's own voice.
 
-**Change it:** listening and playback are in `public/operator-audio.js`; the voice services are in `ai/voice.js`.
+**Change it:** listening and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`.
 
 ## 11. Approval and the ambulance
 

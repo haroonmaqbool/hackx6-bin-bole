@@ -6,7 +6,12 @@
   --ink-3: #1d242a;
   --paper: #14191e;
   --card: #1d242a;
-  --violence: #14284f;
+  --fire: #3a1d14;
+  --medical: #0f3326;
+  --accident: #40330c;
+  --violence: #1e2350;
+  --blue: #1e2350;
+  --coral: #8a4a3c;
   --go: #0b402c;
   --stop: #561815;
   --dim: #a3adb4;
@@ -39,6 +44,28 @@
 }
 .silent #offline .struck::after {
   box-shadow: 0 0 0 3px #4a3a08;
+}
+
+/* No moving light in a dark room. */
+.silent .todo::before,
+.silent section {
+  animation: none;
+}
+.silent .todo::before {
+  display: none;
+}
+.silent .steps li {
+  background: var(--ink-2);
+  color: #6f7a82;
+}
+.silent .steps .done,
+.silent .steps .now {
+  background: var(--ink-3);
+  color: var(--dim);
+}
+
+.silent .drawing {
+  filter: brightness(0.5) saturate(0.7);
 }
 
 /* A white map would light up a dark room. */

@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#14181c">
+<meta name="theme-color" content="#10222e">
 <title>Bin Bole</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
 <link rel="stylesheet" href="/leaflet.css">
-<link rel="stylesheet" href="/shared.css">
-<link rel="stylesheet" href="/user.css">
-<link rel="stylesheet" href="/rescuer.css">
-<link rel="stylesheet" href="/camera.css">
-<link rel="stylesheet" href="/silent-mode.css">
+<link rel="stylesheet" href="/shared/shared.css">
+<link rel="stylesheet" href="/user/user.css">
+<link rel="stylesheet" href="/shared/rescuer.css">
+<link rel="stylesheet" href="/user/camera.css">
+<link rel="stylesheet" href="/user/silent-mode.css">
 </head>
 <body class="phone">
 
 <!-- 1. Pick the emergency -->
 <section id="pick">
-  <div class="wordmark">Bin Bole <span lang="ur">بن بولے</span></div>
+  <div class="hello"><img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48"><h1><span lang="ur">کیا ہوا؟</span>What happened?</h1></div>
   <div class="signs" id="signs"></div>
+  <p class="ease" lang="ur">بولنے کی ضرورت نہیں، بس تصویر دبائیں</p>
 </section>
 
 <!-- 2. Confirm what was understood, and where -->
@@ -36,12 +37,24 @@
 <section id="live" hidden>
   <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><span class="state" id="statusIcon"></span></div>
   <div class="mapBox"><div id="liveMap"></div><button id="openCamera" aria-label="send a photo" hidden><i data-icon="camera"></i></button></div>
-  <div class="todo" aria-live="polite"><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
+  <ol class="steps" id="steps">
+    <li><i data-icon="call"></i><span lang="ur">کال</span></li>
+    <li><i data-icon="headset"></i><span lang="ur">بات</span></li>
+    <li><i data-icon="ambulance"></i><span lang="ur">مدد</span></li>
+  </ol>
+  <div class="todo" aria-live="polite"><span class="friend" id="friend" hidden></span><span class="wave" id="wave" hidden></span><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
   <div class="said" id="said"></div>
   <div class="bar">
     <span id="updates"></span>
     <button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button>
   </div>
+</section>
+
+<!-- 4. After the call: a kind close, and one tap to start again -->
+<section id="ended" hidden>
+  <div class="friend planted" id="farewell"></div>
+  <p lang="ur" id="endedText"></p>
+  <button class="yes" id="again" aria-label="done"><i data-icon="check"></i></button>
 </section>
 
 <!-- The camera: tap where help is needed, then send the photo -->
@@ -64,13 +77,14 @@
 <div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
 
 <script src="/leaflet.js"></script>
-<script src="/map.js"></script>
-<script src="/icons.js"></script>
-<script src="/shared.js"></script>
-<script src="/silent-mode.js"></script>
-<script src="/picture-questions.js"></script>
-<script src="/rescuer.js"></script>
-<script src="/camera.js"></script>
-<script src="/user.js"></script>
+<script src="/shared/map.js"></script>
+<script src="/shared/icons.js"></script>
+<script src="/shared/drawings.js"></script>
+<script src="/shared/shared.js"></script>
+<script src="/user/silent-mode.js"></script>
+<script src="/user/picture-questions.js"></script>
+<script src="/shared/rescuer.js"></script>
+<script src="/user/camera.js"></script>
+<script src="/user/user.js"></script>
 </body>
 </html>

@@ -4,16 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <base href="/dashboard/" />
-    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/brand/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/leaflet.css" />
     <link rel="stylesheet" href="style.css" />
     <script src="/leaflet.js"></script>
-    <script src="/map.js"></script>
+    <script src="/shared/map.js"></script>
     <title>Bin Bole · Operator</title>
   </head>
   <body class="operator">
     <header class="top">
-      <a class="brand" href="home.html"><img src="reverse.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a><span class="demo">Training console · No real dispatch</span><a href="admin.html">City dashboard ↗</a>
+      <a class="brand" href="home.html"><img src="/brand/reverse.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a><span class="demo">Training console · No real dispatch</span><a href="admin.html">City dashboard ↗</a>
     </header>
     <main class="console">
       <div class="line consoleTitle">
@@ -94,8 +94,8 @@
       <form method="dialog"><button>Done</button></form>
     </dialog>
     <div id="toast" role="alert" hidden></div>
-    <script src="/icons.js"></script>
-    <script src="art.js"></script>
+    <script src="/shared/icons.js"></script>
+    <script src="/shared/drawings.js"></script><script src="art.js"></script>
     <script src="operator.js"></script>
   </body>
 </html>

@@ -9,7 +9,7 @@
   overflow: hidden;
 }
 html:has(.phone) {
-  background: #0b0e10;
+  background: #0a171f;
 }
 .phone section {
   height: 100%;
@@ -19,25 +19,33 @@ html:has(.phone) {
   padding: 10px;
 }
 .phone button {
-  border-radius: 14px;
+  border-radius: 22px;
   transition: transform 0.12s;
 }
 .phone button:active {
   transform: scale(0.97);
 }
 
-.wordmark {
+.hello {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px;
-  font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  padding: 2px 8px 0;
 }
-.wordmark [lang='ur'] {
-  font-size: 20px;
+.hello h1 {
+  margin: 0;
+  text-align: right;
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
+  color: #cbd7db;
+}
+.hello [lang='ur'] {
+  display: block;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.75;
+  color: #fff;
 }
 
 .signs {
@@ -52,22 +60,177 @@ html:has(.phone) {
   color: var(--on);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
   min-height: 0;
-  padding: 8px;
-}
-.sign .icon {
-  font-size: min(27vw, 128px, 17dvh);
+  padding: 10px 16px 12px;
+  text-align: left;
 }
 .sign [lang='ur'] {
-  font-size: 27px;
+  font-size: 25px;
   font-weight: 700;
-  margin-top: 6px;
+  line-height: 1.85;
 }
 .sign small {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.sign .drawing {
+  flex: 1;
+  min-height: 0;
+  width: calc(100% + 20px);
+  margin: 6px -10px 0;
+}
+
+/* The line under the pictures, and the steps of the call. */
+.ease {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  color: #cbd7db;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  direction: rtl;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--ink-2);
+  color: #9fb2bb;
+  font-size: 18px;
+  transition:
+    background 0.6s ease-out,
+    color 0.6s ease-out;
+}
+.steps [lang='ur'] {
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.7;
+}
+.steps .done {
+  background: var(--mint);
+  color: var(--ink);
+}
+.steps .now {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* A light that swells and fades about six times a minute, the pace of calm breathing. It gives no
+   instruction: "breathe" would be the wrong word for someone who can't. */
+.todo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.todo::before {
+  content: '';
+  position: absolute;
+  inset: -60% -10%;
+  z-index: -1;
+  background: radial-gradient(closest-side, var(--mint), transparent);
+  opacity: 0.25;
+  animation: calm 5s ease-in-out infinite alternate;
+}
+.approved .todo::before {
+  background: radial-gradient(closest-side, #3fae88, transparent);
+}
+.rejected .todo::before {
+  display: none;
+}
+@keyframes calm {
+  from {
+    transform: scale(0.55);
+  }
+  to {
+    transform: scale(1.1);
+    opacity: 0.75;
+  }
+}
+.friend {
+  display: block;
+  width: 62px;
+  height: 78px;
+}
+
+.phone #ended {
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 24px;
+  text-align: center;
+}
+#ended .friend {
+  width: min(230px, 30dvh);
+  height: min(288px, 38dvh);
+}
+#ended p {
+  margin: 0;
+  max-width: 300px;
+  font-size: 25px;
+  font-weight: 700;
+}
+#ended button {
+  width: 100%;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+  color: #fff;
+}
+.phone section {
+  animation: arrive 0.35s ease-out;
+}
+@keyframes arrive {
+  from {
+    transform: translateY(10px);
+    opacity: 0.4;
+  }
+}
+
+/* The voice of the call: still while it is quiet, moving while the AI speaks. */
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  color: var(--coral);
+}
+.wave i {
+  width: 5px;
+  height: 100%;
+  border-radius: 5px;
+  background: currentColor;
+  transform: scaleY(0.14);
+  transition: transform 0.3s ease-out;
+}
+.wave.speaking i {
+  animation: speak 0.46s ease-in-out infinite alternate;
+}
+.wave.speaking i:nth-child(3n) {
+  animation-duration: 0.34s;
+}
+.wave.speaking i:nth-child(4n + 1) {
+  animation-duration: 0.6s;
+}
+@keyframes speak {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(0.95);
+  }
 }
 
 .ringing .state .icon,
@@ -78,7 +241,7 @@ html:has(.phone) {
 .phone .leaflet-container {
   flex: 1;
   min-height: 0;
-  border-radius: 14px;
+  border-radius: 22px;
   z-index: 0;
   color: var(--ink);
 }
@@ -98,7 +261,7 @@ html:has(.phone) {
 .todo {
   background: var(--paper);
   color: var(--ink);
-  border-radius: 14px;
+  border-radius: 22px;
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -132,7 +295,7 @@ html:has(.phone) {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  color: #c3ccd3;
+  color: #cbd7db;
   font-size: 14px;
   padding: 0 6px;
 }
@@ -159,6 +322,13 @@ html:has(.phone) {
   place-items: center;
   font-size: 42px;
   min-width: 0;
+  position: relative;
+}
+.told {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  font-size: 17px;
 }
 #updates {
   display: contents;
@@ -176,7 +346,7 @@ html:has(.phone) {
 }
 @keyframes nudge {
   to {
-    background: #ffd866;
+    background: #ffe7a6;
   }
 }
 
@@ -281,7 +451,7 @@ html:has(.phone) {
 .tower button {
   flex: 1;
   min-height: 0;
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--card);
   color: var(--ink);
   display: flex;
@@ -299,10 +469,10 @@ html:has(.phone) {
   content: '';
   flex: 1;
   height: 56%;
-  background: repeating-linear-gradient(90deg, var(--violence) 0 22px, transparent 22px 36px);
+  background: repeating-linear-gradient(90deg, var(--blue) 0 22px, transparent 22px 36px);
 }
 .tower button:last-child {
-  background: #cfd8dd;
+  background: #dcd8c9;
 }
 .tower button:last-child::after {
   background: linear-gradient(var(--ink), var(--ink)) center bottom / 34px 100% no-repeat;
@@ -342,4 +512,34 @@ html:has(.phone) {
 
 .tower {
   font-variant-numeric: tabular-nums;
+}
+
+/* Short screens, such as an iPhone with Safari's toolbars showing: keep the map usable. */
+@media (max-height: 720px) {
+  .friend {
+    width: 40px;
+    height: 50px;
+  }
+  .wave {
+    height: 30px;
+  }
+  .todo {
+    padding: 6px 12px;
+  }
+  .todo .icons {
+    font-size: 40px;
+  }
+  .todo [lang='ur'] {
+    font-size: 18px;
+  }
+  .steps li {
+    height: 30px;
+  }
+  .said {
+    max-height: 56px; /* two lines */
+  }
+  .bar button {
+    height: 74px;
+    font-size: 34px;
+  }
 }

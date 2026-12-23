@@ -1,4 +1,4 @@
-@font-face{font-family:Manrope;src:url(Manrope.ttf) format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:Manrope;src:url(/brand/Manrope.ttf) format("truetype");font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{--night:#10222e;--paper:#faf8f2;--coral:#ff644e;--mint:#aeebd3}

@@ -36,6 +36,7 @@ agent/      the rules: what may be said, asked and decided
 ai/         speech and language services
 public/     the phone and the operator's desk
 test/       safety checks, run with npm test
+tools/      npm run phone: open the app on a real phone
 docs/       how it all works
 server.js   connects everything
 ```

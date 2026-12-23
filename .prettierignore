@@ -3,8 +3,8 @@ public/dashboard/
 
 # Aligned by hand, or one path per line.
 README.md
-public/icons.js
-public/*.html
+public/shared/icons.js
+public/**/*.html
 
 package-lock.json
 voices/
