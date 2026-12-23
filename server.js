@@ -22,20 +22,51 @@ let mode = 'live';
 const clients = new Set();
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
+// One shared demo call. Keep only summaries, never transcripts, in the city view.
+const history = [];
+function summary(call) {
+  const { id, startedAt, answeredAt, status, facts, location, flags } = call;
+  const coarse = (n) => Math.round(n * 100) / 100;
+  return {
+    id,
+    startedAt,
+    answeredAt,
+    status,
+    type: facts.emergency_type,
+    point: location ? [coarse(location.lat), coarse(location.lng)] : null,
+    flags: flags.length,
+  };
+}
+function archive() {
+  if (!state.id) return;
+  const item = summary(state);
+  if (['active', 'ringing'].includes(item.status)) item.status = 'ended';
+  history.unshift({ ...item, endedAt: Date.now() });
+  history.length = Math.min(history.length, 100);
+}
+
 const send = (event, data) => {
   for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
 const view = () => {
   const line = state.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(state);
-  return { ...state, help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt }, screen: line.text, screenIcons: line.icons, camera: agent.mayPhotograph(state) };
+  return {
+    ...state,
+    help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt },
+    screen: line.text,
+    screenIcons: line.icons,
+    camera: agent.mayPhotograph(state),
+  };
 };
 const publish = () => send('state', view());
 
 async function speak(lines, urgent = false) {
+  const call = state;
   for (const text of lines) {
     state.log.push({ who: 'ai', text });
     const audio = await tts(text, voice);
+    if (state !== call) return;
     send('say', { text, audio, urgent });
     urgent = false; // only the first line cuts off what is playing
   }
@@ -102,26 +133,37 @@ async function handleQuestion(input) {
 async function receivePhoto(jpeg, flag) {
   if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
   const call = state;
-  const say = agent.addPhoto(state, { id: randomUUID(), x: Number(flag.get('x') ?? NaN), y: Number(flag.get('y') ?? NaN) });
+  const say = agent.addPhoto(state, {
+    id: randomUUID(),
+    x: Number(flag.get('x') ?? NaN),
+    y: Number(flag.get('y') ?? NaN),
+  });
   photos.set(state, jpeg);
   state.log.push({ who: 'user', text: 'photo: sent, with a flag' });
   publish();
-  lookAt(jpeg).then((slots) => {
-    if (state !== call) return;
-    const asking = state.pending;
-    agent.askAboutPhoto(state, slots);
-    if (state.pending !== asking) armWaitTimer();
-    publish();
-  }).catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
+  lookAt(jpeg)
+    .then((slots) => {
+      if (state !== call) return;
+      const asking = state.pending;
+      agent.askAboutPhoto(state, slots);
+      if (state.pending !== asking) armWaitTimer();
+      publish();
+    })
+    .catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
   if (say.length) await speak(say);
 }
 
 const routes = {
   'POST /start': ({ emergency_type, ...location }) => {
+    if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
+    archive();
     clearTimeout(waitTimer);
     state = agent.newState();
+    Object.assign(state, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
     agent.tap(state, 'emergency_type', emergency_type); // validates the value
-    try { agent.setLocation(state, location); } catch {} // no usable location must never stop the call
+    try {
+      agent.setLocation(state, location);
+    } catch {} // no usable location must never stop the call
     state.status = 'ringing';
     agent.nextQuestion(state);
     armWaitTimer();
@@ -131,10 +173,33 @@ const routes = {
   'POST /accept': () => {
     if (state.status !== 'ringing') return;
     state.status = 'active';
+    state.answeredAt = Date.now();
+    publish();
     return mode === 'live' ? live({ intro: true }, () => agent.intro(state)) : speak(agent.intro(state));
   },
-  // GPS that arrived after the call started, or the user confirming or correcting their pin.
+  // A caller can mark other people without changing the dispatch location.
+  'POST /flag': ({ session, id, remove, lat, lng }) => {
+    if (!session || state.id !== session || state.status === 'rejected') throw Error('Session closed');
+    const flag = state.flags.find((f) => f.id === id);
+    if (id != null && !flag) throw Error('Flag no longer exists');
+    if (remove) {
+      if (!flag) throw Error('Select a flag');
+      state.flags = state.flags.filter((f) => f !== flag);
+    } else {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+        throw Error('Invalid point');
+      if (!flag && state.flags.length >= 20) throw Error('Flag limit reached');
+      if (flag) Object.assign(flag, { lat, lng });
+      else state.flags.push({ id: state.nextFlag++, lat, lng });
+    }
+    state.log.push({
+      who: 'user',
+      text: `Person ${id ?? state.nextFlag - 1} · ${remove ? 'flag removed' : flag ? 'flag moved' : 'flag added'}`,
+    });
+    publish();
+  },
   'POST /location': async (location) => {
+    if (location.session && location.session !== state.id) throw Error('Session closed');
     if (state.status === 'idle') return;
     const say = agent.setLocation(state, location);
     if (location.confirmed) state.log.push({ who: 'user', text: 'location confirmed on the map' });
@@ -151,10 +216,13 @@ const routes = {
     // Only an answer to the operator needs the AI's words. News, and above all urgent news, goes out
     // at once as a fixed sentence.
     publish();
-    if (mode === 'live' && answersQuestion && !urgent) await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
+    if (mode === 'live' && answersQuestion && !urgent)
+      await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
     else await speak(say, urgent);
   },
-  'POST /skip': ({ slot }) => { if (slot === state.pending) return skipQuestion(); }, // the user tapped "don't know"
+  'POST /skip': ({ slot }) => {
+    if (slot === state.pending) return skipQuestion();
+  }, // the user tapped "don't know"
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
   'POST /decision': ({ approve }) => {
     if (state.status === 'idle') return;
@@ -172,6 +240,7 @@ const routes = {
     return { mode };
   },
   'POST /reset': () => {
+    archive();
     clearTimeout(waitTimer);
     state = agent.newState();
     publish();
@@ -184,7 +253,7 @@ function readBody(req, limit = 5e6) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) reject(new Error('body too large')), req.destroy();
+      if (size > limit) (reject(new Error('body too large')), req.destroy());
       else chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -192,24 +261,46 @@ function readBody(req, limit = 5e6) {
   });
 }
 
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wav: 'audio/wav', mp3: 'audio/mpeg' };
+const TYPES = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript',
+  css: 'text/css',
+  wav: 'audio/wav',
+  mp3: 'audio/mpeg',
+  ttf: 'font/ttf',
+  svg: 'image/svg+xml',
+};
 
 createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
-  const json = (code, data) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
+  const json = (code, data) =>
+    res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
   try {
+    if (pathname === '/dashboard/activity') {
+      res.setHeader('Cache-Control', 'no-store');
+      return json(200, state.id ? [summary(state), ...history] : history);
+    }
     if (pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
     }
-    if (pathname === '/config') return json(200, { emergencies: agent.EMERGENCIES, questions: agent.QUESTIONS, voices: VOICE_PROVIDERS, voice, modes: MODES, mode });
+    if (pathname === '/config')
+      return json(200, {
+        emergencies: agent.EMERGENCIES,
+        questions: agent.QUESTIONS,
+        voices: VOICE_PROVIDERS,
+        voice,
+        modes: MODES,
+        mode,
+      });
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
       return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
     }
-    if (req.method === 'POST' && pathname === '/photo') return json(200, await receivePhoto(await readBody(req), searchParams));
+    if (req.method === 'POST' && pathname === '/photo')
+      return json(200, await receivePhoto(await readBody(req), searchParams));
     if (state.photo && pathname === `/photo/${state.photo.id}.jpg`) {
       return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(photos.get(state));
     }
@@ -219,10 +310,24 @@ createServer(async (req, res) => {
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
     if (clip) return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(clip);
     // Static files: pages from public/, Gemini voice clips from voices/.
-    const file = pathname === '/' ? 'public/user.html'
-      : /^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname) ? `voices/${pathname.slice(7)}`
-      : /^\/leaflet\.(js|css)$/.test(pathname) ? `node_modules/leaflet/dist${pathname}`
-      : /^\/[\w-]+\.(html|js|css)$/.test(pathname) ? `public${pathname}` : null;
+    const file =
+      pathname === '/'
+        ? 'public/user.html'
+        : pathname === '/dashboard/' || pathname === '/dashboard'
+          ? 'public/dashboard/index.html'
+          : pathname === '/home'
+            ? 'public/dashboard/home.html'
+            : /^\/dashboard\/((index|operator|admin|home)\.html|(style|home)\.css|(art|caller|operator|admin|home)\.js|Manrope\.ttf|(logo|mark|reverse)\.svg)$/.test(
+                  pathname,
+                )
+              ? `public${pathname}`
+              : /^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname)
+                ? `voices/${pathname.slice(7)}`
+                : /^\/leaflet\.(js|css)$/.test(pathname)
+                  ? `node_modules/leaflet/dist${pathname}`
+                  : /^\/[\w-]+\.(html|js|css)$/.test(pathname)
+                    ? `public${pathname}`
+                    : null;
     if (!file) return json(404, { error: 'not found' });
     const body = await readFile(new URL(file, import.meta.url));
     res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] }).end(body);

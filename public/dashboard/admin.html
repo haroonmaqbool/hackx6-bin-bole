@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <base href="/dashboard/" />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/leaflet.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="/leaflet.js"></script>
+    <script src="/map.js"></script>
+    <title>Bin Bole · City overview</title>
+  </head>
+  <body class="city">
+    <aside>
+      <a class="brand" href="home.html"><img src="logo.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a>
+      <small>City operations</small>
+      <nav>
+        <a href="#overview" class="selected"><i data-symbol="grid"></i>Overview</a>
+        <a href="#sessions"><i data-symbol="rows"></i>Sessions</a>
+        <a href="#coverage"><i data-symbol="map"></i>Map</a>
+        <a href="#targets"><i data-symbol="target"></i>Targets</a>
+      </nav>
+      <div class="switches">
+        <a href="operator.html"><i data-icon="headset"></i>Operator <span>↗</span></a>
+        <a href="./"><i data-icon="phone"></i>Caller <span>↗</span></a>
+      </div>
+    </aside>
+    <main id="overview">
+      <header>
+        <span class="cityLabel"><i data-symbol="pin"></i> Lahore <span class="muted">/</span> City dashboard</span>
+        <div class="seg"><button id="sample">Sample data</button><button id="actual">Demo activity</button></div>
+      </header>
+      <div class="greet line">
+        <div>
+          <h1 id="greeting">Lahore overview</h1>
+          <p id="caption"></p>
+        </div>
+        <select id="period" aria-label="Reporting period">
+          <option value="7">Last 7 days</option>
+          <option value="1">Last 24 hours</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+      <div class="charts">
+        <article class="trend">
+          <div class="line">
+            <h2>Reports over time</h2>
+            <span id="interval"></span>
+          </div>
+          <div class="total"><strong id="count"></strong> <span>reports</span></div>
+          <div id="plot"></div>
+        </article>
+        <article>
+          <div class="line">
+            <h2>Emergency breakdown</h2>
+            <button id="breakdown">Count</button>
+          </div>
+          <div id="types"></div>
+        </article>
+      </div>
+      <section id="targets" class="metrics"></section>
+      <div class="bottom">
+        <article id="coverage">
+          <div class="line">
+            <h2>Incident map</h2>
+            <button id="fit">Fit all</button>
+          </div>
+          <div id="cityMap" class="map"></div>
+          <p id="legend"></p>
+        </article>
+        <article id="sessions">
+          <div class="line">
+            <h2>Sessions</h2>
+            <select aria-label="Filter sessions" id="filter">
+              <option value="">All reports</option>
+              <option value="open">Open</option>
+              <option value="flags">With flags</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Declined</option>
+              <option value="ended">Ended</option>
+            </select>
+          </div>
+          <div id="list"></div>
+          <div class="line pager">
+            <span id="range"></span>
+            <div>
+              <button id="prev" aria-label="Previous page">←</button><button id="next" aria-label="Next page">→</button>
+            </div>
+          </div>
+        </article>
+      </div>
+      <p class="disclaimer">
+        Training dashboard · Locations are approximate. Approval records a decision only. No real dispatch.
+      </p>
+    </main>
+    <dialog id="detail">
+      <div id="record"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <div id="toast" role="alert" hidden></div>
+    <script src="/icons.js"></script>
+    <script src="art.js"></script>
+    <script src="admin.js"></script>
+  </body>
+</html>
