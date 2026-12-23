@@ -22,6 +22,9 @@
   .bar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; padding: 8px; background: #000; }
   .bar button { flex: 1; font-size: 48px; }
   [hidden] { display: none !important; }
+  #screen { font-size: 40px; margin: 8px 16px; line-height: 1.4; }
+  #said { font-size: 20px; color: #bbb; margin: 8px 16px 120px; direction: rtl; text-align: right; }
+  #said p { margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -44,6 +47,8 @@
   <div class="big"><span id="liveIcon"></span> 🚩</div>
   <div class="big" id="statusIcon"></div>
   <div class="big" id="exitHint" hidden>🏃 🚪</div>
+  <div id="screen" lang="ur" dir="rtl"></div>
+  <div id="said"></div>
   <div class="bar">
     <button class="no" onclick="tap('breathing','no')" aria-label="cannot breathe">🫁✖</button>
     <button onclick="tap('injured','yes')" aria-label="injured">🩸</button>
@@ -123,7 +128,12 @@ new EventSource('/events').addEventListener('state', (e) => {
     show('live');
     $('liveIcon').textContent = ICON[s.facts.emergency_type];
     $('statusIcon').textContent = STATUS[s.status];
-    $('exitHint').hidden = s.facts.emergency_type !== 'fire';
+    $('exitHint').hidden = !!s.screen || s.facts.emergency_type !== 'fire';
+    $('screen').textContent = s.screen ?? '';
+    // The call, as text: the user can't hear it, so show the last few lines.
+    const esc = (t) => t.replace(/</g, '&lt;');
+    $('said').innerHTML = s.log.filter((l) => l.who === 'operator' || l.who === 'ai').slice(-3)
+      .map((l) => `<p>${l.who === 'ai' ? '🤖' : '🎧'} ${esc(l.text)}</p>`).join('');
   }
   if (s.pending !== askedSlot) {
     askedSlot = s.pending;

@@ -11,13 +11,16 @@
   .panel { background: #fff; border-radius: 12px; padding: 16px; }
   #ring { display: none; text-align: center; font-size: 24px; }
   #ring button { font-size: 24px; padding: 16px 40px; background: #2e7d32; color: #fff; border: 0; border-radius: 12px; }
-  #talk { width: 100%; padding: 28px; font-size: 22px; border: 0; border-radius: 12px; background: #1565c0; color: #fff; user-select: none; touch-action: none; }
-  #talk.rec { background: #c62828; }
+  #mic { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 12px; background: #e3f2fd; font-size: 20px; }
+  #mic.rec { background: #ffcdd2; }
+  #level { flex: 1; height: 10px; background: #ddd; border-radius: 5px; overflow: hidden; }
+  #meter { height: 100%; width: 0; background: #1565c0; }
   #log { list-style: none; padding: 0; max-height: 50vh; overflow: auto; }
   #log li { padding: 8px 12px; margin: 6px 0; border-radius: 8px; font-size: 20px; }
   #log li.ai { background: #e8f5e9; direction: rtl; text-align: right; }
   #log li.operator { background: #e3f2fd; }
   #log li.user { background: #fff3e0; }
+  #log li.gate { background: #fce4ec; font-size: 15px; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 6px 4px; border-bottom: 1px solid #eee; }
   td:first-child { color: #666; }
@@ -28,12 +31,14 @@
 </style>
 </head>
 <body>
-<header><strong>Bin Bole · Operator</strong><span id="status"></span><span>Voice <select id="voice" onchange="post('/voice',{provider:this.value})"></select> <button onclick="post('/reset')">Reset</button></span></header>
+<header><strong>Bin Bole · Operator</strong><span id="status"></span><span>Agent <select id="mode" onchange="post('/mode',{mode:this.value})"></select> Voice <select id="voice" onchange="post('/voice',{provider:this.value})"></select> <button onclick="post('/reset')">Reset</button></span></header>
 <main>
   <div>
     <div class="panel" id="ring">📞 Incoming Bin Bole call<br><br><button onclick="accept()">Accept</button></div>
     <div class="panel">
-      <button id="talk">Hold to talk (Urdu)</button>
+      <div id="mic"><span id="micState">🎙️ Accept the call to turn on the microphone</span><div id="level"><div id="meter"></div></div>
+        <label style="font-size:13px">sensitivity <input id="sens" type="range" min="1" max="10" value="5"></label>
+        <button id="mute" onclick="muted = !muted; this.textContent = muted ? 'Unmute' : 'Mute'">Mute</button></div>
       <form id="typed" style="margin-top:8px;display:flex;gap:8px">
         <input id="q" placeholder="Or type a question to test, e.g. kaunsi manzil par?" style="flex:1;padding:8px;font-size:16px">
         <button>Ask</button>
@@ -76,32 +81,57 @@ function play() {
 }
 function stopVoice() { queue = []; playing?.pause(); playing = null; }
 
-// --- Voice in: hold to talk, send the clip, show what was heard.
-let stream, rec;
+// --- Voice in: hands-free. The mic stays on; when the operator stops talking, the turn is sent.
+let stream, muted = false, busy = false;
+const SILENCE_MS = 900; // a pause this long ends the operator's turn
 async function accept() {
-  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   post('/accept');
+  listen();
 }
-$('talk').onpointerdown = () => {
-  if (!stream) return ($('hint').textContent = 'Accept the call first (it turns on the microphone).');
-  stopVoice(); // the operator talking over the AI stops it
-  const chunks = [];
-  rec = new MediaRecorder(stream);
-  rec.ondataavailable = (e) => chunks.push(e.data);
-  rec.onstop = async () => {
-    $('hint').textContent = 'Thinking…';
-    const t = Date.now();
-    const blob = new Blob(chunks, { type: rec.mimeType });
-    const r = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob }).then((r) => r.json());
-    $('hint').textContent = r.error ?? `Heard "${r.text}" → ${r.slot} (${Date.now() - t} ms)`;
-  };
-  rec.start();
-  $('talk').classList.add('rec');
-};
-$('talk').onpointerup = $('talk').onpointerleave = () => {
-  if (rec?.state === 'recording') rec.stop();
-  $('talk').classList.remove('rec');
-};
+function listen() {
+  const ctx = new AudioContext();
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(meter);
+  const buf = new Float32Array(meter.fftSize);
+  let rec = null, lastLoud = 0, startedAt = 0;
+  $('micState').textContent = '🎙️ Listening… just speak';
+  setInterval(() => {
+    meter.getFloatTimeDomainData(buf);
+    const level = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
+    $('meter').style.width = Math.min(100, level * 1000) + '%';
+    if (muted) return;
+    // Louder bar while the AI is speaking, so its own voice from the speaker doesn't trigger a turn.
+    const loud = (0.11 - $('sens').value * 0.01) * (playing ? 3 : 1);
+    const now = performance.now();
+    if (level > loud) {
+      lastLoud = now;
+      if (!rec) {
+        stopVoice(); // the operator talking over the AI stops it, like on a real call
+        const chunks = [];
+        rec = new MediaRecorder(stream);
+        rec.ondataavailable = (e) => chunks.push(e.data);
+        rec.onstop = () => lastLoud - startedAt > 300 && send(new Blob(chunks, { type: rec.mimeType })); // skip clicks and coughs
+        rec.start();
+        startedAt = now;
+        $('mic').classList.add('rec');
+        $('micState').textContent = '🔴 Hearing you…';
+      }
+    } else if (rec && now - lastLoud > SILENCE_MS) {
+      const r = rec; rec = null;
+      r.stop();
+      $('mic').classList.remove('rec');
+      $('micState').textContent = '🎙️ Listening… just speak';
+    }
+  }, 50);
+}
+async function send(blob) {
+  const t = Date.now();
+  $('hint').textContent = '🤖 Thinking…';
+  const r = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob }).then((r) => r.json());
+  $('hint').textContent = r.error ?? `Heard "${r.text ?? ''}" (${Date.now() - t} ms)`;
+}
 $('typed').onsubmit = async (e) => {
   e.preventDefault();
   const t = Date.now();
@@ -111,6 +141,7 @@ $('typed').onsubmit = async (e) => {
 };
 
 fetch('/config').then((r) => r.json()).then((c) => {
+  $('mode').innerHTML = c.modes.map((m) => `<option${m === c.mode ? ' selected' : ''}>${m}</option>`).join('');
   $('voice').innerHTML = c.voices.map((v) => `<option${v === c.voice ? ' selected' : ''}>${v}</option>`).join('');
 });
 
@@ -126,7 +157,7 @@ es.addEventListener('state', (e) => {
   const s = JSON.parse(e.data);
   $('status').textContent = s.status;
   $('ring').style.display = s.status === 'ringing' ? 'block' : 'none';
-  $('log').innerHTML = s.log.map((l) => `<li class="${l.who}" lang="${l.who === 'ai' ? 'ur' : ''}">${{ ai: '🤖 ', operator: '🎧 ', user: '👆 User tapped: ' }[l.who]}${l.text.replace(/</g, '&lt;')}</li>`).join('');
+  $('log').innerHTML = s.log.map((l) => `<li class="${l.who}" lang="${l.who === 'ai' ? 'ur' : ''}">${({ ai: '🤖 ', operator: '🎧 ', user: '👆 User tapped: ', gate: '🛡️ ' }[l.who] ?? '')}${l.text.replace(/</g, '&lt;')}</li>`).join('');
   $('log').scrollTop = 1e9;
   const loc = s.location ? `<a target="_blank" href="https://maps.google.com/?q=${s.location.lat},${s.location.lng}">${s.location.lat.toFixed(5)}, ${s.location.lng.toFixed(5)}</a>` : 'unknown';
   $('card').innerHTML = Object.entries(FIELDS).map(([k, label]) => {

@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { SLOTS } from './agent.js';
+import { SLOTS, QUESTIONS, confirmed } from './agent.js';
 
 const env = process.env;
 const TIMEOUT_MS = 8000; // past this, the agent asks the operator to repeat
@@ -41,21 +41,8 @@ const slotOf = (s) => (SLOTS.includes(s) ? s : 'other');
 const HEDGE_MS = 2500;
 const MODELS = (env.GEMINI_MODELS || 'gemini-3.1-flash-lite,gemini-3.5-flash-lite').split(',');
 
-async function geminiUnderstand(input) {
-  const parts = input.audio
-    ? [{ inlineData: { mimeType: input.mime.split(';')[0], data: input.audio.toString('base64') } },
-       { text: GUIDE + '\nTranscribe the audio in Urdu script, then pick the slot.' }]
-    : [{ text: `${GUIDE}\nQuestion: ${input.text}` }];
-  const config = {
-    responseMimeType: 'application/json',
-    thinkingConfig: { thinkingLevel: 'minimal' },
-    responseSchema: {
-      type: 'OBJECT',
-      properties: { transcript: { type: 'STRING' }, slot: { type: 'STRING', enum: SLOTS } },
-      required: ['transcript', 'slot'],
-    },
-  };
-  // To save free quota, the backup model is only asked if the first hasn't answered in HEDGE_MS.
+// To save free quota, the backup model is only asked if the first hasn't answered in HEDGE_MS.
+function fastest(parts, config) {
   let done = false;
   return Promise.any(MODELS.map(async (m, i) => {
     if (i) await new Promise((r) => setTimeout(r, i * HEDGE_MS));
@@ -63,8 +50,80 @@ async function geminiUnderstand(input) {
     const out = JSON.parse((await gemini(m, parts, config)).at(-1).text);
     done = true;
     console.log(`  answered by ${m}`);
-    return { transcript: out.transcript ?? input.text ?? '', slot: slotOf(out.slot) };
+    return out;
   }));
+}
+
+const audioPart = (input) => ({ inlineData: { mimeType: input.mime.split(';')[0], data: input.audio.toString('base64') } });
+
+async function geminiUnderstand(input) {
+  const parts = input.audio
+    ? [audioPart(input), { text: GUIDE + '\nTranscribe the audio in Urdu script, then pick the slot.' }]
+    : [{ text: `${GUIDE}\nQuestion: ${input.text}` }];
+  const out = await fastest(parts, {
+    responseMimeType: 'application/json',
+    thinkingConfig: { thinkingLevel: 'minimal' },
+    responseSchema: {
+      type: 'OBJECT',
+      properties: { transcript: { type: 'STRING' }, slot: { type: 'STRING', enum: SLOTS } },
+      required: ['transcript', 'slot'],
+    },
+  });
+  return { transcript: out.transcript ?? input.text ?? '', slot: slotOf(out.slot) };
+}
+
+// --- Live mode: the AI hears, remembers the call, and writes its own reply -----
+// One call per turn. Code still checks the reply (agent.checkReply) before it is spoken.
+const ROLE = `You are on a live emergency call in Pakistan, speaking on behalf of a deaf person who cannot speak.
+You are talking to a human emergency operator. The deaf person answers you only by tapping pictures on their phone.
+Talk like a calm, polite Pakistani person on the phone: natural everyday Urdu, one or two short sentences, Urdu script only.
+Write every number as an Urdu word, never as digits. Don't repeat the whole story every turn; answer what was asked.
+Hard rules:
+- Say only the confirmed facts listed below. Never guess or add details: floor, number of people, injuries, breathing, trapped, address.
+- If the operator asks about something you can ask the person (${Object.keys(QUESTIONS).join(', ')}) and it isn't confirmed, say you are asking them right now, and set ask to it.
+- If they ask anything else you can't know, say honestly you can't find that out, and say what you can ask.
+- If asked who you are or if you are a robot or AI, say honestly that you are an AI speaking for someone who can't speak.
+- Never invent an address; the location is only what the facts say.
+- The screen line is for the deaf person: calm, simple, practical (e.g. stay low and go to the exit in a fire). Never say help is on the way unless the call status is approved.`;
+
+const WHO = { ai: 'you', operator: 'operator', user: 'deaf person tapped' };
+
+// event: { intro: true } | { audio, mime } | { text } | { tapped: 'Urdu fact sentence', answersQuestion }
+export async function think(state, event) {
+  const t = Date.now();
+  const history = state.log.slice(-12).map((l) => `${WHO[l.who] ?? l.who}: ${l.text}`).join('\n') || '(call just started)';
+  const now = event.intro ? 'The operator just picked up. Greet them, say you are an AI speaking for someone who cannot speak, then give the emergency and the key confirmed facts.'
+    : event.tapped ? `The deaf person just tapped a new answer: "${event.tapped}"${event.answersQuestion ? ' (this answers what the operator asked)' : ''}. Tell the operator naturally.`
+    : event.audio ? 'The operator just spoke (audio attached). Put what they said in heard, in Urdu script, then reply.'
+    : `The operator just said: "${event.text}". Copy it into heard, then reply.`;
+  const prompt = `${ROLE}
+
+Confirmed facts (the only things you may state):
+${confirmed(state).map((f) => '- ' + f).join('\n')}
+Call status: ${state.status}.
+${state.pending ? `You are still waiting for the person to answer about: ${state.pending}.` : ''}
+
+Conversation so far:
+${history}
+
+Now: ${now}`;
+  const out = await fastest(event.audio ? [audioPart(event), { text: prompt }] : [{ text: prompt }], {
+    responseMimeType: 'application/json',
+    thinkingConfig: { thinkingLevel: 'low' },
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        heard: { type: 'STRING' },
+        slot: { type: 'STRING', enum: SLOTS, description: 'what the operator asked about, for the fallback' },
+        say: { type: 'STRING' },
+        ask: { type: 'STRING', enum: ['none', ...Object.keys(QUESTIONS)] },
+        screen: { type: 'STRING', description: "for the deaf person's phone: what is happening now and what to do, as 2-4 emojis then a few simple Urdu words" },
+      },
+      required: ['heard', 'slot', 'say', 'ask', 'screen'],
+    },
+  });
+  console.log(`think ${Date.now() - t}ms: "${out.heard}" -> "${out.say}" (ask ${out.ask})`);
+  return { heard: out.heard || event.text || '', slot: slotOf(out.slot), say: out.say.trim(), ask: out.ask === 'none' ? null : out.ask, screen: out.screen?.trim() };
 }
 
 // --- Claude (optional, paid): needs text, so Gemini's transcriber hears first ---
@@ -114,16 +173,25 @@ export async function understand(input) {
 // Azure (if AZURE_SPEECH_KEY is set) speaks any sentence live in about a second, free up to
 // 500,000 characters a month. Without it, Gemini's free voice is used, which allows only
 // ~10 clips a day, so its clips are kept in voices/ and reused.
-export const VOICE_PROVIDERS = [env.AZURE_SPEECH_KEY && 'azure', env.UPLIFTAI_API_KEY && 'uplift', 'gemini'].filter(Boolean);
+export const VOICE_PROVIDERS = [env.UPLIFTAI_API_KEY && 'uplift', env.AZURE_SPEECH_KEY && 'azure', 'gemini'].filter(Boolean);
+// Every reply is synthesised fresh when it is said and kept in memory only for this run, never on disk.
+// ponytail: unbounded map, fine for a demo call; cap it for long-running use.
+export const CLIPS = new Map();
 const SPEAK = { azure: (t) => azure(t), uplift: (t) => uplift(t), gemini: (t) => geminiVoice(t) };
-export const tts = (text, provider = VOICE_PROVIDERS[0]) => SPEAK[provider](text);
+// The chosen voice first; if it fails (e.g. Uplift's free minutes run out), the next one speaks.
+export async function tts(text, provider = VOICE_PROVIDERS[0]) {
+  const order = [provider, ...VOICE_PROVIDERS.filter((p) => p !== provider)];
+  for (const p of order) {
+    try { return await SPEAK[p](text); } catch (e) { console.error(`${p}:`, e.message); }
+  }
+  return null;
+}
 
 // Uplift AI (Pakistani voices). The free plan is 10 minutes of audio in total, so every clip is kept.
 async function uplift(text) {
   const voiceId = env.UPLIFTAI_VOICE_ID || 'v_8eelc901';
   const id = createHash('sha1').update(voiceId + text).digest('hex');
-  const file = new URL(`${id}.mp3`, VOICES);
-  if (existsSync(file)) return `/audio/${id}.mp3`;
+  if (CLIPS.has(id)) return `/audio/${id}.mp3`;
   const r = await fetch('https://api.upliftai.org/v1/synthesis/text-to-speech', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.UPLIFTAI_API_KEY}`, 'content-type': 'application/json' },
@@ -131,18 +199,16 @@ async function uplift(text) {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!r.ok) throw new Error(`uplift voice ${r.status}: ${await r.text()}`);
-  await mkdir(VOICES, { recursive: true });
-  await writeFile(file, Buffer.from(await r.arrayBuffer()));
+  CLIPS.set(id, Buffer.from(await r.arrayBuffer()));
   return `/audio/${id}.mp3`;
 }
 
 const AZURE_VOICE = env.AZURE_VOICE || 'ur-PK-AsadNeural';
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-async function azure(text, tries = 3) {
+async function azure(text, tries = 2) {
   const id = createHash('sha1').update(AZURE_VOICE + text).digest('hex');
-  const file = new URL(`${id}.mp3`, VOICES);
-  if (existsSync(file)) return `/audio/${id}.mp3`; // same sentence again: reuse, no need to re-synthesise
+  if (CLIPS.has(id)) return `/audio/${id}.mp3`;
   const r = await fetch(`https://${env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
     method: 'POST',
     headers: {
@@ -155,12 +221,11 @@ async function azure(text, tries = 3) {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (r.status === 429 && tries > 0) { // free tier allows about 20 sentences a minute
-    await new Promise((res) => setTimeout(res, 5000));
+    await new Promise((res) => setTimeout(res, 1000));
     return azure(text, tries - 1);
   }
   if (!r.ok) throw new Error(`azure voice ${r.status}: ${await r.text()}`);
-  await mkdir(VOICES, { recursive: true });
-  await writeFile(file, Buffer.from(await r.arrayBuffer()));
+  CLIPS.set(id, Buffer.from(await r.arrayBuffer()));
   return `/audio/${id}.mp3`;
 }
 

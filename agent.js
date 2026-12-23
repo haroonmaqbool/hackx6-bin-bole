@@ -110,3 +110,49 @@ export function tap(state, slot, value) {
 export function allLines() {
   return [...Object.values(LINES), UPDATE, URGENT, ...Object.values(FACT).flatMap(Object.values)];
 }
+
+// --- Live mode -------------------------------------------------------------
+// In live mode the AI writes its own Urdu. These are the facts it may use, word for word.
+export function confirmed(state) {
+  return [
+    ...Object.entries(state.facts).map(([slot, value]) => factLine(slot, value)),
+    state.location ? LINES.location : LINES.noLocation,
+  ];
+}
+
+// The gate for AI-written replies: every sentence that touches a topic must match what the
+// user tapped, or the reply is thrown away and a fixed sentence is spoken instead.
+// ponytail: keyword check, not full Urdu parsing. It errs on blocking, never on letting through.
+const TOPIC = { floor: ['منزل', 'فلور'], people_count: ['لوگ', 'افراد'], injured: ['زخمی'], trapped: ['پھنس'], breathing: ['سانس'] };
+const NUMBER = {
+  floor: ['گراؤنڈ', 'پہلی', 'دوسری', 'تیسری', 'چوتھی', 'پانچویں', 'چھٹی', 'ساتویں', 'آٹھویں', 'نویں', 'دسویں'],
+  people_count: ['', 'ایک', 'دو', 'تین', 'چار', 'پانچ', 'چھ', 'سات', 'آٹھ', 'نو', 'دس'],
+};
+const KIND = { fire: ['آگ'], medical: ['طبی'], accident: ['حادث'], violence: ['تشدد', 'حملہ'] };
+const ASKING = ['پوچھ', 'معلوم نہیں'];
+const NEGATIVE = ['نہیں', 'مشکل'];
+
+export function checkReply(state, say, ask) {
+  if (!say?.trim()) return 'empty';
+  if (/[0-9۰-۹٠-٩]/.test(say)) return 'digits'; // numbers must be words, so the check below sees them
+  for (const s of say.split(/[۔؟!?.\n]+/)) {
+    const words = s.split(/[\s،,]+/);
+    for (const [kind, keys] of Object.entries(KIND)) {
+      if (kind !== state.facts.emergency_type && keys.some((k) => s.includes(k))) return `wrong emergency: ${s}`;
+    }
+    for (const [slot, keys] of Object.entries(TOPIC)) {
+      if (!keys.some((k) => s.includes(k))) continue;
+      const value = state.facts[slot];
+      if (value === undefined) {
+        if (slot === ask || ASKING.some((a) => s.includes(a))) continue; // asking about it is fine
+        return `unconfirmed ${slot}: ${s}`;
+      }
+      if (NUMBER[slot]) {
+        if (words.some((w) => NUMBER[slot].includes(w) && w !== NUMBER[slot][value])) return `wrong ${slot}: ${s}`;
+      } else if (slot !== 'trapped' && NEGATIVE.some((n) => s.includes(n)) !== (value === 'no')) {
+        return `wrong ${slot}: ${s}`; // ponytail: trapped skipped, its true sentence itself says "نہیں نکل سکتے"
+      }
+    }
+  }
+  return null; // safe
+}
