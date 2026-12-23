@@ -112,47 +112,101 @@ export function allLines() {
 }
 
 // --- Live mode -------------------------------------------------------------
-// In live mode the AI writes its own Urdu. These are the facts it may use, word for word.
-export function confirmed(state) {
-  return [
-    ...Object.entries(state.facts).map(([slot, value]) => factLine(slot, value)),
-    state.location ? LINES.location : LINES.noLocation,
-  ];
-}
+// The AI never writes a fact. It names the facts to say and code speaks the sentences above;
+// the AI's own words ("talk") are small talk, built only from the word lists below.
+// Any word not listed blocks the talk, so something nobody thought of is blocked too.
 
-// The gate for AI-written replies: every sentence that touches a topic must match what the
-// user tapped, or the reply is thrown away and a fixed sentence is spoken instead.
-// ponytail: keyword check, not full Urdu parsing. It errs on blocking, never on letting through.
-const TOPIC = { floor: ['منزل', 'فلور'], people_count: ['لوگ', 'افراد'], injured: ['زخمی'], trapped: ['پھنس'], breathing: ['سانس'] };
-const NUMBER = {
-  floor: ['گراؤنڈ', 'پہلی', 'دوسری', 'تیسری', 'چوتھی', 'پانچویں', 'چھٹی', 'ساتویں', 'آٹھویں', 'نویں', 'دسویں'],
-  people_count: ['', 'ایک', 'دو', 'تین', 'چار', 'پانچ', 'چھ', 'سات', 'آٹھ', 'نو', 'دس'],
+// The facts the AI may choose from, by slot name.
+export const confirmed = (state) =>
+  Object.entries({ ...state.facts, location: null }).map(([slot, value]) => `${slot}: ${sentence(state, slot, value)}`);
+
+const sentence = (state, slot, value = state.facts[slot]) =>
+  slot === 'location' ? (state.location ? LINES.location : LINES.noLocation) : factLine(slot, value);
+const known = (state, slot) => slot === 'location' || Object.hasOwn(state.facts, slot);
+
+const list = (s) => new Set(s.trim().split(/\s+/));
+// Left out on purpose: ہاں، بالکل، درست (agreeing with a leading question), ٹھیک، صرف، numbers, آ/آئی (help is coming).
+const SMALL_TALK = list(`
+  السلام اسلام علیکم وعلیکم سلام جی معذرت معاف معافی شکریہ براہ کرم مہربانی پلیز جناب صاحب سر میڈم افسوس AI
+  میں مجھے میرے ہم ان انہیں انھیں وہ اس اسے یہ یہی وہی آپ آپ کو کے کا کی سے پر نے تک اور کہ لیے ساتھ ذریعے طرف جو جس جیسے ہی بھی تو پھر
+  ایک ایسے شخص فرد لمحہ لمحے منٹ سیکنڈ ابھی اب ذرا تھوڑا انتظار فوراً فورا جلد دوبارہ بار
+  پوچھ پوچھتا پوچھتی پوچھنے پوچھ کر رہا رہی رہے ہوں ہے ہیں ہو گا گی گے کر کرتا کرتی کریں کیجیے کیجئے کرنے لیتا لیتی دیتا دیتی لیں دیں رکیں رہیں
+  بتا بتاتا بتاتی بتائیں بتاؤں بتانے جواب سوال بات بول بولنے سن سنائی سمجھ سمجھا سکا سکی سکتا سکتی سکتے معلوم پتا پتہ علم نہیں جیسے
+  تصویر تصویروں تصویری فون لائن رابطے کال بارے تصدیق اطلاع معلومات ملتے ملتا ملے ملی ہی آواز صاف`);
+// Allowed only in a clause that asks: "I'm asking them whether…".
+const ASKABLE = list(`
+  کیا کتنے کتنی کون کونسی کس سی سا یا کوئی وہاں منزل فلور لوگ افراد زخمی پھنسے پھنسا ہوئے ہوا باہر نکل سانس لے رہے ٹھیک لینے مشکل موجود`);
+const QUESTION = /(^| )(کیا|کتنے|کتنی|کون|کونسی|کس)( |$)/;
+// "Not" is only for what the agent can't know, hear or say.
+const CANNOT = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا|سن|سنائی|بول|بتا|جواب)( |$)/;
+// "One" may only count moments and the caller being spoken for, never the people there.
+const COUNTS_PEOPLE = /(^| )ایک (?!(لمحہ|لمحے|منٹ|سیکنڈ|بار|سوال|AI|ایسے)( |$)|شخص کی طرف)/;
+
+const clean = (s) => s.normalize('NFC')
+  .replace(/[\u200b-\u200f\u0610-\u061a\u0640\u064c-\u0652\u0670]/g, '')
+  .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ه/g, 'ہ')
+  .replace(/اے[ .-]?آئی/g, 'AI');
+
+// What the operator is told when a picture question goes out, so they know exactly what is being
+// asked. The key is the word the AI's own version must contain to be used instead.
+const ASKING = {
+  floor: ['منزل', 'وہ کس منزل پر ہیں'],
+  people_count: ['لوگ', 'وہاں کتنے لوگ ہیں'],
+  injured: ['زخمی', 'کیا کوئی زخمی ہے'],
+  trapped: ['پھنس', 'کیا وہ پھنسے ہوئے ہیں'],
+  breathing: ['سانس', 'کیا وہ ٹھیک سے سانس لے رہے ہیں'],
 };
-const KIND = { fire: ['آگ'], medical: ['طبی'], accident: ['حادث'], violence: ['تشدد', 'حملہ'] };
-const ASKING = ['پوچھ', 'معلوم نہیں'];
-const NEGATIVE = ['نہیں', 'مشکل'];
 
-export function checkReply(state, say, ask) {
-  if (!say?.trim()) return 'empty';
-  if (/[0-9۰-۹٠-٩]/.test(say)) return 'digits'; // numbers must be words, so the check below sees them
-  for (const s of say.split(/[۔؟!?.\n]+/)) {
-    const words = s.split(/[\s،,]+/);
-    for (const [kind, keys] of Object.entries(KIND)) {
-      if (kind !== state.facts.emergency_type && keys.some((k) => s.includes(k))) return `wrong emergency: ${s}`;
-    }
-    for (const [slot, keys] of Object.entries(TOPIC)) {
-      if (!keys.some((k) => s.includes(k))) continue;
-      const value = state.facts[slot];
-      if (value === undefined) {
-        if (slot === ask || ASKING.some((a) => s.includes(a))) continue; // asking about it is fine
-        return `unconfirmed ${slot}: ${s}`;
-      }
-      if (NUMBER[slot]) {
-        if (words.some((w) => NUMBER[slot].includes(w) && w !== NUMBER[slot][value])) return `wrong ${slot}: ${s}`;
-      } else if (slot !== 'trapped' && NEGATIVE.some((n) => s.includes(n)) !== (value === 'no')) {
-        return `wrong ${slot}: ${s}`; // ponytail: trapped skipped, its true sentence itself says "نہیں نکل سکتے"
-      }
+// Why the AI's own words can't be spoken, or null if they are only small talk.
+export function checkTalk(talk) {
+  const sentences = clean(talk).split(/[۔؟!?.\n]+/).map((s) => s.trim()).filter(Boolean);
+  let substance = false;
+  for (const s of sentences) {
+    const asks = s.includes('پوچھ');
+    for (const clause of s.split(/[،,؛:]|(?<= )کہ(?= )/).map((c) => c.trim().replace(/\s+/g, ' ')).filter(Boolean)) {
+      const words = clause.split(' ');
+      const question = asks && QUESTION.test(clause);
+      const odd = words.find((w) => !SMALL_TALK.has(w) && !(question && ASKABLE.has(w)));
+      if (odd) return `"${odd}" in: ${clause}`;
+      if (words.includes('نہیں') && !(question ? / یا نہیں( |$)/ : CANNOT).test(clause)) return `denial: ${clause}`;
+      if (COUNTS_PEOPLE.test(clause)) return `count: ${clause}`;
+      if (words.some((w) => w !== 'جی')) substance = true;
     }
   }
-  return null; // safe
+  return sentences.length && !substance ? 'only a yes' : null; // a bare "جی" agrees with whatever was asked
+}
+
+// Build what is actually spoken from the AI's plan { talk, facts, ask, slot }.
+// event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
+export function composeReply(state, plan, event = {}) {
+  let talk = plan.talk?.trim() ?? '';
+  const blocked = checkTalk(talk);
+  if (blocked) talk = '';
+
+  // What the operator asked about (or the user tapped) is said even if the AI left it out.
+  const wanted = event.intro ? ['emergency_type', 'location', ...Object.keys(state.facts)]
+    : [event.slot ?? plan.slot, ...(plan.facts ?? [])];
+  const facts = [...new Set(wanted)].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot));
+
+  const ask = event.intro ? null
+    : [plan.ask, event.slot ? null : plan.slot].find((slot) => Object.hasOwn(QUESTIONS, slot ?? '') && !known(state, slot)) ?? null;
+
+  const isAi = clean(talk).includes('AI');
+  if (event.intro && !isAi) talk = LINES.intro;
+  if (!event.intro && plan.slot === 'are_you_ai' && !isAi) talk = LINES.ai;
+  if (ask && !(talk.includes('پوچھ') && talk.includes(ASKING[ask][0]))) talk = `ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ ${ASKING[ask][1]}۔`;
+  if (!ask && !state.pending && talk.includes('پوچھ')) talk = ''; // nothing is being asked, so don't claim it
+  if (!talk && !facts.length) talk = LINES.other;
+  if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';
+  // The answer comes before "I'm asking them", except in a greeting.
+  return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, blocked };
+}
+
+// The big line on the user's phone. Written by code, so it can't promise help or give new advice.
+export function screenLine(state) {
+  if (state.status === 'approved') return '🚑 ➡️ 🚩 مدد منظور ہو گئی ہے';
+  if (state.status === 'rejected') return '❌ درخواست منظور نہیں ہوئی';
+  if (state.pending) return '❓ 👆 تصویر چنیں';
+  if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes') return '🔥 ⬇️ 🏃 🚪 جھک کر باہر نکلیں';
+  return '📞 ⏳ بات ہو رہی ہے';
 }

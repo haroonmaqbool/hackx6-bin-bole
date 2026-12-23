@@ -112,7 +112,7 @@ function listen() {
         const chunks = [];
         rec = new MediaRecorder(stream);
         rec.ondataavailable = (e) => chunks.push(e.data);
-        rec.onstop = () => lastLoud - startedAt > 300 && send(new Blob(chunks, { type: rec.mimeType })); // skip clicks and coughs
+        rec.onstop = () => lastLoud - startedAt > 300 && send(new Blob(chunks, { type: chunks[0]?.type })); // skip clicks and coughs
         rec.start();
         startedAt = now;
         $('mic').classList.add('rec');

@@ -3,7 +3,7 @@
 **Get help without saying a word.**
 HackX 2026 · Team Combobulator (hackx6) · Saad Anjum, Saifullah Amjad, Muhammad Azmeer, Haroon Maqbool
 
-A person who can't speak, sign or read taps pictures on a phone. An AI voice agent holds a **live spoken Urdu conversation** with the emergency operator on their behalf. It listens to the operator and writes its own replies. When it doesn't know something, it asks the user with pictures, and it passes on changes as they happen. Code checks every sentence before it is spoken, so it only states facts the user confirmed. A human operator approves every dispatch.
+A person who can't speak, sign or read taps pictures on a phone. An AI voice agent holds a **live spoken Urdu conversation** with the emergency operator on their behalf. It listens to the operator and decides what to say. When it doesn't know something, it asks the user with pictures, and it passes on changes as they happen. Every fact is spoken by code from fixed sentences, so it only states what the user confirmed. A human operator approves every dispatch.
 
 > The prototype never contacts 1122 or 15. The "call" runs between two browsers, and a judge plays the operator.
 
@@ -37,7 +37,7 @@ A person who can't speak, sign or read taps pictures on a phone. An AI voice age
 The agent's rules:
 
 1. It says it is an AI, in its first sentence and whenever it is asked.
-2. It only states facts the user tapped. Anything else it asks the user, or says it can't find out. **Code checks every AI-written sentence** before it is spoken (`checkReply` in `agent.js`).
+2. It only states facts the user tapped. Anything else it asks the user, or says it can't find out. **The AI never writes a fact:** it names the ones to say, and code speaks the fixed sentences (`composeReply` in `agent.js`).
 3. Urgent taps ("I can't breathe") interrupt whatever it is saying.
 4. Sounds the phone hears (e.g. a smoke alarm) are reported as "not confirmed" (planned).
 5. The user is never told help is coming until the operator approves.
@@ -60,11 +60,11 @@ The agent's rules:
          ┌────────────────────────────────┼──────────────────────────────┐
          ▼                                ▼                              ▼
 ┌──────────────────────┐      ┌──────────────────────┐      ┌──────────────────────┐
-│ speech.js · THINK    │      │ agent.js · CHECK     │      │ speech.js · SPEAK    │
-│ Gemini hears the     │ ───▶ │ every sentence vs.   │ ───▶ │ Uplift Pakistani     │
-│ audio, remembers the │      │ the user's taps.     │      │ voice (Azure as      │
-│ call, writes the     │      │ Fails → a fixed safe │      │ backup), made fresh  │
-│ reply + picture q.   │      │ sentence instead     │      │ for every reply      │
+│ speech.js · THINK    │      │ agent.js · GATE      │      │ speech.js · SPEAK    │
+│ Gemini hears the     │ ───▶ │ facts: fixed, tapped │ ───▶ │ Uplift Pakistani     │
+│ audio, remembers the │      │ facts only. AI's own │      │ voice (Azure as      │
+│ call, plans the      │      │ words: safe list, or │      │ backup), made fresh  │
+│ reply + picture q.   │      │ they are dropped     │      │ for every reply      │
 └──────────────────────┘      └──────────────────────┘      └──────────────────────┘
 ```
 
@@ -80,29 +80,25 @@ It returns:
 | Field | What it is |
 |---|---|
 | `heard` | What the operator said, in Urdu script |
-| `say` | Its reply, natural Urdu, 1–2 sentences |
+| `facts` | The names of the confirmed facts to say now. Code speaks each one's sentence |
+| `talk` | Its own few words around them (greeting, "one moment", "I don't know that") |
 | `ask` | A picture question to put to the user, or none |
-| `screen` | An emoji line for the user's phone |
-| `slot` | What was asked, so the fallback knows which fixed sentence to use |
+| `slot` | What was asked, so code can answer or ask even if the AI forgot to |
 
-**The check** (`agent.checkReply`) runs on every reply before it is spoken. It goes sentence by sentence:
+**The gate** (`agent.composeReply`) builds what is spoken:
 
-| The reply… | What happens |
-|---|---|
-| Uses digits (numbers must be written as words, so the check can read them) | Blocked |
-| Mentions a topic the user hasn't confirmed: floor, people, injured, trapped, breathing | Blocked, unless the sentence says it is asking the user |
-| Gives a different floor or number of people than the user tapped | Blocked |
-| Flips yes/no for injured or breathing | Blocked |
-| Names a different emergency than the user tapped | Blocked |
-| Is an opening line that doesn't say it is an AI | Blocked |
+- **Facts** come word for word from the sentences in `agent.js`, and only if the user tapped them.
+- **The AI's own words** may use only words on a safe list. Any other word, a number, a yes or no, or a denial blocks them. A lie nobody thought of is blocked too, because its words aren't on the list.
+- **Questions:** the operator is told exactly what the user is being asked, and "I'm asking them" is only said when a picture question is really going out.
+- **The user's phone line** is written by code (`agent.screenLine`), so it can't say help is coming before approval.
 
-When a reply is blocked, the agent speaks a fixed sentence from `agent.js` instead, and the operator log shows a 🛡️ line. The check is keyword-based and leans towards blocking.
+When the AI's words are blocked, the facts are still spoken and the operator log shows a 🛡️ line. To let the agent say a new word, add it to `SMALL_TALK` in `agent.js` and check that it can't carry a fact.
 
 **Two modes**, switchable from the operator page (Agent dropdown):
 
 | Mode | Who writes the words |
 |---|---|
-| `live` (default) | The AI writes every reply, and code checks it |
+| `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest |
 | `fixed` | The AI only sorts the question into a slot; code answers with one of 31 fixed sentences. A safe backup for the demo |
 
 **How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). There is no WebSocket library, no WebRTC and no phone line. The operator page detects speech in the browser by watching the microphone level. When the operator pauses for 0.9 s, the clip is uploaded.
@@ -125,9 +121,9 @@ sequenceDiagram
     S-->>O: 🔊 "Assalam o alaikum, I am an AI speaking for someone who can't speak. There is a fire; their location is on the map."
     O->>S: 🎤 "Kitne log hain wahan?" (just speaks, pause ends the turn)
     S->>G: audio + conversation + confirmed facts
-    G-->>S: say "I'm asking them right now how many people are there", ask = people_count, screen "👥❓ …"
-    Note over S: code check passes (it says it is asking)
-    S-->>U: picture question 🧍🧍🧍 + "👥❓" on screen
+    G-->>S: say "I'm asking them right now how many people are there", ask = people_count
+    Note over S: gate passes (only safe words, and a question is going out)
+    S-->>U: picture question 🧍🧍🧍
     S-->>O: 🔊 the reply
     U->>S: tap 3 people
     S->>G: "the user just tapped: there are three people"
@@ -152,7 +148,7 @@ We researched the options in a separate report, "Urdu voice agent model choice" 
 | We chose | Instead of | Because |
 |---|---|---|
 | **Hear → think → check → speak** | One speech-to-speech model (Gemini Live, OpenAI Realtime, ElevenLabs Agents) | A speech-to-speech model speaks before our code can see its words. With separate steps, code checks every sentence first. That check is the core promise: no invented facts. |
-| **The AI writes its own Urdu, code checks it** | Only fixed sentences | Fixed sentences sounded like a recording. AI-written replies sound like a person and follow the conversation. The check keeps the safety promise, and `fixed` mode remains as a backup. |
+| **The AI plans and chats, code states the facts** | Only fixed sentences | Fixed sentences sounded like a recording. The AI follows the conversation and phrases the small talk, while facts stay word for word. That keeps the safety promise, and `fixed` mode remains as a backup. |
 | **Gemini hears and replies in one call** | Transcribe first, then a second AI | One call instead of two is faster (about 1–3 s per turn on the free tier). |
 | **A backup Gemini model after 2.5 s** | One model | Free-tier speed swung from 0.6 s to 33 s in our tests. The backup is only asked when the first model is slow, so quota isn't doubled. |
 | **Uplift voice, Azure as backup** | Azure only | Azure's `ur-PK` voice sounded robotic to us. Uplift's Pakistani voice sounds human. Azure takes over automatically if Uplift fails. |
@@ -170,10 +166,10 @@ Everything in the call is live. Nothing is pre-recorded.
 | Part | How |
 |---|---|
 | Hearing the operator | Gemini hears each real audio clip |
-| What the agent says | Written fresh by the AI each turn, from the conversation and the user's taps |
+| What the agent says | Planned fresh by the AI each turn; the facts in it are fixed sentences |
 | The agent's voice | Each reply is spoken fresh by Uplift (or Azure) when it is said, and kept in memory only, never saved to disk |
 | Picture questions | The AI decides when to ask, and the user's phone shows them straight away |
-| The user's screen | The AI writes an emoji line each turn, and the call is shown as text |
+| The user's screen | Code writes an emoji line from the call's state, and the call is shown as text |
 | Urgent interruption, incident card, approval | Live |
 
 ---
@@ -185,12 +181,12 @@ The eleven items we promised to show:
 | # | Item | Status |
 |---|---|---|
 | 1 | Picture-based emergency selection with visual confirmation | ✅ |
-| 2 | Picture telling the user to get out if they can | ✅ (fire: 🏃 🚪, plus the AI's emoji line) |
+| 2 | Picture telling the user to get out if they can | ✅ (fire: 🏃 🚪, plus the emoji line) |
 | 3 | Location found and confirmed on the Lahore map | 🟡 GPS captured and sent; **no map yet** |
-| 4 | AI explains the emergency in spoken Urdu and says it is an AI | ✅ AI-written, live voice |
+| 4 | AI explains the emergency in spoken Urdu and says it is an AI | ✅ live voice |
 | 5 | AI understands the operator's spoken Urdu questions | ✅ hands-free mic |
 | 6 | AI asks the user with a picture when it doesn't know | ✅ floor, people, injured, trapped, breathing |
-| 7 | Check that only confirmed facts are spoken | ✅ `checkReply` on every AI sentence, tested by `npm test` |
+| 7 | Check that only confirmed facts are spoken | ✅ `composeReply`: the AI can't write a fact, tested by `npm test` |
 | 8 | Urgent "I can't breathe" interrupts | ✅ |
 | 9 | Sound recognition for a smoke alarm | ❌ not started |
 | 10 | Incident card filled in by the AI | ✅ basic |
@@ -238,7 +234,7 @@ npx localtunnel --port 3000
 ## Code map
 
 ```
-agent.js          Facts, picture questions, the fixed sentences, and checkReply (the gate on AI-written replies).
+agent.js          Facts, picture questions, the fixed sentences, and composeReply (the gate).
 agent.test.js     Proves unconfirmed facts are asked, not guessed, and that the gate blocks wrong replies (npm test).
 speech.js         think(): Gemini hears + replies in live mode. understand(): slot only, for fixed mode.
                   tts(): Uplift → Azure → Gemini voice, in memory.
@@ -270,7 +266,7 @@ voices/           Only used by the last-resort Gemini voice.
 **Adding a new picture question** (e.g. "is anyone unconscious?"):
 
 1. Add it to `QUESTIONS` and `FACT` in `agent.js`.
-2. Add its keywords to `TOPIC` in `agent.js`, so the gate checks it.
+2. Add its wording to `ASKING` in `agent.js`, and any new words to `ASKABLE`.
 3. Give it an icon in `user.html`.
 4. Add a row in `operator.html`.
 
@@ -302,7 +298,7 @@ All in `.env` (never committed).
 - `npm test` checks:
   - unknown facts are asked, not guessed;
   - urgent taps interrupt and bad taps are rejected;
-  - the gate passes true replies and blocks wrong floors, digits, untapped facts, flipped yes/no and the wrong emergency.
+  - invented or twisted facts are blocked (floors, injuries, diagnoses, addresses, agreeing with a leading question, promising help), and ordinary small talk passes.
 - The server logs every turn: how long `think` took, what was heard, what the AI replied, and any 🛡️ blocks.
 - **The 20-question test** (from the research):
   - Questions: 7 in Urdu script, 7 in Roman Urdu, 4 mixed with English, 2 off-topic.
@@ -315,7 +311,7 @@ All in `.env` (never committed).
 ## Known limits
 
 - **The free tier is sometimes slow.** A turn normally takes 1–3 s to write plus about 1.5 s to speak. We saw spikes to 33 s and "model overloaded" errors. Racing two models and the 8 s cutoff (then the fixed sentences) hide most of this.
-- **The gate checks keywords.** It doesn't fully understand Urdu. It leans towards blocking, so a correct but unusually phrased reply may be replaced by a fixed sentence. `trapped` has no yes/no check, because the true sentence itself contains "can't".
+- **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
 - **Voice quota.** Uplift's free plan is 10 minutes in total; Azure is the automatic backup.
 - **Speech detection is a simple level check.** In a loud room, raise the threshold (sensitivity slider) or use headphones.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).

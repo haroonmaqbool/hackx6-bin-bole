@@ -12,7 +12,7 @@ const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture ques
 let state = agent.newState();
 let waitTimer;
 let voice = VOICE_PROVIDERS[0]; // switchable from the operator page, to compare voices
-// live: the AI writes every reply itself (checked by agent.checkReply). fixed: only the set sentences.
+// live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
 const MODES = ['live', 'fixed'];
 let mode = 'live';
 const clients = new Set();
@@ -20,7 +20,8 @@ const clients = new Set();
 const send = (event, data) => {
   for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 };
-const publish = () => send('state', state);
+const view = () => ({ ...state, screen: state.status === 'idle' ? '' : agent.screenLine(state) });
+const publish = () => send('state', view());
 
 async function speak(lines, urgent = false) {
   for (const text of lines) {
@@ -44,33 +45,32 @@ function armWaitTimer() {
   }, ANSWER_WAIT_MS);
 }
 
-// Live mode: let the AI write the reply; if it fails, is slow, or states anything the user
-// didn't tap, fall back to the fixed sentences. Returns what the AI heard and its slot.
+// Live mode: the AI plans the reply and agent.composeReply builds what is spoken from it.
+// If the AI fails or is slow, fall back to the fixed sentences.
 async function live(event, fallback) {
+  const call = state;
   try {
     const r = await think(state, event);
-    if (r.screen) state.screen = r.screen; // shown on the deaf user's phone
-    if (r.heard && !event.intro && !event.tapped) state.log.push({ who: 'operator', text: r.heard });
-    const blocked = agent.checkReply(state, r.say, r.ask) ?? (event.intro && !r.say.includes('اے آئی') ? 'intro must say it is an AI' : null);
+    if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
+    if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
+    const { say, ask, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log(`  gate blocked (${blocked})`);
-      state.log.push({ who: 'gate', text: `blocked an AI reply: ${blocked}` });
-      await speak(fallback(r.slot));
-    } else {
-      if (r.ask && !Object.hasOwn(state.facts, r.ask)) state.pending = r.ask;
-      await speak([r.say]);
+      state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
+    if (ask) state.pending = ask;
+    await speak([say]);
     return r;
   } catch (e) {
     console.error('think failed:', e.errors?.map((x) => x.message) ?? e.message);
-    await speak(fallback(null));
+    if (state === call) await speak(fallback());
     return {};
   }
 }
 
 async function handleQuestion(input) {
   if (mode === 'live') {
-    const r = await live(input, (slot) => (slot ? agent.answer(state, slot).say : [agent.LINES.repeat]));
+    const r = await live(input, () => [agent.LINES.repeat]);
     armWaitTimer();
     return { text: r.heard, slot: r.slot };
   }
@@ -104,7 +104,7 @@ const routes = {
     armWaitTimer(); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // Urgent taps skip the AI: the fixed, ready-made sentence cuts in instantly.
-    if (mode === 'live' && !urgent) await live({ tapped: say.at(-1), answersQuestion }, () => say);
+    if (mode === 'live' && !urgent) await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
     else await speak(say, urgent);
   },
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
@@ -151,7 +151,7 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       clients.add(res);
       req.on('close', () => clients.delete(res));
-      return res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+      return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
     }
     if (pathname === '/config') return json(200, { emergencies: agent.EMERGENCIES, questions: agent.QUESTIONS, voices: VOICE_PROVIDERS, voice, modes: MODES, mode });
     if (req.method === 'POST' && pathname === '/talk') {

@@ -72,33 +72,35 @@ async function geminiUnderstand(input) {
   return { transcript: out.transcript ?? input.text ?? '', slot: slotOf(out.slot) };
 }
 
-// --- Live mode: the AI hears, remembers the call, and writes its own reply -----
-// One call per turn. Code still checks the reply (agent.checkReply) before it is spoken.
+// --- Live mode: the AI hears, remembers the call, and plans the reply -----
+// One call per turn. It never writes a fact: it names them, and code
+// (agent.composeReply) speaks the sentences.
 const ROLE = `You are on a live emergency call in Pakistan, speaking on behalf of a deaf person who cannot speak.
 You are talking to a human emergency operator. The deaf person answers you only by tapping pictures on their phone.
-Talk like a calm, polite Pakistani person on the phone: natural everyday Urdu, one or two short sentences, Urdu script only.
-Write every number as an Urdu word, never as digits. Don't repeat the whole story every turn; answer what was asked.
+Your reply has two parts, and code joins them:
+- facts: the names of the confirmed facts to say now. Code speaks each one's sentence. Pick only what was asked, not the whole story.
+- talk: your own few words around them, like a calm, polite Pakistani person on the phone: simple everyday Urdu, one short sentence, Urdu script. It may be empty when the facts are enough.
 Hard rules:
-- Say only the confirmed facts listed below. Never guess or add details: floor, number of people, injuries, breathing, trapped, address.
-- If the operator asks about something you can ask the person (${Object.keys(QUESTIONS).join(', ')}) and it isn't confirmed, say you are asking them right now, and set ask to it.
-- If they ask anything else you can't know, say honestly you can't find that out, and say what you can ask.
-- If asked who you are or if you are a robot or AI, say honestly that you are an AI speaking for someone who can't speak.
-- Never invent an address; the location is only what the facts say.
-- The screen line is for the deaf person: calm, simple, practical (e.g. stay low and go to the exit in a fire). Never say help is on the way unless the call status is approved.`;
+- talk must never contain a fact, a number, advice, or a yes/no about the emergency. Never say "ہاں" or agree with what the operator suggests. If talk contains anything like that it is thrown away.
+- If the operator asks about something you can ask the person (${Object.keys(QUESTIONS).join(', ')}) and it isn't confirmed, set ask to it, and let talk say you are asking them, e.g. "ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔"
+- If they ask anything else you can't know, talk says so, e.g. "معذرت، مجھے یہ معلوم نہیں ہے۔"
+- Only say you are asking them when ask is set.
+- If they only acknowledge, or ask you to hold, talk is e.g. "جی، میں لائن پر ہوں۔"
+- If asked who you are, talk says you are an AI, e.g. "جی، میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔"`;
 
 const WHO = { ai: 'you', operator: 'operator', user: 'deaf person tapped' };
 
-// event: { intro: true } | { audio, mime } | { text } | { tapped: 'Urdu fact sentence', answersQuestion }
+// event: { intro: true } | { audio, mime } | { text } | { slot, tapped: 'Urdu fact sentence', answersQuestion }
 export async function think(state, event) {
   const t = Date.now();
-  const history = state.log.slice(-12).map((l) => `${WHO[l.who] ?? l.who}: ${l.text}`).join('\n') || '(call just started)';
-  const now = event.intro ? 'The operator just picked up. Greet them, say you are an AI speaking for someone who cannot speak, then give the emergency and the key confirmed facts.'
-    : event.tapped ? `The deaf person just tapped a new answer: "${event.tapped}"${event.answersQuestion ? ' (this answers what the operator asked)' : ''}. Tell the operator naturally.`
+  const history = state.log.filter((l) => WHO[l.who]).slice(-12).map((l) => `${WHO[l.who]}: ${l.text}`).join('\n') || '(call just started)';
+  const now = event.intro ? 'The operator just picked up. In talk, greet them and say you are an AI speaking for someone who cannot speak. Code adds the facts.'
+    : event.tapped ? `The deaf person just tapped a new answer: "${event.tapped}"${event.answersQuestion ? ' (this answers what the operator asked)' : ''}. Code tells the operator; talk can be empty.`
     : event.audio ? 'The operator just spoke (audio attached). Put what they said in heard, in Urdu script, then reply.'
     : `The operator just said: "${event.text}". Copy it into heard, then reply.`;
   const prompt = `${ROLE}
 
-Confirmed facts (the only things you may state):
+Confirmed facts (name: the sentence code will speak):
 ${confirmed(state).map((f) => '- ' + f).join('\n')}
 Call status: ${state.status}.
 ${state.pending ? `You are still waiting for the person to answer about: ${state.pending}.` : ''}
@@ -114,16 +116,16 @@ Now: ${now}`;
       type: 'OBJECT',
       properties: {
         heard: { type: 'STRING' },
-        slot: { type: 'STRING', enum: SLOTS, description: 'what the operator asked about, for the fallback' },
-        say: { type: 'STRING' },
+        slot: { type: 'STRING', enum: SLOTS, description: 'what the operator asked about' },
+        facts: { type: 'ARRAY', items: { type: 'STRING', enum: [...Object.keys(state.facts), 'location'] } },
+        talk: { type: 'STRING' },
         ask: { type: 'STRING', enum: ['none', ...Object.keys(QUESTIONS)] },
-        screen: { type: 'STRING', description: "for the deaf person's phone: what is happening now and what to do, as 2-4 emojis then a few simple Urdu words" },
       },
-      required: ['heard', 'slot', 'say', 'ask', 'screen'],
+      required: ['heard', 'slot', 'facts', 'talk', 'ask'],
     },
   });
-  console.log(`think ${Date.now() - t}ms: "${out.heard}" -> "${out.say}" (ask ${out.ask})`);
-  return { heard: out.heard || event.text || '', slot: slotOf(out.slot), say: out.say.trim(), ask: out.ask === 'none' ? null : out.ask, screen: out.screen?.trim() };
+  console.log(`think ${Date.now() - t}ms: "${out.heard}" -> facts [${out.facts}] "${out.talk}" (ask ${out.ask})`);
+  return { heard: out.heard || event.text || '', slot: slotOf(out.slot), facts: out.facts ?? [], talk: out.talk?.trim() ?? '', ask: out.ask === 'none' ? null : out.ask };
 }
 
 // --- Claude (optional, paid): needs text, so Gemini's transcriber hears first ---
