@@ -1,0 +1,138 @@
+// Connects the two browsers. Pages send taps and voice clips with POST;
+// the server pushes state and "say" lines back over Server-Sent Events.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import * as agent from './agent.js';
+import { understand, tts } from './speech.js';
+
+const PORT = process.env.PORT || 3000;
+const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question
+
+// ponytail: one global call, since the demo runs one. Key state by call id for real use.
+let state = agent.newState();
+let waitTimer;
+const clients = new Set();
+
+const send = (event, data) => {
+  for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+};
+const publish = () => send('state', state);
+
+async function speak(lines, urgent = false) {
+  for (const text of lines) {
+    state.log.push({ who: 'ai', text });
+    const audio = await tts(text).catch((e) => (console.error(e.message), null));
+    send('say', { text, audio, urgent });
+    urgent = false; // only the first line cuts off what is playing
+  }
+  publish();
+}
+
+// If the user never answers, say so instead of leaving the operator hanging.
+function armWaitTimer() {
+  clearTimeout(waitTimer);
+  const slot = state.pending;
+  if (!slot) return;
+  waitTimer = setTimeout(() => {
+    if (state.pending !== slot) return;
+    state.pending = null;
+    speak([agent.LINES.noAnswer]);
+  }, ANSWER_WAIT_MS);
+}
+
+async function handleQuestion(input) {
+  const { transcript, slot } = await understand(input);
+  state.log.push({ who: 'operator', text: transcript || '(unclear)' });
+  // No answer in time, or nothing heard: ask to repeat rather than guess.
+  await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
+  armWaitTimer();
+  return { text: transcript, slot };
+}
+
+const routes = {
+  'POST /start': ({ emergency_type, lat, lng }) => {
+    clearTimeout(waitTimer);
+    state = agent.newState();
+    agent.tap(state, 'emergency_type', emergency_type); // validates the value
+    if (Number.isFinite(lat) && Number.isFinite(lng)) state.location = { lat, lng };
+    state.status = 'ringing';
+    state.log.push({ who: 'user', text: `emergency: ${emergency_type}${state.location ? ', location shared' : ''}` });
+    publish();
+  },
+  'POST /accept': () => {
+    if (state.status !== 'ringing') return;
+    state.status = 'active';
+    return speak(agent.intro(state));
+  },
+  'POST /tap': async ({ slot, value }) => {
+    const { say, urgent } = agent.tap(state, slot, value);
+    state.log.push({ who: 'user', text: `${slot}: ${value}` });
+    armWaitTimer(); // clears the timer once the pending question is answered
+    await (say.length ? speak(say, urgent) : publish());
+  },
+  'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
+  'POST /decision': ({ approve }) => {
+    state.status = approve ? 'approved' : 'rejected';
+    publish();
+  },
+  'POST /reset': () => {
+    clearTimeout(waitTimer);
+    state = agent.newState();
+    publish();
+  },
+};
+
+function readBody(req, limit = 5e6) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) reject(new Error('body too large')), req.destroy();
+      else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wav: 'audio/wav' };
+
+createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, 'http://x');
+  const json = (code, data) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
+  try {
+    if (pathname === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      return res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+    }
+    if (pathname === '/config') return json(200, { emergencies: agent.EMERGENCIES, questions: agent.QUESTIONS });
+    if (req.method === 'POST' && pathname === '/talk') {
+      const audio = await readBody(req);
+      return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
+    }
+    const route = routes[`${req.method} ${pathname}`];
+    if (route) return json(200, await route(JSON.parse((await readBody(req, 1e5)).toString() || '{}')));
+
+    // Static files: pages from public/, voice clips from voices/.
+    const file = pathname === '/' ? 'public/user.html'
+      : /^\/audio\/[0-9a-f]{40}\.wav$/.test(pathname) ? `voices/${pathname.slice(7)}`
+      : /^\/[\w-]+\.(html|js|css)$/.test(pathname) ? `public${pathname}` : null;
+    if (!file) return json(404, { error: 'not found' });
+    const body = await readFile(new URL(file, import.meta.url));
+    res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] }).end(body);
+  } catch (e) {
+    console.error(e.message);
+    json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });
+  }
+}).listen(PORT, async () => {
+  console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
+  // Make every sentence's voice now, so the demo never waits on text-to-speech.
+  const lines = agent.allLines();
+  for (const [i, line] of lines.entries()) {
+    try { await tts(line); } catch (e) { return console.error(`voices: ${i}/${lines.length} recorded, stopped:`, e.message); }
+  }
+  console.log(`voices: all ${lines.length} recorded`);
+});

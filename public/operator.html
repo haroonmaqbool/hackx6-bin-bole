@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bin Bole · Operator</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f4f4; color: #111; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #b71c1c; color: #fff; }
+  main { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px; }
+  .panel { background: #fff; border-radius: 12px; padding: 16px; }
+  #ring { display: none; text-align: center; font-size: 24px; }
+  #ring button { font-size: 24px; padding: 16px 40px; background: #2e7d32; color: #fff; border: 0; border-radius: 12px; }
+  #talk { width: 100%; padding: 28px; font-size: 22px; border: 0; border-radius: 12px; background: #1565c0; color: #fff; user-select: none; touch-action: none; }
+  #talk.rec { background: #c62828; }
+  #log { list-style: none; padding: 0; max-height: 50vh; overflow: auto; }
+  #log li { padding: 8px 12px; margin: 6px 0; border-radius: 8px; font-size: 20px; }
+  #log li.ai { background: #e8f5e9; direction: rtl; text-align: right; }
+  #log li.operator { background: #e3f2fd; }
+  #log li.user { background: #fff3e0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 4px; border-bottom: 1px solid #eee; }
+  td:first-child { color: #666; }
+  .urgent { color: #c62828; font-weight: bold; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .actions button { flex: 1; padding: 12px; font-size: 18px; border: 0; border-radius: 8px; color: #fff; }
+  #hint { color: #666; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><strong>Bin Bole · Operator</strong><span id="status"></span><button onclick="post('/reset')">Reset</button></header>
+<main>
+  <div>
+    <div class="panel" id="ring">📞 Incoming Bin Bole call<br><br><button onclick="accept()">Accept</button></div>
+    <div class="panel">
+      <button id="talk">Hold to talk (Urdu)</button>
+      <form id="typed" style="margin-top:8px;display:flex;gap:8px">
+        <input id="q" placeholder="Or type a question to test, e.g. kaunsi manzil par?" style="flex:1;padding:8px;font-size:16px">
+        <button>Ask</button>
+      </form>
+      <div id="hint"></div>
+      <ul id="log"></ul>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Incident card</h3>
+    <table id="card"></table>
+    <div class="actions">
+      <button style="background:#2e7d32" onclick="post('/decision',{approve:true})">Approve help</button>
+      <button style="background:#757575" onclick="post('/decision',{approve:false})">Reject</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+const FIELDS = { emergency_type: 'Emergency', floor: 'Floor', people_count: 'People', injured: 'Injured', trapped: 'Trapped', breathing: 'Breathing OK' };
+
+// --- Voice out: a queue of clips; an urgent line cuts off whatever is playing.
+let queue = [], playing = null;
+function play() {
+  if (playing || !queue.length) return;
+  const { text, audio } = queue.shift();
+  if (audio) {
+    playing = new Audio(audio);
+    playing.onended = playing.onerror = () => { playing = null; play(); };
+    playing.play().catch(() => { playing = null; play(); });
+  } else { // no voice configured: try the browser's own Urdu voice, if it has one
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ur-PK';
+    playing = { pause: () => speechSynthesis.cancel() };
+    u.onend = u.onerror = () => { playing = null; play(); };
+    speechSynthesis.speak(u);
+  }
+}
+function stopVoice() { queue = []; playing?.pause(); playing = null; }
+
+// --- Voice in: hold to talk, send the clip, show what was heard.
+let stream, rec;
+async function accept() {
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  post('/accept');
+}
+$('talk').onpointerdown = () => {
+  if (!stream) return ($('hint').textContent = 'Accept the call first (it turns on the microphone).');
+  stopVoice(); // the operator talking over the AI stops it
+  const chunks = [];
+  rec = new MediaRecorder(stream);
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  rec.onstop = async () => {
+    $('hint').textContent = 'Thinking…';
+    const t = Date.now();
+    const blob = new Blob(chunks, { type: rec.mimeType });
+    const r = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob }).then((r) => r.json());
+    $('hint').textContent = r.error ?? `Heard "${r.text}" → ${r.slot} (${Date.now() - t} ms)`;
+  };
+  rec.start();
+  $('talk').classList.add('rec');
+};
+$('talk').onpointerup = $('talk').onpointerleave = () => {
+  if (rec?.state === 'recording') rec.stop();
+  $('talk').classList.remove('rec');
+};
+$('typed').onsubmit = async (e) => {
+  e.preventDefault();
+  const t = Date.now();
+  const r = await post('/ask', { text: $('q').value });
+  $('hint').textContent = r.error ?? `→ ${r.slot} (${Date.now() - t} ms)`;
+  $('q').value = '';
+};
+
+// --- Live state from the server.
+const es = new EventSource('/events');
+es.addEventListener('say', (e) => {
+  const line = JSON.parse(e.data);
+  if (line.urgent) stopVoice();
+  queue.push(line);
+  play();
+});
+es.addEventListener('state', (e) => {
+  const s = JSON.parse(e.data);
+  $('status').textContent = s.status;
+  $('ring').style.display = s.status === 'ringing' ? 'block' : 'none';
+  $('log').innerHTML = s.log.map((l) => `<li class="${l.who}" lang="${l.who === 'ai' ? 'ur' : ''}">${{ ai: '🤖 ', operator: '🎧 ', user: '👆 User tapped: ' }[l.who]}${l.text.replace(/</g, '&lt;')}</li>`).join('');
+  $('log').scrollTop = 1e9;
+  const loc = s.location ? `<a target="_blank" href="https://maps.google.com/?q=${s.location.lat},${s.location.lng}">${s.location.lat.toFixed(5)}, ${s.location.lng.toFixed(5)}</a>` : 'unknown';
+  $('card').innerHTML = Object.entries(FIELDS).map(([k, label]) => {
+    const v = s.pending === k ? '⏳ asking user…' : s.facts[k] ?? '—';
+    const cls = k === 'breathing' && s.facts[k] === 'no' ? 'urgent' : '';
+    return `<tr><td>${label}</td><td class="${cls}">${v}</td></tr>`;
+  }).join('') + `<tr><td>Location</td><td>${loc}</td></tr>`;
+});
+</script>
+</body>
+</html>

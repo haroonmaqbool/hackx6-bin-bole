@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bin Bole</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; min-height: 100vh; }
+  button { font-size: 64px; border: 4px solid #444; border-radius: 24px; background: #222; color: #fff; padding: 16px; cursor: pointer; }
+  button:active { transform: scale(.96); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+  .grid button { aspect-ratio: 1; font-size: 96px; }
+  .big { font-size: 120px; margin: 24px 0 8px; }
+  .yes { background: #1b5e20; border-color: #4caf50; }
+  .no { background: #7f1010; border-color: #f44336; }
+  .row { display: flex; gap: 16px; justify-content: center; padding: 16px; }
+  .row button { flex: 1; }
+  #overlay { position: fixed; inset: 0; background: #000e; display: none; flex-direction: column; justify-content: center; }
+  .floors { display: flex; flex-direction: column; gap: 8px; width: 60%; margin: 0 auto; }
+  .floors button { font-size: 40px; padding: 8px; background: #37474f; }
+  .bar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; padding: 8px; background: #000; }
+  .bar button { flex: 1; font-size: 48px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- 1. Pick the emergency -->
+<section id="pick" class="grid"></section>
+
+<!-- 2. Confirm what was understood -->
+<section id="confirm" hidden>
+  <div class="big" id="confirmIcon"></div>
+  <div class="big" id="gps">📍⏳</div>
+  <div class="row">
+    <button class="no" onclick="show('pick')" aria-label="back">✖</button>
+    <button class="yes" onclick="start()" aria-label="confirm">✔</button>
+  </div>
+</section>
+
+<!-- 3. Live: what is happening now -->
+<section id="live" hidden>
+  <div class="big"><span id="liveIcon"></span> 🚩</div>
+  <div class="big" id="statusIcon"></div>
+  <div class="big" id="exitHint" hidden>🏃 🚪</div>
+  <div class="bar">
+    <button class="no" onclick="tap('breathing','no')" aria-label="cannot breathe">🫁✖</button>
+    <button onclick="tap('injured','yes')" aria-label="injured">🩸</button>
+    <button onclick="tap('trapped','yes')" aria-label="trapped">🔒</button>
+  </div>
+</section>
+
+<!-- A picture question from the agent -->
+<div id="overlay"></div>
+
+<script>
+const ICON = { fire: '🔥', medical: '🚑', accident: '💥', violence: '⚠️' };
+const Q_ICON = { floor: '🏢', people_count: '👥', injured: '🩸', trapped: '🔒', breathing: '🫁' };
+const STATUS = { ringing: '📞⏳', active: '📞', approved: '🚑 ➡️ 🚩', rejected: '❌' };
+const PEOPLE = { 1: '🧍', 2: '🧍🧍', 3: '🧍🧍🧍', 4: '🧍🧍🧍🧍+' };
+const $ = (id) => document.getElementById(id);
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+let chosen, location_, questions, askedSlot;
+
+function show(id) { for (const s of ['pick', 'confirm', 'live']) $(s).hidden = s !== id; }
+
+fetch('/config').then((r) => r.json()).then((cfg) => {
+  questions = cfg.questions;
+  for (const e of cfg.emergencies) {
+    const b = document.createElement('button');
+    b.textContent = ICON[e];
+    b.onclick = () => choose(e);
+    $('pick').append(b);
+  }
+});
+
+function choose(e) {
+  chosen = e;
+  $('confirmIcon').textContent = ICON[e];
+  show('confirm');
+  navigator.geolocation?.getCurrentPosition(
+    (p) => { location_ = { lat: p.coords.latitude, lng: p.coords.longitude }; $('gps').textContent = '📍✔'; },
+    () => { $('gps').textContent = '📍❓'; },
+    { enableHighAccuracy: true, timeout: 10000 });
+}
+
+function start() { post('/start', { emergency_type: chosen, ...location_ }); }
+function tap(slot, value) { navigator.vibrate?.(80); post('/tap', { slot, value }); }
+
+function ask(slot) {
+  const o = $('overlay');
+  o.innerHTML = `<div class="big">${Q_ICON[slot]}</div>`;
+  const add = (parent, label, value, cls = '') => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.className = cls;
+    b.onclick = () => tap(slot, value);
+    parent.append(b);
+  };
+  const box = document.createElement('div');
+  if (slot === 'floor') {
+    box.className = 'floors';
+    for (const v of [...questions.floor].reverse()) add(box, v === '6' ? '6+' : v, v);
+  } else if (slot === 'people_count') {
+    box.className = 'grid';
+    for (const v of questions.people_count) add(box, PEOPLE[v], v);
+  } else {
+    box.className = 'row';
+    add(box, '✖', 'no', 'no');
+    add(box, '✔', 'yes', 'yes');
+  }
+  o.append(box);
+  o.style.display = 'flex';
+  navigator.vibrate?.([200, 100, 200]);
+}
+
+new EventSource('/events').addEventListener('state', (e) => {
+  const s = JSON.parse(e.data);
+  if (s.status === 'idle') { if ($('live').hidden === false) show('pick'); }
+  else {
+    show('live');
+    $('liveIcon').textContent = ICON[s.facts.emergency_type];
+    $('statusIcon').textContent = STATUS[s.status];
+    $('exitHint').hidden = s.facts.emergency_type !== 'fire';
+  }
+  if (s.pending !== askedSlot) {
+    askedSlot = s.pending;
+    if (s.pending) ask(s.pending); else $('overlay').style.display = 'none';
+  }
+});
+</script>
+</body>
+</html>
