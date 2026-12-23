@@ -1,22 +1,31 @@
 // Fixed mode: what did the operator say, and which slot is it about?
 // Gemini's free tier by default. Set BRAIN=claude to use Claude instead (paid).
 import { SLOTS, toSlot } from '../agent/index.js';
-import { audioPart, fastest } from './gemini.js';
-import { GUIDE } from './prompts.js';
+import { SOUNDS, audioPart, fastest } from './gemini.js';
+import { GUIDE, LISTEN } from './prompts.js';
 
 async function geminiUnderstand(input) {
   const parts = input.audio
-    ? [audioPart(input), { text: GUIDE + '\nTranscribe the audio in Urdu script, then pick the slot.' }]
+    ? [
+        audioPart(input),
+        { text: `${GUIDE}\n${LISTEN}\nIf it is speech, transcribe it in Urdu script, then pick the slot.` },
+      ]
     : [{ text: `${GUIDE}\nQuestion: ${input.text}` }];
   const out = await fastest(parts, {
     responseMimeType: 'application/json',
     thinkingConfig: { thinkingLevel: 'minimal' },
     responseSchema: {
       type: 'OBJECT',
-      properties: { transcript: { type: 'STRING' }, slot: { type: 'STRING', enum: SLOTS } },
-      required: ['transcript', 'slot'],
+      properties: {
+        ...(input.audio && { sound: { type: 'STRING', enum: SOUNDS } }),
+        transcript: { type: 'STRING' },
+        slot: { type: 'STRING', enum: SLOTS },
+      },
+      required: [...(input.audio ? ['sound'] : []), 'transcript', 'slot'],
+      ...(input.audio && { propertyOrdering: ['sound', 'transcript', 'slot'] }),
     },
   });
+  if (input.audio && out.sound !== 'speech') return { transcript: '', slot: null, sound: out.sound };
   return { transcript: out.transcript ?? input.text ?? '', slot: toSlot(out.slot) };
 }
 

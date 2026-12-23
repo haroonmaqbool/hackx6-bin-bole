@@ -1,0 +1,65 @@
+/* The operator's message (operator-message.js). Above the questions and the camera, below the black screen. */
+#operatorMessage {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 28px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  background: var(--message, #faf8f2);
+  color: var(--message-ink, #10222e);
+  animation: appear 0.35s ease-out;
+}
+#operatorMessage[hidden] {
+  display: none;
+}
+#operatorMessage > .icon {
+  font-size: 44px;
+}
+#operatorMessage .words {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+}
+#operatorMessage p {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+#operatorMessage p:first-child {
+  margin-top: auto;
+}
+#operatorMessage p:last-child {
+  margin-bottom: auto;
+}
+#operatorMessage p[lang='ur'] {
+  font-family: var(--urdu, 'Noto Nastaliq Urdu', 'Urdu Typesetting', serif);
+  font-size: 38px;
+  line-height: 2.05;
+}
+#operatorMessage .long p {
+  font-size: 24px;
+}
+#operatorMessage button {
+  width: 100%;
+  height: 96px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 22px;
+  background: var(--go, #0c7a59);
+  color: #fff;
+  font-size: 48px;
+}

@@ -15,11 +15,12 @@ export const newState = () => ({
   status: 'idle', // idle, ringing, active, approved or rejected
   facts: {}, // what the user has tapped, by slot
   location: null, // { lat, lng, accuracy, confirmed }
-  help: null, // the simulated ambulance: { from, startedAt, duration }
+  help: null, // the simulated ambulance: { from, route, startedAt, duration }
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
   skipped: [], // slots the user didn't know
-  photo: null, // { id, x, y }: the flag's place in the photo, from 0 to 1
+  message: null, // what the operator wants the user to read: { lines, read }
+  photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
   photoAsks: [], // slots worth asking about after seeing the photo
   log: [], // the call as text: { who, text }
 });
@@ -85,10 +86,31 @@ export function openingFacts(state) {
 // What the agent says when the operator picks up.
 export const intro = (state) => [LINES.intro, ...openingFacts(state)];
 
+// The operator wants the user to know or do something: "tell them to come outside". The user reads the
+// operator's own words, never the AI's version of them. Lines not read yet stay on the screen.
+const MOST_LINES = 3;
+export function passOn(state, text) {
+  const line = text.trim();
+  if (!line) return;
+  const unread = state.message && !state.message.read ? state.message.lines : [];
+  state.message = { lines: [...unread, line].slice(-MOST_LINES), read: false };
+}
+
+// The user tapped the tick under the message. Returns what to tell the operator.
+export function readMessage(state) {
+  if (!state.message || state.message.read) return [];
+  state.message.read = true;
+  return onTheLine(state) ? [LINES.messageRead] : [];
+}
+
+// Said only when the words really are on the user's screen.
+export const messageLine = ({ message }) => (message && !message.read ? LINES.onScreen : LINES.repeat);
+
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
   if (slot === 'statement') return { say: [LINES.thanks] };
+  if (slot === 'instruction') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {
@@ -145,11 +167,25 @@ export function mayPhotograph({ status, facts }) {
   return facts.emergency_type !== 'violence';
 }
 
+// What the AI may point out in the camera picture.
+export const MARK_KINDS = ['person', 'blood', 'fire', 'smoke', 'vehicle'];
+const MOST_MARKS = 3;
+
+// The AI's boxes around what looks wrong: { kind, x, y, w, h }, from 0 to 1. A hint for the eye, never a fact.
+export function cleanMarks(marks) {
+  if (!Array.isArray(marks)) return [];
+  return marks
+    .filter((mark) => MARK_KINDS.includes(mark?.kind))
+    .map(({ kind, x, y, w, h }) => ({ kind, x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) }))
+    .filter(({ x, y, w, h }) => [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.01 && h > 0.01)
+    .slice(0, MOST_MARKS);
+}
+
 // The user sent a photo, with a flag where help is needed. Returns what to tell the operator.
-export function addPhoto(state, { id, x, y }) {
+export function addPhoto(state, { id, x, y, marks }) {
   if (!mayPhotograph(state)) throw new Error('no photo now');
   if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Error('bad flag');
-  state.photo = { id, x, y };
+  state.photo = { id, x, y, marks: cleanMarks(marks) };
   return onTheLine(state) ? [UPDATE, LINES.photo] : [];
 }
 
@@ -160,10 +196,13 @@ export function askAboutPhoto(state, slots) {
 }
 
 // Demo only: a pretend ambulance sets off from about 2 km away once a human approved.
-export function sendHelp(state, now) {
-  if (state.status !== 'approved' || !state.location || state.help) return;
-  const { lat, lng } = state.location;
-  state.help = { from: { lat: lat + 0.014, lng: lng - 0.014 }, startedAt: now, duration: 60000 };
+export const canSendHelp = (state) => state.status === 'approved' && !!state.location && !state.help;
+export const ambulanceStart = ({ location: { lat, lng } }) => ({ lat: lat + 0.014, lng: lng - 0.014 });
+
+// route: points along real roads. Without one, no ambulance is drawn, rather than one flying over houses.
+export function sendHelp(state, now, route) {
+  if (!canSendHelp(state) || !(route?.length > 1)) return;
+  state.help = { from: route[0], route, startedAt: now, duration: 90000 };
 }
 
 // The facts the AI may choose from, by slot name.

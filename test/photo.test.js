@@ -1,7 +1,7 @@
 // The photo from the user's camera: who may take one, and what it may change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINES, UPDATE, addPhoto, askAboutPhoto, intro, mayPhotograph, skip, tap } from '../agent/index.js';
+import { LINES, UPDATE, addPhoto, cleanMarks, askAboutPhoto, intro, mayPhotograph, skip, tap } from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
 
 const medical = { emergency_type: 'medical', patient: 'other', conscious: 'yes', breathing: 'yes', bleeding: 'no' };
@@ -22,7 +22,7 @@ test('nobody is invited to take photos when they should be getting out or stayin
 test('the operator is told about a photo, now or when they pick up', () => {
   const live = callWith(medical);
   assert.deepEqual(addPhoto(live, photo), [UPDATE, LINES.photo]);
-  assert.deepEqual(live.photo, photo);
+  assert.deepEqual(live.photo, { ...photo, marks: [] });
   const ringing = callWith(medical, 'ringing');
   assert.deepEqual(addPhoto(ringing, photo), []);
   assert.ok(intro(ringing).includes(LINES.photo));
@@ -32,6 +32,18 @@ test('the operator is told about a photo, now or when they pick up', () => {
 test('the flag must be inside the photo', () => {
   for (const bad of [{ x: 1.2 }, { x: -1 }, { y: NaN }, { y: undefined }])
     assert.throws(() => addPhoto(callWith(medical), { ...photo, ...bad }));
+});
+
+test('only sensible AI boxes are kept, and they never become facts', () => {
+  const box = { kind: 'person', x: 0.2, y: 0.3, w: 0.4, h: 0.2 };
+  assert.deepEqual(cleanMarks([box, { ...box, kind: 'dragon' }, { ...box, w: 0 }, { ...box, x: 'a' }, null]), [box]);
+  assert.deepEqual(cleanMarks('nonsense'), []);
+  assert.equal(cleanMarks([box, box, box, box]).length, 3);
+  assert.equal(cleanMarks([{ ...box, x: 0.8 }])[0].w.toFixed(2), '0.20'); // cut at the edge of the photo
+  const state = callWith({ ...medical });
+  addPhoto(state, { ...photo, marks: [box] });
+  assert.deepEqual(state.photo.marks, [box]);
+  assert.deepEqual(state.facts, medical);
 });
 
 test('what the AI sees becomes a question, never a fact', () => {

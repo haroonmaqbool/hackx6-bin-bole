@@ -11,7 +11,9 @@
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/user/user.css">
 <link rel="stylesheet" href="/shared/rescuer.css">
+<link rel="stylesheet" href="/shared/marks.css">
 <link rel="stylesheet" href="/user/camera.css">
+<link rel="stylesheet" href="/shared/operator-message.css">
 <link rel="stylesheet" href="/user/silent-mode.css">
 </head>
 <body class="phone">
@@ -35,18 +37,17 @@
 
 <!-- 3. Live: what is happening now -->
 <section id="live" hidden>
-  <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><span class="state" id="statusIcon"></span></div>
-  <div class="mapBox"><div id="liveMap"></div><button id="openCamera" aria-label="send a photo" hidden><i data-icon="camera"></i></button></div>
-  <ol class="steps" id="steps">
-    <li><i data-icon="call"></i><span lang="ur">کال</span></li>
-    <li><i data-icon="headset"></i><span lang="ur">بات</span></li>
-    <li><i data-icon="ambulance"></i><span lang="ur">مدد</span></li>
-  </ol>
-  <div class="todo" aria-live="polite"><span class="friend" id="friend" hidden></span><span class="wave" id="wave" hidden></span><span class="icons" id="todoIcons"></span><span id="screen" lang="ur"></span></div>
-  <div class="said" id="said"></div>
+  <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button></div>
+  <div id="liveMap"></div>
+  <div class="now" aria-live="polite">
+    <div class="progress" id="progress" role="img"><i></i><i></i><i></i></div>
+    <span class="icons" id="todoIcons"></span>
+    <span id="screen" lang="ur"></span>
+    <div id="said"></div>
+  </div>
   <div class="bar">
     <span id="updates"></span>
-    <button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button>
+    <button id="openCamera" aria-label="send a photo" hidden><i data-icon="camera"></i></button>
   </div>
 </section>
 
@@ -59,7 +60,7 @@
 
 <!-- The camera: tap where help is needed, then send the photo -->
 <div id="camera" role="dialog" aria-label="camera" hidden>
-  <div id="cameraStage"><video id="cameraVideo" playsinline muted></video><canvas id="cameraStill"></canvas><div id="cameraGuide" class="guide"></div></div>
+  <div id="cameraStage"><video id="cameraVideo" playsinline muted></video><canvas id="cameraStill"></canvas><div id="cameraMarks"></div><div id="cameraGuide" class="guide"></div></div>
   <div class="say"><span lang="ur">جہاں مدد چاہیے وہاں دبائیں</span><i data-icon="tap"></i></div>
   <button id="cameraClose" aria-label="close"><i data-icon="cross"></i></button>
   <div class="controls live"><button id="cameraShoot" aria-label="take the photo"></button></div>
@@ -81,6 +82,7 @@
 <script src="/shared/icons.js"></script>
 <script src="/shared/drawings.js"></script>
 <script src="/shared/shared.js"></script>
+<script src="/shared/operator-message.js"></script>
 <script src="/user/silent-mode.js"></script>
 <script src="/user/picture-questions.js"></script>
 <script src="/shared/rescuer.js"></script>

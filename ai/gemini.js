@@ -18,21 +18,36 @@ export async function gemini(model, parts, generationConfig, timeout = TIMEOUT_M
 const HEDGE_MS = 2500;
 const MODELS = (env.GEMINI_MODELS || 'gemini-3.1-flash-lite,gemini-3.5-flash-lite').split(',');
 
-// To save free quota, the backup model is only asked if the first hasn't answered in HEDGE_MS.
-export function fastest(parts, config) {
+// To save free quota, the backup model is only asked if the first fails or hasn't answered in HEDGE_MS.
+export function fastest(parts, config, models = MODELS) {
   let done = false;
+  let before; // the model asked before this one
   return Promise.any(
-    MODELS.map(async (m, i) => {
-      if (i) await new Promise((r) => setTimeout(r, i * HEDGE_MS));
-      if (done) throw new Error('not needed');
-      const out = JSON.parse((await gemini(m, parts, config)).at(-1).text);
-      done = true;
-      console.log(`  answered by ${m}`);
-      return out;
+    models.map((m, i) => {
+      const first = before;
+      const answer = (async () => {
+        if (i)
+          await Promise.race([
+            first.then(
+              () => {},
+              () => {},
+            ),
+            new Promise((r) => setTimeout(r, i * HEDGE_MS)),
+          ]);
+        if (done) throw new Error('not needed');
+        const out = JSON.parse((await gemini(m, parts, config)).at(-1).text);
+        done = true;
+        console.log(`  answered by ${m}`);
+        return out;
+      })();
+      before = answer;
+      return answer;
     }),
   );
 }
 
+// Asked before anything else about a clip: without it, the AI "hears" likely sentences in pure noise.
+export const SOUNDS = ['speech', 'unclear', 'noise'];
 export const audioPart = (input) => ({
   inlineData: { mimeType: input.mime.split(';')[0], data: input.audio.toString('base64') },
 });

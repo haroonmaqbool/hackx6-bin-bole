@@ -2,7 +2,7 @@
 // sentences; its own words ("talk") are small talk, built only from the word lists below.
 // Any word not listed blocks the talk, so something nobody thought of is blocked too.
 import { LINES, QUESTIONS } from './facts.js';
-import { known, openingFacts, sentence } from './call.js';
+import { known, messageLine, openingFacts, sentence } from './call.js';
 
 const wordList = (s) => new Set(s.trim().split(/\s+/));
 // Left out on purpose: ہاں، بالکل، درست (agreeing with a leading question), ضرور، ٹھیک، صرف، numbers, آ/آئی (help is coming),
@@ -80,6 +80,10 @@ export function composeReply(state, plan, event = {}) {
   const blocked = checkTalk(talk);
   if (blocked) talk = '';
 
+  // An instruction for the user needs no words from the AI: they are on the user's screen.
+  const instruction = !event.intro && !event.slot && plan.slot === 'instruction';
+  if (instruction) talk = '';
+
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
   const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])]);
   const facts = event.intro
@@ -99,6 +103,7 @@ export function composeReply(state, plan, event = {}) {
     talk = `ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ ${ASKING[ask][1]}۔`;
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
   if (!ask && (facts.length || !state.pending) && talk.includes('پوچھ')) talk = '';
+  if (instruction) facts.unshift(messageLine(state));
   if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : LINES.other;
   if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';
   // The answer comes before "I'm asking them", except in a greeting.

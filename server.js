@@ -7,8 +7,9 @@ import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
-import { lookAt } from './ai/photo.js';
+import { findProblems, lookAt } from './ai/photo.js';
 import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
+import { roadRoute } from './road-route.js';
 
 const PORT = process.env.PORT || 3000;
 const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question
@@ -100,7 +101,16 @@ async function live(event, fallback) {
   try {
     const r = await think(state, event);
     if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
+    if (r.sound === 'noise') return r; // nobody spoke: say nothing
+    if (r.sound === 'unclear') {
+      await speak([agent.LINES.repeat]);
+      return r;
+    }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
+    if (r.slot === 'instruction' && !event.intro && !event.slot) {
+      agent.passOn(state, r.heard);
+      publish(); // the user reads it at once; the voice follows
+    }
     const { say, ask, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log(`  gate blocked (${blocked})`);
@@ -120,14 +130,59 @@ async function handleQuestion(input) {
   if (mode === 'live') {
     const r = await live(input, () => [agent.LINES.repeat]);
     armWaitTimer();
-    return { text: r.heard, slot: r.slot };
+    return { text: r.heard, slot: r.slot, sound: r.sound };
   }
-  const { transcript, slot } = await understand(input);
+  const { transcript, slot, sound } = await understand(input);
+  if (sound === 'noise') return { sound };
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
+  if (slot === 'instruction') agent.passOn(state, transcript);
+  publish();
   // No answer in time, or nothing heard: ask to repeat rather than guess.
   await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
   armWaitTimer();
   return { text: transcript, slot };
+}
+
+// The live camera asks what the AI sees. The picture is looked at and forgotten: not kept, not shown to anyone.
+const MOST_LOOKS = 20; // per call, to protect the free quota
+const looks = new WeakMap();
+let looking = false;
+async function lookForProblems(jpeg) {
+  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
+  const used = looks.get(state) ?? 0;
+  if (looking || used >= MOST_LOOKS || !agent.mayPhotograph(state)) return [];
+  looks.set(state, used + 1);
+  looking = true;
+  try {
+    return await findProblems(jpeg);
+  } catch (e) {
+    console.error('camera not understood:', e.errors?.map((x) => x.message) ?? e.message);
+    return []; // the camera works without the AI
+  } finally {
+    looking = false;
+  }
+}
+
+function readMarks(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return [];
+  }
+}
+
+// Once help is approved and the place is known, find the way by road and let the ambulance set off.
+let routing = false;
+async function dispatchHelp() {
+  if (routing || !agent.canSendHelp(state)) return;
+  const call = state;
+  const place = state.location;
+  routing = true;
+  const route = await roadRoute(agent.ambulanceStart(state), place);
+  routing = false;
+  if (state !== call || state.location !== place) return dispatchHelp(); // it changed meanwhile: look again
+  agent.sendHelp(state, Date.now(), route);
+  publish();
 }
 
 // The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question.
@@ -138,6 +193,7 @@ async function receivePhoto(jpeg, flag) {
     id: randomUUID(),
     x: Number(flag.get('x') ?? NaN),
     y: Number(flag.get('y') ?? NaN),
+    marks: readMarks(flag.get('marks')),
   });
   photos.set(state, jpeg);
   state.log.push({ who: 'user', text: 'photo: sent, with a flag' });
@@ -204,7 +260,8 @@ const routes = {
     if (state.status === 'idle') return;
     const say = agent.setLocation(state, location);
     if (location.confirmed) state.log.push({ who: 'user', text: 'location confirmed on the map' });
-    agent.sendHelp(state, Date.now());
+    if (say.length) state.help = null; // the place moved: find a new way there
+    dispatchHelp();
     publish(); // the map moves at once; the voice follows
     if (say.length) await speak(say);
   },
@@ -229,8 +286,17 @@ const routes = {
     if (state.status === 'idle') return;
     state.status = approve ? 'approved' : 'rejected';
     if (!approve) state.help = null;
-    agent.sendHelp(state, Date.now());
+    dispatchHelp();
     publish();
+  },
+  // The user has seen the operator's message.
+  'POST /read': async () => {
+    if (!state.message || state.message.read) return;
+    const say = agent.readMessage(state);
+    state.log.push({ who: 'user', text: 'message: seen' });
+    armWaitTimer(); // the question behind it gets its full time
+    publish();
+    if (say.length) await speak(say);
   },
   'POST /voice': ({ provider }) => {
     if (VOICE_PROVIDERS.includes(provider)) voice = provider;
@@ -279,8 +345,11 @@ const PAGES = {
   '/operator.html': 'operator/operator.html',
   '/demo.html': 'demo.html',
   '/home': 'dashboard/home.html',
-  '/dashboard': 'dashboard/index.html',
-  '/dashboard/': 'dashboard/index.html',
+  // The landing page and the city view lead to the same two pages: one design for the caller and the operator.
+  '/dashboard': 'demo.html',
+  '/dashboard/': 'demo.html',
+  '/dashboard/index.html': 'demo.html',
+  '/dashboard/operator.html': 'operator/operator.html',
 };
 
 // The file behind an address, or null. Only these folders and file types can be opened from outside.
@@ -323,6 +392,8 @@ createServer(async (req, res) => {
     }
     if (req.method === 'POST' && pathname === '/photo')
       return json(200, await receivePhoto(await readBody(req), searchParams));
+    if (req.method === 'POST' && pathname === '/look')
+      return json(200, await lookForProblems(await readBody(req, 1e6)));
     if (state.photo && pathname === `/photo/${state.photo.id}.jpg`) {
       return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(photos.get(state));
     }

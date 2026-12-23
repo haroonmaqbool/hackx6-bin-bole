@@ -8,11 +8,6 @@ const FLAG = [
   512,
   'M64 32C64 14.3 49.7 0 32 0S0 14.3 0 32L0 64 0 368 0 480c0 17.7 14.3 32 32 32s32-14.3 32-32l0-128 64.3-16.1c41.1-10.3 84.6-5.5 122.5 13.4c44.2 22.1 95.5 24.8 141.7 7.4l34.7-13c12.5-4.7 20.8-16.6 20.8-30l0-247.7c0-23-24.2-38-44.8-27.7l-9.6 4.8c-46.3 23.2-100.8 23.2-147.1 0c-35.1-17.6-75.4-22-113.5-12.5L64 48l0-16z',
 ];
-const VAN = [
-  640,
-  512,
-  'M0 48C0 21.5 21.5 0 48 0L368 0c26.5 0 48 21.5 48 48l0 48 50.7 0c17 0 33.3 6.7 45.3 18.7L589.3 192c12 12 18.7 28.3 18.7 45.3l0 18.7 0 32 0 64c17.7 0 32 14.3 32 32s-14.3 32-32 32l-32 0c0 53-43 96-96 96s-96-43-96-96l-128 0c0 53-43 96-96 96s-96-43-96-96l-16 0c-26.5 0-48-21.5-48-48L0 48zM416 256l128 0 0-18.7L466.7 160 416 160l0 96zM160 464a48 48 0 1 0 0-96 48 48 0 1 0 0 96zm368-48a48 48 0 1 0 -96 0 48 48 0 1 0 96 0zM176 80l0 48-48 0c-8.8 0-16 7.2-16 16l0 32c0 8.8 7.2 16 16 16l48 0 0 48c0 8.8 7.2 16 16 16l32 0c8.8 0 16-7.2 16-16l0-48 48 0c8.8 0 16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-48 0 0-48c0-8.8-7.2-16-16-16l-32 0c-8.8 0-16 7.2-16 16z',
-];
 const TICK = [
   448,
   512,
@@ -27,7 +22,7 @@ const divIcon = (w, h, anchor, body) =>
     className: '',
     iconSize: [w, h],
     iconAnchor: anchor,
-    html: `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;filter:drop-shadow(0 2px 3px #0006)">${body}</svg>`,
+    html: `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="drop" style="display:block;filter:drop-shadow(0 2px 3px #0006)">${body}</svg>`,
   });
 // A pin whose tip is the exact place.
 const pinIcon = (colour, inside) =>
@@ -42,13 +37,15 @@ const PINS = {
   flag: () => pinIcon('#d3261c', glyph(FLAG, 23, 21, 18)),
   arrived: () => pinIcon('#00794a', glyph(TICK, 22, 21, 20)),
 };
-const vanIcon = () =>
-  divIcon(
-    48,
-    48,
-    [24, 24],
-    `<circle cx="24" cy="24" r="21" fill="#00794a" stroke="#fff" stroke-width="3"/>${glyph(VAN, 24, 24, 26)}`,
-  );
+// The ambulance seen from above, pointing up. drive() turns it to follow the road.
+const ambulanceIcon = () =>
+  L.divIcon({
+    className: 'ambulance',
+    iconSize: [30, 54],
+    iconAnchor: [15, 27],
+    html: `<svg width="30" height="54" viewBox="0 0 30 54"><rect x="3" y="2" width="24" height="50" rx="7" fill="#fff" stroke="#0a171f" stroke-width="2"/><path fill="#20333f" d="M6 14q9-5 18 0l-1.5 7h-15z"/><path fill="#e5392f" d="M6 24h9v4H6z"/><path fill="#2f6bff" d="M15 24h9v4h-9z"/><path fill="#e5392f" d="M13 33h4v4h4v4h-4v4h-4v-4H9v-4h4z"/></svg>`,
+  });
+const ROAD = '#35e0a8';
 
 // options.onPick(latlng): set on a map where the user can tap or drag to place the pin.
 // No animated zooming: browsers pause it in a background tab, which leaves the map half drawn.
@@ -59,8 +56,11 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     attribution: '&copy; OpenStreetMap',
   }).addTo(map);
   let pin,
+    pinKind,
+    heading = 0, // of the ambulance, in degrees, and never jumping by a full turn
     circle,
     van,
+    road, // the lines of the route
     frame,
     helpKey,
     target,
@@ -78,11 +78,15 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     }
     const moved = !target || target.lat !== loc.lat || target.lng !== loc.lng;
     target = loc;
-    const icon = PINS[arrived ? 'arrived' : loc.confirmed && !placing ? 'flag' : 'gps']();
+    const kind = arrived ? 'arrived' : loc.confirmed && !placing ? 'flag' : 'gps';
     if (!pin) {
-      pin = L.marker(loc, { icon, draggable: !!onPick, autoPan: true }).addTo(map);
+      pin = L.marker(loc, { icon: PINS[kind](), draggable: !!onPick, autoPan: true }).addTo(map);
       if (onPick) pin.on('dragend', () => onPick(pin.getLatLng()));
-    } else pin.setLatLng(loc).setIcon(icon);
+    } else {
+      pin.setLatLng(loc);
+      if (kind !== pinKind) pin.setIcon(PINS[kind]());
+    }
+    pinKind = kind;
     circle?.remove();
     circle = null;
     if (!loc.confirmed && loc.accuracy)
@@ -90,32 +94,59 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     if (moved && follow) map.setView(loc, Math.max(map.getZoom(), 16), { animate: false });
   }
 
-  // help: { from, elapsed, duration } from the server, or null. It drives a straight line: a simulation, not a route.
+  function clearRoute() {
+    cancelAnimationFrame(frame);
+    van?.remove();
+    road?.remove();
+    van = road = null;
+  }
+
+  function turn(degrees) {
+    heading += ((((degrees - heading) % 360) + 540) % 360) - 180; // the shorter way round
+    van.getElement().firstChild.style.transform = `rotate(${heading}deg)`;
+  }
+
+  // help: { route, startedAt, elapsed, duration } from the server, or null. A simulation, along real roads.
   function drive(help) {
     if (!help || !target) {
-      cancelAnimationFrame(frame);
-      van?.remove();
-      van = helpKey = null;
+      clearRoute();
+      helpKey = null;
       arrived = false;
       return;
     }
     if (helpKey === help.startedAt) return; // already on its way
+    clearRoute();
     helpKey = help.startedAt;
-    const start = performance.now() - help.elapsed;
-    van?.remove();
-    van = L.marker(help.from, { icon: vanIcon(), zIndexOffset: 1000 }).addTo(map);
+    arrived = false;
+    const points = [...help.route, target].map((point) => L.latLng(point.lat, point.lng));
+    const reached = [0]; // metres from the start to each point
+    for (let i = 1; i < points.length; i++) reached.push(reached[i - 1] + points[i - 1].distanceTo(points[i]));
+    const total = reached.at(-1);
+
+    const line = (options) => L.polyline(points, { color: ROAD, interactive: false, ...options });
+    const ahead = line({ weight: 4 });
+    road = L.layerGroup([line({ weight: 4, opacity: 0.25 }), line({ weight: 14, opacity: 0.12 }), ahead]).addTo(map);
+    van = L.marker(points[0], { icon: ambulanceIcon(), zIndexOffset: 1000, interactive: false }).addTo(map);
     map.invalidateSize({ pan: false });
-    map.fitBounds([help.from, target], { padding: [40, 40], animate: false });
+    map.fitBounds(ahead.getBounds(), { padding: [44, 44], animate: false });
+
+    const start = performance.now() - help.elapsed;
+    let next = 1; // the point it is driving towards
     const step = () => {
-      const t = Math.min(1, (performance.now() - start) / help.duration);
-      // Aim at the pin as it is now, in case the user corrected it on the way.
-      van.setLatLng([
-        help.from.lat + (target.lat - help.from.lat) * t,
-        help.from.lng + (target.lng - help.from.lng) * t,
-      ]);
-      if (t < 1) frame = requestAnimationFrame(step);
+      const metres = Math.min(1, (performance.now() - start) / help.duration) * total;
+      while (next < points.length - 1 && reached[next] < metres) next += 1;
+      const [a, b] = [points[next - 1], points[next]];
+      const part = (metres - reached[next - 1]) / (reached[next] - reached[next - 1] || 1);
+      const here = L.latLng(a.lat + (b.lat - a.lat) * part, a.lng + (b.lng - a.lng) * part);
+      van.setLatLng(here);
+      ahead.setLatLngs([here, ...points.slice(next)]);
+      const [p, q] = [map.project(a), map.project(b)];
+      if (a.distanceTo(b) > 1) turn((Math.atan2(q.x - p.x, p.y - q.y) * 180) / Math.PI);
+      if (metres < total) frame = requestAnimationFrame(step);
       else {
         arrived = true;
+        clearRoute();
+        pinKind = 'arrived';
         pin.setIcon(PINS.arrived());
       }
     };

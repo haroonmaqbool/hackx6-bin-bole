@@ -8,7 +8,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | [`operator/`](operator) | The operator's desk |
 | [`shared/`](shared) | Used by both: map, pictures, colours, live updates |
 | [`brand/`](brand) | The logo and the font |
-| [`dashboard/`](dashboard) | Landing page, city overview and a second design of both sides. See [Dashboard](../docs/features.md#14-dashboard) |
+| [`dashboard/`](dashboard) | Landing page and city overview. See [their section](../docs/features.md#14-landing-page-and-city-overview) |
 | `demo.html` | Phone and operator side by side |
 
 **user/**

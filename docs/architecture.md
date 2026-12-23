@@ -47,6 +47,10 @@ It returns:
 
 When the AI's words are blocked, the facts are still spoken and the operator log shows a line with a shield. To let the agent say a new word, add it to `SMALL_TALK` in `agent/safety-gate.js` and check that it can't carry a fact.
 
+**Instructions** (`slot` is `instruction`) go to the user's phone in the operator's own words. Code answers the operator, and says "seen" only after the user taps.
+
+**The ambulance** follows real roads. After approval, `road-route.js` sends two places, rounded to about 100 m, to the free OSRM service. If it finds no route, no ambulance is drawn.
+
 **Two modes**, switchable from the operator page (Agent dropdown):
 
 | Mode             | Who writes the words                                                                                                 |
@@ -92,26 +96,28 @@ sequenceDiagram
 
 ## Server routes
 
-| Route                     | From       | Does                                                           |
-| ------------------------- | ---------- | -------------------------------------------------------------- |
-| `GET /events`             | both pages | Live updates (state, and lines to speak)                       |
-| `GET /config`             | both pages | Allowed emergencies, picture answers, voices, modes            |
-| `POST /start`             | user       | Starts a call: emergency type and GPS                          |
-| `POST /accept`            | operator   | Picks up; the agent opens the call                             |
-| `POST /location`          | user       | GPS found after the call started, or a confirmed/corrected pin |
-| `POST /tap`               | user       | A confirmed fact (validated against the allowed values)        |
-| `POST /skip`              | user       | "Don't know" to the picture question on screen                 |
-| `POST /photo?x=&y=`       | user       | A photo, with the flag's place in it from 0 to 1               |
-| `GET /photo/<id>.jpg`     | both pages | The photo of the call in progress                              |
-| `POST /flag`              | dashboard  | Marks another person on the map, or moves or removes that mark |
-| `GET /dashboard/activity` | dashboard  | Recent calls for the city view: rough place, no transcript     |
-| `POST /talk`              | operator   | One turn of the operator's speech (audio)                      |
-| `POST /ask`               | operator   | A typed question, for testing without a microphone             |
-| `POST /decision`          | operator   | Approve or reject help                                         |
-| `POST /mode`              | operator   | `live` or `fixed`                                              |
-| `POST /voice`             | operator   | `uplift` / `azure` / `gemini`                                  |
-| `POST /reset`             | operator   | New call                                                       |
-| `GET /audio/<id>.mp3`     | operator   | A reply's audio, served from memory                            |
+| Route                      | From       | Does                                                           |
+| -------------------------- | ---------- | -------------------------------------------------------------- |
+| `GET /events`              | both pages | Live updates (state, and lines to speak)                       |
+| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes            |
+| `POST /start`              | user       | Starts a call: emergency type and GPS                          |
+| `POST /accept`             | operator   | Picks up; the agent opens the call                             |
+| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin |
+| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)        |
+| `POST /skip`               | user       | "Don't know" to the picture question on screen                 |
+| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept  |
+| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1      |
+| `POST /read`               | user       | The user has seen the operator's message                       |
+| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                              |
+| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark |
+| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript     |
+| `POST /talk`               | operator   | One turn of the operator's speech (audio)                      |
+| `POST /ask`                | operator   | A typed question, for testing without a microphone             |
+| `POST /decision`           | operator   | Approve or reject help                                         |
+| `POST /mode`               | operator   | `live` or `fixed`                                              |
+| `POST /voice`              | operator   | `uplift` / `azure` / `gemini`                                  |
+| `POST /reset`              | operator   | New call                                                       |
+| `GET /audio/<id>.mp3`      | operator   | A reply's audio, served from memory                            |
 
 ## Why this design
 

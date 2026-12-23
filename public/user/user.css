@@ -20,10 +20,13 @@ html:has(.phone) {
 }
 .phone button {
   border-radius: 22px;
-  transition: transform 0.12s;
+  transition:
+    transform 0.35s var(--soft),
+    background 0.4s ease-out;
 }
 .phone button:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
+  transition-duration: 0.08s; /* answers the finger at once */
 }
 
 .hello {
@@ -56,112 +59,38 @@ html:has(.phone) {
   gap: 10px;
 }
 .sign {
-  background: var(--sign);
-  color: var(--on);
+  background: var(--paper);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   min-height: 0;
-  padding: 10px 16px 12px;
-  text-align: left;
-}
-.sign [lang='ur'] {
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 1.85;
-}
-.sign small {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  padding: 14px 12px 12px;
 }
 .sign .drawing {
   flex: 1;
   min-height: 0;
-  width: calc(100% + 20px);
-  margin: 6px -10px 0;
+  width: 100%;
+}
+.sign [lang='ur'] {
+  order: 1;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.8;
+}
+.sign small {
+  order: 2;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--mute);
 }
 
-/* The line under the pictures, and the steps of the call. */
 .ease {
   margin: 0;
   text-align: center;
   font-size: 16px;
   font-weight: 500;
   color: #cbd7db;
-}
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  direction: rtl;
-}
-.steps li {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 36px;
-  border-radius: 18px;
-  background: var(--ink-2);
-  color: #9fb2bb;
-  font-size: 18px;
-  transition:
-    background 0.6s ease-out,
-    color 0.6s ease-out;
-}
-.steps [lang='ur'] {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.7;
-}
-.steps .done {
-  background: var(--mint);
-  color: var(--ink);
-}
-.steps .now {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-/* A light that swells and fades about six times a minute, the pace of calm breathing. It gives no
-   instruction: "breathe" would be the wrong word for someone who can't. */
-.todo {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-.todo::before {
-  content: '';
-  position: absolute;
-  inset: -60% -10%;
-  z-index: -1;
-  background: radial-gradient(closest-side, var(--mint), transparent);
-  opacity: 0.25;
-  animation: calm 5s ease-in-out infinite alternate;
-}
-.approved .todo::before {
-  background: radial-gradient(closest-side, #3fae88, transparent);
-}
-.rejected .todo::before {
-  display: none;
-}
-@keyframes calm {
-  from {
-    transform: scale(0.55);
-  }
-  to {
-    transform: scale(1.1);
-    opacity: 0.75;
-  }
-}
-.friend {
-  display: block;
-  width: 62px;
-  height: 78px;
 }
 
 .phone #ended {
@@ -190,52 +119,53 @@ html:has(.phone) {
   color: #fff;
 }
 .phone section {
-  animation: arrive 0.35s ease-out;
+  animation: arrive 0.5s var(--soft);
 }
 @keyframes arrive {
   from {
-    transform: translateY(10px);
-    opacity: 0.4;
+    transform: translateY(14px);
+    opacity: 0;
   }
 }
 
-/* The voice of the call: still while it is quiet, moving while the AI speaks. */
-.wave {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 40px;
-  color: var(--coral);
+/* One plain line at the top: what this call is about. */
+.phone .band {
+  background: none;
+  color: #fff;
+  min-height: 60px;
+  padding: 0 4px;
 }
-.wave i {
-  width: 5px;
-  height: 100%;
-  border-radius: 5px;
-  background: currentColor;
-  transform: scaleY(0.14);
-  transition: transform 0.3s ease-out;
+.phone .band .drawing {
+  width: 66px;
 }
-.wave.speaking i {
-  animation: speak 0.46s ease-in-out infinite alternate;
+.phone .band .title {
+  font-size: 15px;
+  color: #cbd7db;
 }
-.wave.speaking i:nth-child(3n) {
-  animation-duration: 0.34s;
+.phone .band .title [lang='ur'] {
+  font-size: 21px;
+  line-height: 1.75;
+  color: #fff;
 }
-.wave.speaking i:nth-child(4n + 1) {
-  animation-duration: 0.6s;
+.phone .band .state {
+  padding-right: 8px;
 }
-@keyframes speak {
-  from {
-    transform: scaleY(0.2);
-  }
-  to {
-    transform: scaleY(0.95);
-  }
-}
-
-.ringing .state .icon,
 .searching .state .icon {
   animation: pulse 1s infinite alternate;
+}
+#fixPin {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  background: var(--ink-2);
+  color: #fff;
+  font-size: 22px;
+  border-radius: 50%;
+}
+#fixPin.wait {
+  background: var(--accident);
+  color: var(--ink);
 }
 
 .phone .leaflet-container {
@@ -258,96 +188,110 @@ html:has(.phone) {
   color: #fff;
 }
 
-.todo {
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 22px;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-.todo .icons {
-  display: flex;
-  gap: 6px;
-  font-size: 52px;
-}
-.todo [lang='ur'] {
-  font-size: 23px;
-  font-weight: 700;
-}
-.approved .band,
-.approved .todo {
-  background: var(--go);
-  color: #fff;
-}
-.rejected .band,
-.rejected .todo {
-  background: var(--ink-3);
-  color: #fff;
-}
-
-.said {
-  max-height: 84px; /* exactly three lines, so none is cut through */
-  overflow: hidden;
+/* What is happening now: how far the call is, one sentence, and the last thing said. */
+.now {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  color: #cbd7db;
-  font-size: 14px;
-  padding: 0 6px;
+  align-items: center;
+  padding: 6px 8px 2px;
+  text-align: center;
 }
-.said p {
-  margin: 0;
+.now .icons {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
+  gap: 10px;
+  font-size: 44px;
+  margin-top: 14px;
 }
-.said .icon {
-  font-size: 13px;
+.now .icons:empty {
+  display: none;
+}
+#screen {
+  font-size: 24px;
+  font-weight: 700;
+  margin-top: 6px;
+}
+.approved #screen,
+.approved .icons {
+  color: var(--mint);
+}
+.progress {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.progress i {
+  flex: 1;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--ink-3);
+  transition: background 0.6s ease-out;
+}
+.progress .here {
+  background: #fff;
+  animation: breathe 2.6s ease-in-out infinite alternate; /* slow, like calm breathing: something is happening */
+}
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+.progress .done {
+  background: var(--mint);
+}
+.progress.speaking .here {
+  animation: speaking 0.9s ease-in-out infinite alternate;
+}
+@keyframes speaking {
+  to {
+    background: var(--coral);
+  }
+}
+#said {
+  min-height: 30px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a9b8c0;
+  font-size: 14px;
+}
+#said [lang='ur'] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .bar button {
+  position: relative;
   background: var(--ink-2);
   color: #fff;
-  height: 96px;
+  height: 84px;
   display: grid;
   place-items: center;
-  font-size: 42px;
+  font-size: 36px;
   min-width: 0;
-  position: relative;
-}
-.told {
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  font-size: 17px;
 }
 #updates {
   display: contents;
 }
-#updates button:first-child {
-  background: var(--stop);
+.bar .struck::after {
+  box-shadow: 0 0 0 3px var(--ink-2);
 }
 .bar .sent {
-  box-shadow: inset 0 0 0 4px #fff;
+  background: var(--ink-3);
 } /* tapped, and passed on */
-.bar .wait {
-  background: var(--accident);
-  color: var(--ink);
-  animation: nudge 1.1s infinite alternate;
-}
-@keyframes nudge {
-  to {
-    background: #ffe7a6;
-  }
+.told {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  font-size: 15px;
+  color: var(--mint);
 }
 
 #overlay {
@@ -359,7 +303,7 @@ html:has(.phone) {
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  animation: rise 0.2s ease-out;
+  animation: rise 0.4s var(--soft);
 }
 @keyframes rise {
   from {
@@ -514,32 +458,45 @@ html:has(.phone) {
   font-variant-numeric: tabular-nums;
 }
 
+/* The four choices arrive one after another. They can be tapped from the first moment. */
+.sign {
+  animation: arrive 0.6s var(--soft) backwards;
+}
+.sign:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.sign:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.sign:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+/* An answered question, a read message and the camera fade away instead of vanishing. */
+#overlay,
+#camera,
+#operatorMessage {
+  transition:
+    opacity 0.28s ease-out,
+    display 0.28s allow-discrete;
+}
+#overlay[style*='none'],
+#camera[hidden],
+#operatorMessage[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Short screens, such as an iPhone with Safari's toolbars showing: keep the map usable. */
 @media (max-height: 720px) {
-  .friend {
-    width: 40px;
-    height: 50px;
-  }
-  .wave {
-    height: 30px;
-  }
-  .todo {
-    padding: 6px 12px;
-  }
-  .todo .icons {
-    font-size: 40px;
-  }
-  .todo [lang='ur'] {
-    font-size: 18px;
-  }
-  .steps li {
-    height: 30px;
-  }
-  .said {
-    max-height: 56px; /* two lines */
+  .phone .band {
+    min-height: 52px;
   }
   .bar button {
-    height: 74px;
-    font-size: 34px;
+    height: 70px;
+    font-size: 32px;
+  }
+  #screen {
+    font-size: 20px;
   }
 }

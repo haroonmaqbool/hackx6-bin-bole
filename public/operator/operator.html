@@ -9,14 +9,18 @@
 <link rel="stylesheet" href="/leaflet.css">
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/shared/rescuer.css">
+<link rel="stylesheet" href="/shared/marks.css">
 <link rel="stylesheet" href="/operator/operator.css">
 </head>
 <body class="desk">
 <header>
   <img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48"><span id="status">Connecting</span>
   <span class="tools">
-    <label>Agent <select id="mode"></select></label>
-    <label>Voice <select id="voice"></select></label>
+    <details id="settings"><summary>Settings</summary><div>
+      <label>Agent <select id="mode"></select></label>
+      <label>Voice <select id="voice"></select></label>
+      <label>Microphone sensitivity <input id="sensitivity" type="range" min="1" max="10" value="5"></label>
+    </div></details>
     <button id="newCall"><i data-icon="reset"></i>New call</button>
   </span>
 </header>
@@ -24,10 +28,9 @@
   <div class="panel">
     <div id="ring"><i data-icon="call"></i><div>Incoming call<small>An AI is speaking for someone who cannot. They read your words on their phone.</small></div><button id="accept">Accept</button></div>
     <ul id="log"></ul>
-    <div class="theySee" id="theySee" hidden><i data-icon="phoneInHand"></i><span>On their phone now</span><b lang="ur" id="theirScreen"></b></div>
+    <div class="theySee" id="theySee" hidden><i data-icon="phoneInHand"></i><span>Their phone</span><b dir="auto" id="theirScreen"></b><em id="messageRead"></em></div>
     <div class="talk">
       <div id="mic"><i data-icon="mic"></i><span id="micState">Microphone turns on when you accept</span><div id="level"><div id="meter"></div></div>
-        <label>Sensitivity <input id="sensitivity" type="range" min="1" max="10" value="5"></label>
         <button class="quiet" id="mute">Mute</button></div>
       <form id="typed">
         <input id="question" aria-label="Type a question" placeholder="Or type a question: kaunsi manzil par?">
@@ -40,8 +43,9 @@
     <div class="band"><span id="kindIcon"></span><span class="title" id="kind"></span></div>
     <div class="notice" id="doNotCall" hidden><i data-icon="warning"></i>Do not call this phone back. A ring could give the user away.</div>
     <dl id="card"></dl>
+    <div id="unknown"></div>
     <div class="where" id="where">
-      <button id="photo" aria-label="enlarge the photo" hidden><span class="frame"><img alt="Photo from the caller"><span class="guide planted"></span></span><span class="caption">From the caller. Not checked.</span></button>
+      <button id="photo" aria-label="enlarge the photo" hidden><span class="frame"><img alt="Photo from the caller"><span class="marks"></span><span class="guide planted"></span></span><span class="caption">Photo and AI boxes. Not checked.</span></button>
       <div id="map"></div>
     </div>
     <div id="mapNote"></div>

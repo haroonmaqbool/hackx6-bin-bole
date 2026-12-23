@@ -27,6 +27,7 @@
   --good: #dcf3e8;
   --go: #0c7a59;
   --stop: #c2331f;
+  --soft: cubic-bezier(0.22, 1, 0.36, 1); /* starts at once, lands gently */
   --latin: Manrope, 'Segoe UI', Arial, sans-serif;
   --urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
 }
@@ -152,13 +153,51 @@ body [lang='ur'] {
 .band .state {
   font-size: 32px;
 }
-/* Calm streets, so the pins stand out. */
+/* A quiet night map, so that only the person, the road and the ambulance stand out. */
 .leaflet-tile-pane {
-  filter: saturate(0.6) contrast(0.94) brightness(1.03);
+  filter: invert(1) hue-rotate(180deg) grayscale(0.82) brightness(0.82) contrast(0.92);
 }
 .leaflet-container {
-  background: #e2e8df;
+  background: #17242c;
   font-family: var(--latin);
+}
+.leaflet-container .leaflet-control-attribution {
+  background: #10222ecc;
+  color: #a9b8c0;
+  font-size: 10px;
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: inherit;
+}
+.leaflet-container .leaflet-control-zoom {
+  border: 0;
+  margin: 12px;
+}
+.leaflet-container .leaflet-control-zoom a {
+  background: #10222e;
+  color: #e6edf0;
+  border-color: #345061;
+}
+.leaflet-overlay-pane path {
+  animation: appear 0.9s ease-out;
+}
+.leaflet-marker-icon .drop {
+  transform-origin: 50% 100%;
+  animation: drop 0.6s var(--soft);
+}
+.ambulance svg {
+  transition: transform 0.6s ease-out; /* turns into a street instead of snapping */
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.85);
+  }
 }
 @keyframes pulse {
   to {

@@ -131,15 +131,21 @@ test('the location is never invented, and the pin beats GPS', () => {
 
 test('the simulated ambulance needs approval and a location', () => {
   const s = callWith(fire);
-  sendHelp(s, 1000);
+  const road = [
+    { lat: 31.53, lng: 74.34 },
+    { lat: 31.5204, lng: 74.3587 },
+  ];
+  sendHelp(s, 1000, road);
   assert.equal(s.help, null);
   s.status = 'approved';
-  sendHelp(s, 1000);
+  sendHelp(s, 1000, road);
   assert.equal(s.help, null);
   setLocation(s, { lat: 31.5204, lng: 74.3587, confirmed: true });
-  sendHelp(s, 2000);
+  sendHelp(s, 1500, null);
+  assert.equal(s.help, null); // no road known: it never flies over houses
+  sendHelp(s, 2000, road);
   assert.equal(s.help.startedAt, 2000);
-  sendHelp(s, 9000);
+  sendHelp(s, 9000, road);
   assert.equal(s.help.startedAt, 2000); // approving twice doesn't restart it
 });
 

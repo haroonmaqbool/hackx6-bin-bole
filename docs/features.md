@@ -19,39 +19,60 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                                                    |
 | 12  | [When something fails](#12-when-something-fails)                             | several                                                            |
 | 13  | [Camera](#13-camera)                                                         | `public/user/camera.js`, `public/shared/rescuer.js`, `ai/photo.js` |
-| 14  | [Dashboard](#14-dashboard)                                                   | `public/dashboard/`                                                |
+| 14  | [Landing page and city overview](#14-landing-page-and-city-overview)         | `public/dashboard/`                                                |
+| 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
+| 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone and tap where help is needed. A small rescuer walks there and plants a flag, which stays on its spot as the phone moves. The round button takes the photo, the tick sends it.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small rescuer walks there and plants a flag. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
 
-**What the operator sees:** the photo with the same flag, beside the map, marked "Not checked". Clicking it makes it larger.
+**What the operator sees:** the photo with the same flag and boxes, beside the map, marked "Not checked". Clicking it makes it larger.
 
 **Why:** some things are quicker to show than to answer. HackX's own example, Mamdani, uses a phone camera and a small character in the same way.
 
 **How it works:**
 
-- The AI looks at the photo only to choose which picture question to ask next, two at most. What it sees is never told to the operator, so the rule "only what the user tapped" still holds.
+- The boxes are a hint for the eye. The AI never says what it sees, so the rule "only what the user tapped" still holds.
+- Once the photo is sent, the AI also picks which picture questions to ask next, two at most.
+- It stops looking as soon as it finds something, and looks at most five times each time the camera opens. The models are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
 - The button is hidden for Danger, and for Fire unless the person is trapped. Nobody should stop to take photos while escaping or hiding.
-- Nothing leaves the phone before the tick. The server keeps the photo in memory for that call only. The AI look sends it to Google's free Gemini service, so use only staged scenes in the demo.
+- **Privacy:** while the camera is open, a few small pictures go to Google's free Gemini service to find the boxes. They are not kept, and the operator sees nothing before the tick. The sent photo stays in memory for that call only. Use only staged scenes in the demo.
 - Without a camera or permission, it opens the phone's own camera app.
 
-**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
+**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `FIND_PROMPT` and `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
 
-## 14. Dashboard
+## 14. Landing page and city overview
 
-**What it is:** a second, larger-screen design of the app, on the same call and the same rules.
+| Page                | Address                 |
+| ------------------- | ----------------------- |
+| Landing page        | `/home`                 |
+| Caller and operator | `/dashboard/`           |
+| City overview       | `/dashboard/admin.html` |
 
-| Page          | Address                    |
-| ------------- | -------------------------- |
-| Landing page  | `/home`                    |
-| Caller        | `/dashboard/`              |
-| Operator      | `/dashboard/operator.html` |
-| City overview | `/dashboard/admin.html`    |
+**One design:** "Open demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
 
-**What it adds:** the caller can mark other people who need help on the map, and the city overview shows reports over time. The overview opens on sample data, labelled as such, and never holds transcripts or exact places.
+**City overview:** reports over time. It opens on sample data, labelled as such, and never holds transcripts or exact places.
 
-**Not there yet:** silent mode and the camera exist only on the main pages, so show those from `/demo.html`.
+## 15. The operator's instructions
+
+**What the user sees:** when the operator says something like "tell them to come outside", those exact words fill the phone in large text, with one big green tick.
+
+**What the operator hears:** "Your words are on their phone. I will tell you when they have seen them." Then, after the tick: "They have seen your message."
+
+**Why:** in our first real call the agent answered "thank you" to an instruction, and the person never learned about it.
+
+**How it works:** the AI only recognises that it is an instruction. Its words are shown as heard, never reworded or translated. "Seen" is only said after a tap. If a second instruction comes before the tick, both are shown. In Danger the screen stays dark and the phone does not vibrate.
+
+**Change it:** `passOn` and `readMessage` in `agent/call.js`; the screen is `public/shared/operator-message.js`.
+
+## 16. Noise is not speech
+
+**What it does:** the AI first decides whether a clip holds a human voice. Noise gets no answer. A voice it cannot make out gets "please repeat".
+
+**Why:** in a small test with beeps, hiss and hum, the AI heard full sentences in six clips out of six. After this change, in none.
+
+**Change it:** `LISTEN` in `ai/prompts.js`.
 
 ## How files are named
 

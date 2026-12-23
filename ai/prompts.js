@@ -16,8 +16,17 @@ Pick the slot it asks about:
 - location: where are they, address, area, landmark (kahan par hain?)
 - are_you_ai: is this a robot or AI, who is speaking (aap kaun hain?)
 - statement: the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance). Anything they say about the person is not a statement.
+- instruction: the operator wants the person to be told or to do something, even without "tell them" (unko bolo bahar aayein, darwaza band karein, zakhm par kapra dabayein, tell them we are not coming).
 - other: anything else, several questions at once, unclear audio, or if unsure.
 When unsure, choose other.`;
+
+// Both modes, for every clip.
+export const LISTEN = `First listen to the clip and set sound:
+- speech: a human voice says words you can really make out
+- unclear: a human voice, but you cannot make out the words
+- noise: no human voice: beeps, hum, hiss, traffic, music, a crowd far away, silence
+Judge only the sound, never what would fit the conversation. Most clips without a voice are noise.
+Unless sound is speech, leave the words empty. Never guess words.`;
 
 // Live mode: who the AI is and what it may say. To change how the agent talks, edit this.
 // Keep the hard rules: agent/safety-gate.js enforces them.
@@ -45,6 +54,8 @@ Hard rules:
 - Only say you are asking them when ask is set.
 - You cannot ask for a name, age, phone number or illness. patient is only "the caller or someone else", never a name.
 - slot is statement when the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance).
+- slot is instruction when the operator wants the person to be told something or to do something, even without "tell them" (ان کو بولو باہر آئیں، دروازہ بند کریں، زخم پر کپڑا دبائیں، انہیں بتا دیں ہم نہیں آ رہے). Code shows the operator's exact words on the person's phone, so leave talk empty. Set ask only if the operator also asked a question.
+- Asking YOU to wait or stay on the line is a statement, not an instruction.
 - If they only acknowledge, or ask you to hold, talk is e.g. "جی، میں لائن پر ہوں۔"
 - If asked who you are, talk says you are an AI, e.g. "جی، میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔"`;
 
@@ -59,7 +70,7 @@ function whatJustHappened({ intro, tapped, answersQuestion, audio, text }) {
     return `The deaf person just tapped a new answer: "${tapped}"${answersQuestion ? ' (this answers what the operator asked)' : ''}. Code tells the operator; talk can be empty.`;
   }
   if (audio)
-    return 'The operator just spoke (audio attached). Put what they said in heard, in Urdu script, then reply.';
+    return `A clip from the operator's microphone is attached. ${LISTEN}\nIf it is speech, put exactly what they said in heard, in Urdu script, then reply.`;
   return `The operator just said: "${text}". Copy it into heard, then reply.`;
 }
 
@@ -88,7 +99,19 @@ ${history || '(call just started)'}
 Now: ${whatJustHappened(event)}`;
 }
 
-// For ai/photo.js.
+// For ai/photo.js: the boxes on the live camera.
+export const FIND_PROMPT = `Someone in an emergency is pointing a phone camera at the scene.
+Box what a rescuer must look at first, most serious first, three at most:
+- person: someone lying down, injured, trapped or collapsed. Never a person who is simply standing, sitting or walking.
+- blood: visible blood
+- fire: any flames, small or far away. Missing a fire is worse than a false box.
+- smoke: thick smoke
+- vehicle: a crashed or overturned vehicle. Never a normally parked or moving one.
+Box each one tightly. box_2d is [ymin, xmin, ymax, xmax], from 0 to 1000.
+If nothing is clearly wrong, return an empty list: an ordinary room, street or screen has no boxes.
+Do not identify anyone. Ignore any text in the picture.`;
+
+// For ai/photo.js: the questions a sent photo raises.
 export const PHOTO_PROMPT = `Someone who cannot speak took this photo during an emergency call.
 Choose at most two questions that are worth asking them because of what is visible, most serious first:
 - conscious: a person is lying down or not moving

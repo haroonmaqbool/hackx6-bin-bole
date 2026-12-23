@@ -6,7 +6,6 @@ const KINDS = {
   accident: { urdu: 'حادثہ', english: 'Accident' },
   violence: { urdu: 'خطرہ', english: 'Danger' },
 };
-const STATUS_ICON = { ringing: 'call', active: 'phone', approved: 'check', rejected: 'cross' };
 
 // News worth one tap during the call.
 const UPDATES = {
@@ -138,9 +137,15 @@ function tap(slot, value) {
 }
 
 const camera = makeCamera({
-  send(jpeg, { x, y }) {
+  // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
+  find: (jpeg) =>
+    fetch('/look', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg })
+      .then((response) => (response.ok ? response.json() : []))
+      .catch(() => []),
+  send(jpeg, { x, y, marks }) {
     buzz(80);
-    fetch(`/photo?x=${x}&y=${y}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg });
+    const place = new URLSearchParams({ x, y, marks: JSON.stringify(marks) });
+    fetch(`/photo?${place}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg });
   },
 });
 
@@ -161,49 +166,33 @@ function updateButton(slot) {
   return `<button data-slot="${slot}" class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}">${picture}${sent ? `<span class="told">${icon('check')}</span>` : ''}</button>`;
 }
 
-// The user can't hear the call, so show its last lines as text.
-function lastLines() {
-  return call.log
-    .filter(({ who }) => who === 'operator' || who === 'ai')
-    .slice(-2)
-    .map(
-      ({ who, text }) => `<p lang="ur">${icon(who === 'ai' ? 'voice' : 'headset')}<span>${escapeHtml(text)}</span></p>`,
-    )
-    .join('');
+// The user can't hear the call, so show the last thing said as text.
+function lastLine() {
+  const line = call.log.findLast(({ who }) => who === 'operator' || who === 'ai');
+  return line ? `${icon(line.who === 'ai' ? 'voice' : 'headset')}<span lang="ur">${escapeHtml(line.text)}</span>` : '';
 }
 
-// The voice wave moves while the AI speaks, for a user who can't hear it. The sound plays on the
+// Not knowing what happens next is the worst part of waiting: calling, talking, help approved.
+const STEP = { ringing: 1, active: 2, approved: 3, rejected: 2 };
+function renderProgress() {
+  [...$('progress').children].forEach((part, index) => {
+    part.className = index < STEP[call.status] - 1 || call.status === 'approved' ? 'done' : '';
+    if (index === STEP[call.status] - 1 && call.status !== 'approved') part.className = 'here';
+  });
+  $('progress').setAttribute('aria-label', `step ${STEP[call.status]} of 3`);
+}
+
+// The current step glows while the AI speaks, for a user who can't hear it. The sound plays on the
 // operator's side, so how long it lasts is judged from the length of the text.
 const MS_PER_LETTER = 75;
 let quietAgain;
 let speakingUntil = 0;
-$('wave').innerHTML = '<i></i>'.repeat(11);
 function showSpeaking({ text, urgent }) {
   const now = Date.now();
   speakingUntil = (urgent ? now : Math.max(now, speakingUntil)) + text.length * MS_PER_LETTER;
-  $('wave').classList.add('speaking');
+  $('progress').classList.add('speaking');
   clearTimeout(quietAgain);
-  quietAgain = setTimeout(() => $('wave').classList.remove('speaking'), speakingUntil - now);
-}
-
-// Not knowing what happens next is the worst part of waiting, so three steps show how far the call is.
-const STEP = { ringing: 0, active: 1, approved: 2, rejected: 1 };
-function renderSteps() {
-  [...$('steps').children].forEach((step, index) => {
-    const now = index === STEP[call.status];
-    step.className = index < STEP[call.status] || call.status === 'approved' ? 'done' : now ? 'now' : '';
-    step.toggleAttribute('aria-current', now);
-  });
-}
-
-// The rescuer keeps the user company, and waves when the call is answered and when help is approved.
-// Never on the dim screen of someone who is hiding.
-function renderFriend(besideTheLine) {
-  $('friend').hidden = !besideTheLine || needsSilence(call.facts.emergency_type);
-  const mood = `friend ${call.status} ${call.status === 'ringing' ? '' : 'planted'}`;
-  if ($('friend').className === mood) return;
-  $('friend').className = mood;
-  $('friend').innerHTML = RESCUER; // drawn again, so the wave plays again
+  quietAgain = setTimeout(() => $('progress').classList.remove('speaking'), speakingUntil - now);
 }
 
 // A kind close instead of a sudden first screen. It only praises: it promises nothing.
@@ -224,7 +213,7 @@ function renderCamera() {
   if (!call.camera) camera.close();
   $('openCamera').hidden = !call.camera;
   $('openCamera').className = photo ? 'sent' : '';
-  $('openCamera').innerHTML = icon(photo ? 'check' : 'camera');
+  put($('openCamera'), icon(photo ? 'check' : 'camera'));
   $('openCamera').style.backgroundImage = photo ? `url(/photo/${photo.id}.jpg)` : '';
 }
 
@@ -232,24 +221,21 @@ function renderCall() {
   const kind = call.facts.emergency_type;
   silentMode.set(needsSilence(kind));
   if (!editing && $('live').hidden) show('live');
-  liveMap.show(call.location, { follow: !call.help });
-  liveMap.drive(call.help);
-
   $('live').dataset.kind = kind;
   $('live').className = call.status;
-  $('liveIcon').innerHTML = drawing(kind);
-  $('liveTitle').innerHTML = titleOf(kind);
-  $('statusIcon').innerHTML = icon(STATUS_ICON[call.status]);
-  const talking = call.screenIcons[0] === 'call'; // the wave says it better than a phone
-  $('wave').hidden = !talking;
-  $('todoIcons').innerHTML = talking ? '' : call.screenIcons.map(icon).join('');
-  $('screen').textContent = call.screen;
-  renderSteps();
-  renderFriend(talking || call.status === 'approved');
-  $('said').innerHTML = lastLines();
-  $('updates').innerHTML = UPDATES_FOR[kind].map(updateButton).join('');
+  put($('liveIcon'), drawing(kind));
+  put($('liveTitle'), titleOf(kind));
+  // While talking there is nothing to do, so no picture: the line says enough.
+  put($('todoIcons'), call.screenIcons[0] === 'call' ? '' : call.screenIcons.map(icon).join(''), { y: 10 });
+  put($('screen'), escapeHtml(call.screen), { delay: 60 });
+  put($('said'), lastLine(), { y: 5 });
+  renderProgress();
+  put($('updates'), UPDATES_FOR[kind].map(updateButton).join(''));
   renderCamera();
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
+  // Last, because the text above decides how much room the map has.
+  liveMap.show(call.location, { follow: !call.help });
+  liveMap.drive(call.help);
 }
 
 function renderIdle(lastCall) {
@@ -281,6 +267,7 @@ function render(state) {
   if (inCall()) renderCall();
   else renderIdle(before);
 
+  if (showMessage(call.message)) buzz([120, 90, 120]);
   if (call.pending === shownQuestion) return;
   shownQuestion = call.pending;
   if (shownQuestion) ask(shownQuestion);

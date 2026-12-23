@@ -40,7 +40,7 @@ Everything in the call is live. Nothing is pre-recorded.
 - **Voice quota.** Uplift's free plan is 10 minutes in total; Azure is the automatic backup.
 - **Speech detection is a simple level check.** In a loud room, raise the threshold (sensitivity slider) or use headphones.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
-- **The ambulance is simulated.** It moves in a straight line for one minute, from a made-up start point.
+- **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).
 - **Privacy.** Google's free tier may use requests to improve its products. Fine for a demo with fake emergencies, not for real calls.
 

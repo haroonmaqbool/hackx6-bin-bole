@@ -73,7 +73,9 @@ async function sendTurn(blob) {
   const started = Date.now();
   hint('Thinking');
   const response = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
-  const { error, text = '' } = await response.json();
+  const { error, text = '', sound } = await response.json();
+  if (sound === 'noise')
+    return hint('Only noise, no voice. If this keeps happening, lower the microphone sensitivity in Settings.');
   hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
 }
 
@@ -117,10 +119,9 @@ function logLine({ who, text }) {
 function factCell(call, slot) {
   const { label, words, urgent } = FACTS[slot];
   const value = call.facts[slot];
-  let style = value === urgent ? 'urgent' : '';
+  let style = value !== undefined && value === urgent ? 'urgent' : '';
   let text = words[value] ?? value;
   if (call.asks.includes(slot) || call.pending === slot) [style, text] = ['asking', 'Asking'];
-  else if (value === undefined) [style, text] = ['none', 'Not known'];
   return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`;
 }
 
@@ -139,13 +140,40 @@ function renderIncident(call) {
   const kind = call.facts.emergency_type;
   if (kind) $('incident').dataset.kind = kind;
   else delete $('incident').dataset.kind;
-  $('kindIcon').innerHTML = kind ? drawing(kind) : icon('shield');
-  $('kind').textContent = KINDS[kind] ?? 'No incident';
+  put($('kindIcon'), kind ? drawing(kind) : icon('shield'), { y: 6 });
+  put($('kind'), KINDS[kind] ?? 'No incident', { y: 6, delay: 60 });
   $('doNotCall').hidden = kind !== 'violence';
-  $('card').innerHTML =
-    Object.keys(FACTS)
-      .map((slot) => factCell(call, slot))
-      .join('') + locationCell(call);
+  // What is known or being asked gets a cell. The rest is one quiet line, so the facts stand out.
+  const showing = (slot) => call.facts[slot] !== undefined || call.asks.includes(slot) || call.pending === slot;
+  const slots = Object.keys(FACTS);
+  const cells = slots.filter(showing).map((slot) => factCell(call, slot));
+  if (call.status !== 'idle') cells.push(locationCell(call));
+  const before = new Set([...$('card').children].map((cell) => cell.textContent));
+  if (put($('card'), cells.join('')))
+    for (const cell of $('card').children) if (!before.has(cell.textContent)) glide(cell, { y: 6 });
+  const unknown = slots.filter((slot) => !showing(slot)).map((slot) => FACTS[slot].label);
+  $('unknown').textContent = call.status !== 'idle' && unknown.length ? `Not known yet: ${unknown.join(', ')}` : '';
+}
+
+// The AI's boxes on the photo: a hint where to look.
+const MARK_NAMES = { person: 'Person', blood: 'Blood', fire: 'Fire', smoke: 'Smoke', vehicle: 'Vehicle' };
+const percent = (n) => `${n * 100}%`;
+function markBox({ kind, x, y, w, h }) {
+  const box = document.createElement('span');
+  box.className = 'mark';
+  box.dataset.kind = kind;
+  box.innerHTML = `<b>${MARK_NAMES[kind]}</b>`;
+  Object.assign(box.style, { left: percent(x), top: percent(y), width: percent(w), height: percent(h) });
+  return box;
+}
+
+// What the caller is looking at. An instruction shows whether they have read it.
+function renderTheirScreen({ status, screen, message }) {
+  $('theySee').hidden = status === 'idle';
+  const unread = !!message && !message.read;
+  put($('theirScreen'), escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
+  $('messageRead').textContent = unread ? 'Not seen yet' : message ? 'Message seen' : '';
+  $('theySee').classList.toggle('unread', unread);
 }
 
 // The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
@@ -165,6 +193,9 @@ function renderPhoto({ photo }) {
   image.src = `/photo/${photo.id}.jpg`;
   $('photo').querySelector('.guide').innerHTML = RESCUER;
   placeRescuer($('photo').querySelector('.guide'), photo);
+  $('photo')
+    .querySelector('.marks')
+    .replaceChildren(...photo.marks.map(markBox));
 }
 $('photo').onclick = () => {
   $('bigPhoto').replaceChildren($('photo').querySelector('.frame').cloneNode(true));
@@ -178,20 +209,30 @@ function renderMap(call) {
   const missing = call.status !== 'idle' && !call.location;
   const warning = approved ? 'Approved, but there is no location to send help to yet.' : 'No location yet.';
   $('mapNote').className = missing ? 'warn' : '';
-  if (call.help) $('mapNote').textContent = 'Demo: the ambulance is simulated.';
+  if (call.help) $('mapNote').textContent = 'Demo: the ambulance is simulated. The route follows real roads.';
   else $('mapNote').innerHTML = missing ? icon('warning') + warning : '';
   map.show(call.location, { follow: !call.help });
   map.drive(call.help);
+}
+
+// Only new lines are added, so they can slide in while the rest stays still.
+let shownCall;
+function renderLog({ id, log }) {
+  if (id !== shownCall || log.length < $('log').childElementCount) $('log').replaceChildren();
+  shownCall = id;
+  const from = $('log').childElementCount;
+  if (log.length === from) return;
+  $('log').insertAdjacentHTML('beforeend', log.slice(from).map(logLine).join(''));
+  [...$('log').children].slice(from).forEach((line, i) => glide(line, { y: 12, delay: i * 70 }));
+  $('log').scrollTo({ top: $('log').scrollHeight, behavior: from && !calm.matches ? 'smooth' : 'auto' });
 }
 
 function render(call) {
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
-  $('theySee').hidden = call.status === 'idle';
-  $('theirScreen').textContent = call.screen;
-  $('log').innerHTML = call.log.map(logLine).join('');
-  $('log').scrollTop = $('log').scrollHeight;
+  renderTheirScreen(call);
+  renderLog(call);
   $('approve').disabled = $('reject').disabled = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);

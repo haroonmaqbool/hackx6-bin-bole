@@ -16,7 +16,15 @@ export const QUESTIONS = {
 };
 
 // Every kind of operator question the AI may sort a question into. Anything unexpected counts as 'other'.
-export const SLOTS = ['emergency_type', ...Object.keys(QUESTIONS), 'location', 'are_you_ai', 'statement', 'other'];
+export const SLOTS = [
+  'emergency_type',
+  ...Object.keys(QUESTIONS),
+  'location',
+  'are_you_ai',
+  'statement',
+  'instruction',
+  'other',
+];
 export const toSlot = (name) => (SLOTS.includes(name) ? name : 'other');
 
 // Warm in how it speaks, plain in what it states: kind words never describe the emergency or how the
@@ -35,6 +43,8 @@ export const LINES = {
   other:
     'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، ہوش، سانس، خون بہنے، زخمی اور پھنسے ہونے کے بارے میں پوچھ سکتا ہوں۔',
   thanks: 'آپ کا بہت بہت شکریہ۔ ہم لائن پر آپ کے ساتھ ہیں۔', // the operator told us something
+  onScreen: 'آپ کی بات ان کے فون پر لکھ دی گئی ہے۔ جیسے ہی وہ دیکھیں گے، میں آپ کو بتاؤں گا۔', // an instruction for the user
+  messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
 };
