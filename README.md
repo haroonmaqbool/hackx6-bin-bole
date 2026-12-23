@@ -42,7 +42,7 @@ server.js      connects everything
 road-route.js  the ambulance's way along real roads
 ```
 
-[All features](docs/features.md) · [Architecture](docs/architecture.md) · [Setup and demo](docs/setup-and-demo.md) · [Status and limits](docs/project-status.md)
+[All features](docs/features.md) · [Architecture](docs/architecture.md) · [Printable diagrams](docs/print/bin-bole-architecture.pdf) · [Setup and demo](docs/setup-and-demo.md) · [Status and limits](docs/project-status.md)
 
 ## Team Combobulator
 
