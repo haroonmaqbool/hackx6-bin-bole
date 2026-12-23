@@ -6,10 +6,6 @@ Calling for help means talking. Bin Bole makes the call for people who can't.
 
 They tap a picture. An AI phones the operator, explains the emergency in spoken Urdu, and answers questions. If it doesn't know something, it asks the person with more pictures. It never guesses.
 
-<p align="center">
-  <img src="docs/images/user-phone.png" alt="The phone: choosing an emergency, during a call, a picture question, and silent mode" width="100%">
-</p>
-
 ## What it does
 
 - **[Pictures, not words.](docs/features.md#1-pick-the-emergency)** Four signs to start a call, and [picture questions](docs/features.md#5-picture-questions) during it.
@@ -19,10 +15,6 @@ They tap a picture. An AI phones the operator, explains the emergency in spoken 
 - **[Updates in one tap.](docs/features.md#6-one-tap-updates)** "Not breathing properly" interrupts the call at once.
 - **[Silent mode.](docs/features.md#8-silent-mode)** A dark, silent phone for someone hiding from danger.
 - **[A human decides.](docs/features.md#11-approval-and-the-ambulance)** Help is sent only when the operator approves it.
-
-<p align="center">
-  <img src="docs/images/operator-desk.png" alt="The operator's desk: conversation, facts, map and approval" width="100%">
-</p>
 
 ## Run it
 
