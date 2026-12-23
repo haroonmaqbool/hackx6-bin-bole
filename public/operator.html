@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<header><strong>Bin Bole · Operator</strong><span id="status"></span><button onclick="post('/reset')">Reset</button></header>
+<header><strong>Bin Bole · Operator</strong><span id="status"></span><span>Voice <select id="voice" onchange="post('/voice',{provider:this.value})"></select> <button onclick="post('/reset')">Reset</button></span></header>
 <main>
   <div>
     <div class="panel" id="ring">📞 Incoming Bin Bole call<br><br><button onclick="accept()">Accept</button></div>
@@ -109,6 +109,10 @@ $('typed').onsubmit = async (e) => {
   $('hint').textContent = r.error ?? `→ ${r.slot} (${Date.now() - t} ms)`;
   $('q').value = '';
 };
+
+fetch('/config').then((r) => r.json()).then((c) => {
+  $('voice').innerHTML = c.voices.map((v) => `<option${v === c.voice ? ' selected' : ''}>${v}</option>`).join('');
+});
 
 // --- Live state from the server.
 const es = new EventSource('/events');

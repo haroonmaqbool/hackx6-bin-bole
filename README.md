@@ -61,10 +61,10 @@ The agent's rules, enforced by code, not by prompting:
                  ┌────────────────────────┼─────────────────────────┐
                  ▼                        ▼                         ▼
         ┌─────────────────┐     ┌──────────────────┐      ┌──────────────────┐
-        │   speech.js     │     │    agent.js       │      │   voices/        │
-        │ UNDERSTAND      │     │ DECIDE (no AI)    │      │ SPEAK            │
-        │ Gemini: audio → │ ──▶ │ slot + confirmed  │ ──▶  │ Urdu clip for    │
-        │ transcript+slot │     │ taps → sentence   │      │ each sentence    │
+        │   speech.js     │     │    agent.js       │      │   speech.js      │
+        │ UNDERSTAND      │     │ DECIDE (no AI)    │      │ SPEAK (Azure     │
+        │ Gemini: audio → │ ──▶ │ slot + confirmed  │ ──▶  │ ur-PK voice,     │
+        │ transcript+slot │     │ taps → sentence   │      │ live)            │
         └─────────────────┘     │ or picture question│      └──────────────────┘
                                 └──────────────────┘
 ```
@@ -75,7 +75,7 @@ The agent's rules, enforced by code, not by prompting:
 |---|---|---|---|
 | Understand | `speech.js` | Turn the operator's voice into one **slot** (what they are asking about) | Yes: Gemini (default) or Claude |
 | Decide | `agent.js` | Answer from confirmed facts, or ask the user, or refuse | **No.** Plain code, so it can't invent anything |
-| Speak | `speech.js` + `voices/` | Play the Urdu sentence to the operator | Text-to-speech (Gemini voices) |
+| Speak | `speech.js` | Say the Urdu sentence to the operator | Text-to-speech: Azure's Pakistani voice (live), or Gemini's free voice as a fallback |
 
 **The slots** the operator's questions are sorted into:
 `emergency_type`, `floor`, `people_count`, `injured`, `trapped`, `breathing`, `location`, `are_you_ai`, `other`.
@@ -125,7 +125,7 @@ We researched the options in a separate report, "Urdu voice agent model choice" 
 | **Separate steps** (understand → decide → speak) | One live voice model (Gemini Live, OpenAI Realtime, ElevenLabs Agents) | A live voice model speaks before our code can check its words. Separate steps let code approve every sentence, which is the core promise: no invented facts. |
 | **The AI only picks a slot; code picks the words** | Letting the AI write its own Urdu | The AI cannot invent a floor or a symptom, because every sentence is filled from the user's taps. A judge can test this live. |
 | **Gemini hears and understands in one call** | Transcribe first, then a second AI | One call instead of two is faster. Gemini sometimes writes the transcript in Hindi or Roman script, but still picks the right slot from the audio. |
-| **Two free Gemini models asked at once** | One model | Free-tier speed swung from 0.6 s to 33 s in our tests. The first answer wins. |
+| **A backup Gemini model after 2.5 s** | One model | Free-tier speed swung from 0.6 s to 33 s in our tests. The backup is only asked when the first is slow, so quota isn't doubled. |
 | **Hold-to-talk, two browsers** | A real phone call | No telecom setup, and room noise between questions isn't picked up. |
 | **Gemini / Claude over Qalb** | Qalb (Urdu 8B model) | Qalb is text-only and scored below 35% on an independent Urdu benchmark (Gemini Flash: 90%). Good for a "local model" slide, not the live brain. |
 | **Plain Node, no framework** | Next.js / Socket.io | Fewer moving parts to break during a 1.5-day build. One dependency (`@anthropic-ai/sdk`, only for the optional Claude mode). |
@@ -141,9 +141,11 @@ We researched the options in a separate report, "Urdu voice agent model choice" 
 | Deciding the answer, asking the user with pictures | **Live**: decided fresh from the user's taps every time |
 | Urgent interruption | **Live** |
 | Incident card and approval | **Live** |
-| **The AI's Urdu voice** | **Not live.** Each of the 31 fixed sentences is recorded once with Gemini's text-to-speech and replayed. Sentences without a clip yet are shown as text only. |
+| **The AI's Urdu voice** | **Live** with Azure's Pakistani voice `ur-PK-AsadNeural`: each sentence is synthesised on demand in about 1–2 s, then reused when the same sentence comes up again. The server synthesises all 31 sentences at start, so the demo never waits. |
 
-The voice is pre-recorded because Gemini's free voice tier allows about **10 clips a day per model** and **3 a minute**. A live voice needs a provider with a bigger free tier or billing. See [open decisions](#next-steps-and-open-decisions).
+What the agent *says* is still one of 31 fixed sentences filled from the user's taps; that is the safety rule, not a voice limit.
+
+Without an Azure key, the app falls back to Gemini's free voice, which allows only about **10 clips a day per model**, so those clips are saved in `voices/` and committed.
 
 ---
 
@@ -156,7 +158,7 @@ The eleven items we promised to show:
 | 1 | Picture-based emergency selection with visual confirmation | ✅ |
 | 2 | Picture telling the user to get out if they can | ✅ (fire: 🏃 🚪) |
 | 3 | Location found and confirmed on the Lahore map | 🟡 GPS captured and sent; **no map yet** |
-| 4 | AI explains the emergency in spoken Urdu and says it is an AI | ✅ (pre-recorded voice) |
+| 4 | AI explains the emergency in spoken Urdu and says it is an AI | ✅ (live Azure voice) |
 | 5 | AI understands the operator's spoken Urdu questions | ✅ |
 | 6 | AI asks the user with a picture when it doesn't know | ✅ floor, people, injured, trapped, breathing |
 | 7 | Check that only confirmed facts are spoken | ✅ enforced in `agent.js`, tested by `npm test` |
@@ -198,11 +200,11 @@ npx localtunnel --port 3000
 ```
 agent.js          Every sentence the agent can say, the slots, and the rules. No AI.
 agent.test.js     Proves nothing unconfirmed is ever said (npm test).
-speech.js         Gemini/Claude understanding + Gemini voice recording.
+speech.js         Gemini/Claude understanding + Urdu voice (Azure live, Gemini fallback).
 server.js         HTTP routes, Server-Sent Events, the 20 s answer timer, records missing clips on start.
 public/user.html      The user's picture app.
 public/operator.html  The operator's screen: talk button, conversation log, incident card.
-voices/           Recorded Urdu clips, one per sentence (commit these; they are slow to make on the free tier).
+voices/           Saved voice clips. Gemini .wav clips are committed (slow to make on the free tier); Azure .mp3 clips are git-ignored and remade on start.
 ```
 
 **Server routes**
@@ -217,9 +219,10 @@ voices/           Recorded Urdu clips, one per sentence (commit these; they are 
 | `POST /talk` | operator | A voice clip of the operator's question |
 | `POST /ask` | operator | A typed question, for testing without a microphone |
 | `POST /decision` | operator | Approve or reject help |
+| `POST /voice` | operator | Switch the voice (azure / uplift / gemini) to compare them |
 | `POST /reset` | operator | New call |
 
-**Changing what the agent says:** edit the Urdu sentences in `agent.js`. Each changed sentence needs a new voice clip, which the server records on next start.
+**Changing what the agent says:** edit the Urdu sentences in `agent.js`. With Azure, the new sentence is spoken straight away.
 
 **Adding a new question** (e.g. "is anyone unconscious?"): add it to `QUESTIONS` and `FACT` in `agent.js`, describe it in the guide in `speech.js`, give it an icon in `user.html`, and add a row in `operator.html`.
 
@@ -232,11 +235,16 @@ All in `.env` (never committed).
 | Name | Default | Notes |
 |---|---|---|
 | `GEMINI_API_KEY` | | Required |
-| `GEMINI_MODELS` | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | Asked together; first answer wins |
+| `GEMINI_MODELS` | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota |
 | `BRAIN` | `gemini` | `claude` to use Claude for understanding (paid) |
 | `ANTHROPIC_API_KEY` | | Needed for `BRAIN=claude` |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | `claude-haiku-5-5` is faster |
-| `TTS_VOICE` | `Kore` | Gemini voice. Changing it re-records every clip |
+| `AZURE_SPEECH_KEY` | | Turns on the live Azure voice (free tier F0) |
+| `AZURE_SPEECH_REGION` | | e.g. `eastus` |
+| `AZURE_VOICE` | `ur-PK-AsadNeural` | or `ur-PK-UzmaNeural` (female) |
+| `UPLIFTAI_API_KEY` | | Adds Uplift AI as a second voice (free plan: 10 minutes of audio in total; clips are saved and reused) |
+| `UPLIFTAI_VOICE_ID` | `v_8eelc901` | Uplift voice |
+| `TTS_VOICE` | `Kore` | Gemini fallback voice. Changing it re-records every clip |
 | `TTS_MODELS` | five Gemini voice models | Tried in order; a model is skipped once its daily free quota is used |
 | `PORT` | `3000` | |
 
@@ -247,14 +255,14 @@ All in `.env` (never committed).
 - `npm test` checks the agent logic: unknown facts are asked, not guessed; urgent taps interrupt; bad taps are rejected; every sentence the agent says is one that can be pre-recorded.
 - The server logs how long each understanding call took and which model answered.
 - **Tonight's 20-question test** (from the research): 7 questions in Urdu script, 7 in Roman Urdu, 4 mixed with English, 2 off-topic, read by 2–3 people with background noise. Pass: at least 18/20 right slots, off-topic lands on "other", nothing spoken that the user didn't tap.
-- **Voice check:** a Lahori listener rates the 31 clips; re-record any that sound wrong.
+- **Voice check:** a Lahori listener rates the 31 sentences in Asad and Uzma's voices; fix any wording that sounds wrong in `agent.js`.
 
 ---
 
 ## Known limits
 
 - **Free tier is slow sometimes.** Understanding normally takes 0.6–1.9 s, but we saw spikes to 33 s and "model overloaded" errors. Racing two models and the 8 s cutoff hide most of this.
-- **Voice quota.** About 10 clips a day per voice model on the free tier. Clips from different voice models may sound slightly different.
+- **Voice quota.** Azure's free tier covers 500,000 characters a month (thousands of calls). The Gemini fallback allows about 10 clips a day per model.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).
 - **Privacy.** Google's free tier may use requests to improve its products. Fine for a demo with fake emergencies, not for real calls.
 - **Transcript script.** Gemini sometimes writes the operator's words in Hindi or Roman script in the log. The meaning is still understood.
@@ -274,7 +282,7 @@ All in `.env` (never committed).
 
 **Open decisions**
 
-- **Live voice?** Options: Azure's Pakistani voice `ur-PK-AsadNeural` (free 500,000 characters a month, needs an Azure account), Uplift AI (most Pakistani-sounding, free plan is only 10 minutes), or billing on the Gemini key.
+- ~~**Live voice?**~~ Done: Azure `ur-PK-AsadNeural`. Still worth a blind listening test against Uzma and Uplift AI.
 - **Fixed sentences or AI-written ones?** AI-written Urdu sounds more natural, but then "never invents a fact" depends on a code check of every sentence rather than being impossible.
 - **Gemini or Claude for understanding?** Decide from the 20-question test.
 

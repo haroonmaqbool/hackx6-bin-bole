@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import * as agent from './agent.js';
-import { understand, tts } from './speech.js';
+import { understand, tts, VOICE_PROVIDERS } from './speech.js';
 
 const PORT = process.env.PORT || 3000;
 const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question
@@ -11,6 +11,7 @@ const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture ques
 // ponytail: one global call, since the demo runs one. Key state by call id for real use.
 let state = agent.newState();
 let waitTimer;
+let voice = VOICE_PROVIDERS[0]; // switchable from the operator page, to compare voices
 const clients = new Set();
 
 const send = (event, data) => {
@@ -21,7 +22,7 @@ const publish = () => send('state', state);
 async function speak(lines, urgent = false) {
   for (const text of lines) {
     state.log.push({ who: 'ai', text });
-    const audio = await tts(text).catch((e) => (console.error(e.message), null));
+    const audio = await tts(text, voice).catch((e) => (console.error(e.message), null));
     send('say', { text, audio, urgent });
     urgent = false; // only the first line cuts off what is playing
   }
@@ -75,6 +76,10 @@ const routes = {
     state.status = approve ? 'approved' : 'rejected';
     publish();
   },
+  'POST /voice': ({ provider }) => {
+    if (VOICE_PROVIDERS.includes(provider)) voice = provider;
+    return { voice };
+  },
   'POST /reset': () => {
     clearTimeout(waitTimer);
     state = agent.newState();
@@ -96,7 +101,7 @@ function readBody(req, limit = 5e6) {
   });
 }
 
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wav: 'audio/wav' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wav: 'audio/wav', mp3: 'audio/mpeg' };
 
 createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
@@ -108,7 +113,7 @@ createServer(async (req, res) => {
       req.on('close', () => clients.delete(res));
       return res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
     }
-    if (pathname === '/config') return json(200, { emergencies: agent.EMERGENCIES, questions: agent.QUESTIONS });
+    if (pathname === '/config') return json(200, { emergencies: agent.EMERGENCIES, questions: agent.QUESTIONS, voices: VOICE_PROVIDERS, voice });
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
       return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
@@ -118,7 +123,7 @@ createServer(async (req, res) => {
 
     // Static files: pages from public/, voice clips from voices/.
     const file = pathname === '/' ? 'public/user.html'
-      : /^\/audio\/[0-9a-f]{40}\.wav$/.test(pathname) ? `voices/${pathname.slice(7)}`
+      : /^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname) ? `voices/${pathname.slice(7)}`
       : /^\/[\w-]+\.(html|js|css)$/.test(pathname) ? `public${pathname}` : null;
     if (!file) return json(404, { error: 'not found' });
     const body = await readFile(new URL(file, import.meta.url));
@@ -130,9 +135,11 @@ createServer(async (req, res) => {
 }).listen(PORT, async () => {
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
   // Make every sentence's voice now, so the demo never waits on text-to-speech.
+  // Make every sentence's audio once, so calls never wait. Gemini's voice is too rationed to prewarm.
   const lines = agent.allLines();
-  for (const [i, line] of lines.entries()) {
-    try { await tts(line); } catch (e) { return console.error(`voices: ${i}/${lines.length} recorded, stopped:`, e.message); }
+  for (const p of VOICE_PROVIDERS.filter((p) => p !== 'gemini')) {
+    let n = 0;
+    try { for (const line of lines) await tts(line, p), n++; } catch (e) { console.error(`${p}:`, e.message); }
+    console.log(`voices (${p}): ${n}/${lines.length} ready`);
   }
-  console.log(`voices: all ${lines.length} recorded`);
 });
