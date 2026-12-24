@@ -19,3 +19,25 @@ export async function roadRoute(from, to) {
     return null;
   }
 }
+
+// The name of the area a call comes from, for the operator's list of callers: "Rehman Villas, Lahore District".
+// Free, from OpenStreetMap, and again only the rough place is sent. null if it has no name for it.
+// ponytail: the public service allows one lookup a second and no heavy use. A city's desk would run its own
+// copy and name it in PLACE_SERVICE.
+const PLACES = process.env.PLACE_SERVICE || 'https://nominatim.openstreetmap.org';
+export async function placeName({ lat, lng }) {
+  try {
+    const url = `${PLACES}/reverse?format=jsonv2&zoom=16&accept-language=en&lat=${lat.toFixed(3)}&lon=${lng.toFixed(3)}`;
+    const response = await fetch(url, {
+      headers: { 'user-agent': 'bin-bole' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const { address: a = {} } = await response.json();
+    const area = a.neighbourhood ?? a.suburb ?? a.quarter ?? a.road ?? a.village;
+    const city = a.city ?? a.town ?? a.district ?? a.county;
+    return [area, city].filter(Boolean).join(', ') || null;
+  } catch (e) {
+    console.error('no place name:', e.message);
+    return null;
+  }
+}

@@ -629,3 +629,58 @@
     transform: scale(0.94);
   }
 }
+
+/* Everyone who is calling: one row each, the call on the desk outlined. */
+#incoming {
+  list-style: none;
+  margin: 0;
+  padding: 14px 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 38%;
+  overflow: auto;
+}
+#incoming button {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  text-align: left;
+  padding: 12px 16px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+}
+#incoming button[aria-current] {
+  border-color: var(--ink);
+  background: #fff;
+}
+#incoming button:disabled {
+  opacity: 1; /* still read during a call, only not pressed */
+  cursor: default;
+}
+#incoming b {
+  font-weight: 800;
+}
+#incoming span {
+  flex: 1;
+  min-width: 14ch;
+}
+#incoming em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--stop);
+}
+#incoming small {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mute);
+}
+#incoming .note {
+  font-size: 14px;
+  color: var(--mute);
+}

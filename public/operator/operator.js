@@ -349,6 +349,43 @@ function renderWaiting({ waiting }) {
   put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '');
 }
 
+// Everyone who is calling, with where they are: the operator chooses whom to take. Only until a call is
+// picked up (canPick, checked by the server too), so nobody is left in the middle of a call.
+const waitedFor = (ms) => (ms < 60000 ? 'just now' : `${Math.floor(ms / 60000)} min`);
+const whereIs = ({ place, location }) =>
+  place ?? (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'No location yet');
+const pick = (id) => post('/pick', { id });
+const otherPins = L.layerGroup();
+function renderIncoming({ id, incoming = [], canPick }) {
+  const rows = canPick || incoming.length > 1 ? incoming : []; // one call that is already picked up needs no list
+  put(
+    $('incoming'),
+    rows
+      .map(
+        (call) =>
+          `<li><button data-id="${call.id}"${call.id === id ? ' aria-current="true"' : ''}${canPick ? '' : ' disabled'}>` +
+          `<b>${KINDS[call.type]}</b><span>${escapeHtml(whereIs(call))}</span>` +
+          call.urgent.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
+          `<small>${call.id === id ? 'On your desk' : `Waiting ${waitedFor(call.waited)}`}</small></button></li>`,
+      )
+      .join('') + (rows.length && !canPick ? '<li class="note">End this call to take another.</li>' : ''),
+  );
+  $('incoming').hidden = !rows.length;
+  // The others are dots on the map; the call on the desk has the pin.
+  otherPins.clearLayers().addTo(map.map);
+  for (const call of incoming) {
+    if (call.id === id || !call.location) continue;
+    L.circleMarker(call.location, { radius: 9, weight: 3, color: '#fff', fillColor: '#ff785f', fillOpacity: 1 })
+      .bindTooltip(escapeHtml(`${KINDS[call.type]} · ${whereIs(call)}`))
+      .on('click', () => canPick && pick(call.id))
+      .addTo(otherPins);
+  }
+}
+$('incoming').onclick = ({ target }) => {
+  const row = target.closest('button[data-id]');
+  if (row) pick(row.dataset.id);
+};
+
 // The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
 let shownPhoto;
 function renderPhoto({ photo }) {
@@ -414,6 +451,7 @@ function render(call) {
   $('status').dataset.status = call.status;
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
   renderWaiting(call);
+  renderIncoming(call);
   renderTheirScreen(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).

@@ -11,7 +11,7 @@ import { understand } from './ai/fixed-mode.js';
 import { looksAsked, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
-import { roadRoute } from './road-route.js';
+import { placeName, roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
 import { saveCall, recentCalls } from './db.js';
 import * as auth from './auth.js';
@@ -99,10 +99,43 @@ const view = (call) => {
     matters: agent.factsThatMatter(call),
   };
 };
-// A phone sees its own call and nothing about the others. The operator also sees who is waiting.
+// The area each call comes from, by name, looked up once per place (about 100 m).
+const places = new WeakMap(); // by call: { at, name }
+function namePlace(call) {
+  const at = call.location && `${call.location.lat.toFixed(3)},${call.location.lng.toFixed(3)}`;
+  if (!at || places.get(call)?.at === at) return;
+  const place = { at, name: places.get(call)?.name ?? null }; // the old name stays until the new one is known
+  places.set(call, place);
+  placeName(call.location).then((name) => {
+    if (!name || places.get(call) !== place || hasEnded(call)) return;
+    place.name = name;
+    publish();
+  });
+}
+// Everyone who is calling, for the operator to choose from: what happened, where, how long ago, what is urgent.
+const incoming = () =>
+  [...calls.values()].map((call) => ({
+    id: call.id,
+    type: call.facts.emergency_type,
+    status: call.status,
+    waited: Date.now() - call.startedAt,
+    location: call.location,
+    place: places.get(call)?.name ?? null,
+    urgent: agent
+      .handover(call, Date.now())
+      .confirmed.filter((fact) => fact.urgent)
+      .map(({ label, value }) => `${label}: ${value}`),
+  }));
+// A phone sees its own call and nothing about the others. The operator also sees who is waiting,
+// and may choose among them until a call is picked up (canPick).
 const viewFor = (phone) =>
   phone === null
-    ? { ...view(state), waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })) }
+    ? {
+        ...view(state),
+        waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })),
+        incoming: incoming(),
+        canPick: !state.answeredAt,
+      }
     : view(callOf(phone));
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
@@ -112,6 +145,7 @@ const publish = () => {
   for (const call of calls.values()) {
     planFollowUps(call);
     armReplyTimer(call);
+    namePlace(call);
   }
   for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
 };
@@ -432,6 +466,13 @@ const routes = {
     call.log.push({ who: 'user', text: `emergency: ${emergency_type}${call.location ? ', location shared' : ''}` });
     publish();
   },
+  // The operator chooses whom to take. Only until a call is picked up: nobody is left in the middle of one.
+  'POST /pick': ({ id }) => {
+    const call = [...calls.values()].find((waiting) => waiting.id === id);
+    if (!call || state.answeredAt) return;
+    state = call;
+    publish();
+  },
   'POST /accept': (_, __, ___, operator) => {
     if (state.status !== 'ringing') return;
     if (operator) acceptedBy.set(state, operator);
@@ -626,6 +667,7 @@ const STAFF_PAGES = new Set([
 ]);
 const STAFF_CALLS = new Set([
   '/accept',
+  '/pick',
   '/ask',
   '/talk',
   '/decision',
