@@ -508,6 +508,13 @@
   flex: 1;
   background: var(--ink-3);
 }
+.actions .done {
+  flex: 2;
+  background: #1f5fd0;
+}
+.actions [hidden] {
+  display: none;
+}
 .actions button:disabled {
   opacity: 0.4;
   cursor: default;

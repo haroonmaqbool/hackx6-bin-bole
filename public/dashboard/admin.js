@@ -1,8 +1,8 @@
-// The sample records are generated locally and never enter the call server.
+// The sample records are generated locally and never enter the call server. Real calls are added on top of them.
 const hour = 3600000;
 const now = Date.now();
-const open = (r) => ['ringing', 'active'].includes(r.status);
-const decided = (r) => ['approved', 'rejected'].includes(r.status);
+const open = (r) => ['preparing', 'ringing', 'active'].includes(r.status); // pending: nobody has decided yet
+const decided = (r) => ['approved', 'rejected', 'resolved'].includes(r.status);
 const timeStamp = (t) =>
   new Date(t).toLocaleString('en-GB', {
     timeZone: 'Asia/Karachi',
@@ -26,7 +26,11 @@ function fixtures() {
       const n = rows.length,
         startedAt = now - (i * 6 + rnd() * 6) * hour;
       const status =
-        n < 9 ? (n < 3 ? 'ringing' : 'active') : rnd() < 0.82 ? 'approved' : rnd() < 0.6 ? 'rejected' : 'ended';
+        n < 9
+          ? n < 3 ? 'ringing' : 'active'
+          : rnd() < 0.82
+            ? n < 21 ? 'approved' : 'resolved' // help for the older ones has long arrived
+            : rnd() < 0.6 ? 'rejected' : 'ended';
       const type = [
         'medical',
         'medical',
@@ -48,6 +52,7 @@ function fixtures() {
       ][n % 5];
       rows.push({
         id: 'S-' + (9800 - n),
+        sample: true,
         startedAt,
         status,
         type,
@@ -62,7 +67,7 @@ function fixtures() {
 const sampleRows = fixtures();
 let live = [],
   sample = true,
-  explicit = false,
+  offline = false,
   percent = false,
   page = 0,
   records = [],
@@ -102,16 +107,18 @@ function breakdown() {
     .join('');
   $('breakdown').textContent = percent ? 'Show count' : 'Show %';
 }
-function render() {
+// keep: new data arrived while someone is looking, so their page and map view stay where they are.
+function render(keep = false) {
   $('sample').setAttribute('aria-pressed', sample);
   $('actual').setAttribute('aria-pressed', !sample);
   $('caption').textContent = sample
-    ? 'Sample reports from across Lahore. Switch to demo activity for your calls.'
-    : 'Demo activity · Current call and up to 100 recent sessions since server start.';
+    ? 'Made-up sample reports from across Lahore' + (live.length ? ', plus ' + live.length + (live.length === 1 ? ' real call.' : ' real calls.') : '. Real calls are added as they come in.')
+    : 'Real calls only · Current call and up to 100 recent sessions since server start.';
+  if (offline) $('caption').textContent += ' Disconnected: showing the last known calls.';
   const days = Number($('period').value),
     span = days * 24 * hour,
-    until = sample ? now : Date.now();
-  records = (sample ? sampleRows : live).filter((r) => r.startedAt > until - span);
+    until = Date.now();
+  records = (sample ? [...live, ...sampleRows] : live).filter((r) => r.startedAt > until - span);
   const count = records.length,
     n = days === 7 ? 28 : days === 1 ? 24 : 30;
   const bins = bucket(records, n, span, until),
@@ -140,9 +147,21 @@ function render() {
       '</div>'
     );
   }
+  const undecided = records.filter((r) => r.status === 'ended');
+  $('statuses').innerHTML = [
+    ['Pending', open, 'Waiting for a decision'],
+    ['Approved', (r) => r.status === 'approved', 'Help approved, not there yet'],
+    ['Declined', (r) => r.status === 'rejected', 'No help sent'],
+    ['Resolved', (r) => r.status === 'resolved', 'Help arrived, call closed'],
+  ]
+    .map(([label, test, note]) => {
+      const n = records.filter(test).length;
+      return `<article><h3>${label}</h3><div class="value"><strong>${n}</strong><span>${share(n, count)}</span></div><p>${note}</p></article>`;
+    })
+    .join('');
   const meter = (v, t) => `<progress value="${v}" max="${t || 1}"></progress>`;
   $('targets').innerHTML = [
-    ['Open sessions', records.filter(open).length, 'Awaiting a decision', spark(records.filter(open))],
+    ['Ended early', undecided.length, 'Closed before a decision', spark(undecided)],
     ['People flagged', flags, flagged.length + ' sessions with flags', spark(flagged)],
     [
       '30s answer goal',
@@ -157,17 +176,17 @@ function render() {
         `<article><h3>${label}</h3><div class="value"><strong>${num}</strong>${viz}</div><p>${note}</p></article>`,
     )
     .join('');
-  filter();
+  filter(keep);
 }
-function filter() {
+function filter(keep = false) {
   const f = $('filter').value;
   visible = records.filter((r) => !f || (f === 'open' ? open(r) : f === 'flags' ? r.flags > 0 : r.status === f));
   if (!points(visible).some(r=>r.type===category)) category='';
-  refreshMap();
-  page = 0;
+  refreshMap(keep);
+  page = keep ? Math.min(page, Math.max(0, Math.ceil(visible.length / 5) - 1)) : 0;
   list();
 }
-function refreshMap() {
+function refreshMap(keep = false) {
   const located=points(visible);
   $('legend').replaceChildren();
   for(const k of Object.keys(names)){
@@ -184,7 +203,7 @@ function refreshMap() {
   const summary=document.createElement('small');
   summary.textContent=mapped().length+' of '+visible.length+' reports mapped'+(category?' · '+names[category][0]+' only':'');
   $('legend').append(summary);
-  fit();
+  if (!keep) fit();
   paintReports();
 }
 
@@ -251,7 +270,7 @@ function list() {
   for (const r of visible.slice(page * 5, page * 5 + 5)) {
     const row = document.createElement('button');
     row.className = 'item';
-    row.innerHTML = `<span class="tile ${r.type}">${icon(r.type)}</span><span>${names[r.type][0]}<small>${timeStamp(r.startedAt)}</small></span>
+    row.innerHTML = `<span class="tile ${r.type}">${icon(r.type)}</span><span>${names[r.type][0]}<small>${timeStamp(r.startedAt)}${sample && !r.sample ? ' · <span class="realCall">Real call</span>' : ''}</small></span>
       <span class="flagCount">${r.flags ? icon('flag') + ' ' + r.flags : ''}</span><span class="badge ${r.status}">${statusLabel[r.status]}</span>›`;
     row.onclick = () => detail(r);
     $('list').append(row);
@@ -265,10 +284,10 @@ function list() {
 }
 function detail(r) {
   $('record').innerHTML = `<h2>${names[r.type][0]} · ${statusLabel[r.status]}</h2>
-    <p>${sample ? 'Sample' : 'Demo'} session · ${r.id.slice(0, 8)}</p><p>${timeStamp(r.startedAt)} PKT</p>
+    <p>${r.sample ? 'Sample' : 'Real'} session · ${r.id.slice(0, 8)}</p><p>${timeStamp(r.startedAt)} PKT</p>
     <p>${r.answeredAt ? 'Answered in ' + Math.round((r.answeredAt - r.startedAt) / 1000) + ' seconds' : 'No answer recorded'}</p>
     <p>People flagged · ${r.flags}</p>${r.point ? '<button id="focusMap">Show on map</button>' : 'Location unavailable'}
-    ${!sample && !r.endedAt ? '<a href="operator.html">Open operator view ↗</a>' : ''}`;
+    ${!r.sample && !r.endedAt ? '<a href="operator.html">Open operator view ↗</a>' : ''}`;
   if (r.point)
     $('focusMap').onclick = () => {
       $('detail').close();
@@ -279,12 +298,10 @@ function detail(r) {
   $('detail').showModal();
 }
 $('sample').onclick = () => {
-  explicit = true;
   sample = true;
   render();
 };
 $('actual').onclick = () => {
-  explicit = true;
   sample = false;
   render();
 };
@@ -292,8 +309,8 @@ $('breakdown').onclick = () => {
   percent = !percent;
   breakdown();
 };
-$('period').onchange = render;
-$('filter').onchange = filter;
+$('period').onchange = () => render();
+$('filter').onchange = () => filter();
 $('fit').onclick = ()=>{category='';refreshMap()};
 $('prev').onclick = () => {
   page--;
@@ -320,10 +337,13 @@ async function refresh() {
     if (previous === key) return;
     previous = key;
     live = data;
-    if (!explicit && live.length) sample = false;
-    if (!sample) render();
+    offline = false;
+    render(true);
   } catch {
-    if (!sample) $('caption').textContent = 'Disconnected · Showing last available activity.';
+    if (!offline) {
+      offline = true;
+      render(true);
+    }
     previous = null;
   }
 }

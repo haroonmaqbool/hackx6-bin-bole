@@ -136,11 +136,13 @@ $('mute').onclick = () => {
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
 // Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
-$('newCall').onclick = $('endCall').onclick = () => {
+const hangUp = (path) => () => {
   speaker.stop();
   retellCall?.end();
-  post('/reset');
+  post(path);
 };
+$('newCall').onclick = $('endCall').onclick = hangUp('/reset');
+$('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
@@ -283,6 +285,7 @@ function render(call) {
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
   $('endCall').hidden = call.status === 'idle';
+  $('resolve').hidden = call.status !== 'approved';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
   renderPhoto(call);

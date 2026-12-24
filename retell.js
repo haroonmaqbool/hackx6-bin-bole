@@ -99,6 +99,8 @@ export function attachRetell(server, handlers) {
         sendJson({ response_type: 'agent_interrupt', interrupt_id: ++interruptId, content, content_complete: true }),
     };
     sendJson({ response_type: 'config', config: { auto_reconnect: true, call_details: false } });
+    // Anyone can open this address, so nothing that arrives may stop the server.
+    ws.on('error', (e) => console.error('retell socket:', e.message));
     ws.on('message', (raw) => {
       let event;
       try {
@@ -106,11 +108,12 @@ export function attachRetell(server, handlers) {
       } catch {
         return;
       }
-      if (event.interaction_type === 'ping_pong') sendJson({ response_type: 'ping_pong', timestamp: event.timestamp });
-      else if (event.interaction_type === 'reminder_required')
+      if (event?.interaction_type === 'ping_pong') sendJson({ response_type: 'ping_pong', timestamp: event.timestamp });
+      else if (event?.interaction_type === 'reminder_required')
         line.respond(event.response_id, ''); // stay quiet
-      else if (event.interaction_type === 'response_required') {
-        const said = event.transcript.findLast((u) => u.role === 'user')?.content?.trim() ?? '';
+      else if (event?.interaction_type === 'response_required') {
+        const lines = Array.isArray(event.transcript) ? event.transcript : [];
+        const said = String(lines.findLast((u) => u?.role === 'user')?.content ?? '').trim();
         handlers.onTurn(said, line, event.response_id);
       }
     });

@@ -95,6 +95,7 @@ const statusLabel = {
   active: 'On call',
   approved: 'Approved',
   rejected: 'Declined',
+  resolved: 'Resolved',
   ended: 'Ended',
   idle: 'Standby',
 };

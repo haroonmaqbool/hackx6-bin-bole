@@ -555,6 +555,14 @@ progress::-webkit-progress-value {
   background: #dff0e9;
   color: #245f4d;
 }
+.resolved {
+  background: #e3ebfb;
+  color: #1f4f9e;
+}
+.realCall {
+  color: #ae4121;
+  font-weight: 750;
+}
 .flagCount {
   font-size: 12px;
   gap: 4px;

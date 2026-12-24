@@ -150,6 +150,7 @@ sequenceDiagram
 | `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start |
 | `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                             |
 | `POST /decision`           | operator   | Approve or reject help                                                                  |
+| `POST /resolve`            | operator   | Help arrived: keeps the summary as resolved and deletes the rest of the call            |
 | `POST /mode`               | operator   | `live` or `fixed`                                                                       |
 | `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)              |
 | `POST /reset`              | operator   | End call, or New call                                                                   |

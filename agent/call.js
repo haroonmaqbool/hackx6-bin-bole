@@ -35,6 +35,8 @@ export const newState = () => ({
 const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
 // Help is approved or rejected only by someone who has picked up and heard what happened.
 export const canDecide = onTheLine;
+// Only help that was approved can have arrived.
+export const canResolve = (state) => state.status === 'approved';
 
 // Put the next question on the user's screen: the operator's first, then what the photo raised, then
 // the dispatcher's list.

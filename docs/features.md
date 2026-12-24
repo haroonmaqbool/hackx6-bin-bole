@@ -53,7 +53,9 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 **One design:** "Open demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
 
-**City overview:** reports over time. It opens on sample data, labelled as such, and never holds transcripts or exact places.
+**City overview:** reports over time, and how many are pending, approved, declined and resolved. It opens on sample data, labelled as such, with real calls added on top within a few seconds. It never holds transcripts or exact places.
+
+**Resolved:** once help is approved, the operator can press "Mark resolved". The call closes, its rough summary stays in the city overview, and its exact place, photo, answers and conversation are deleted from the server's memory.
 
 ## 15. The operator's instructions
 

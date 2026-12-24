@@ -46,10 +46,11 @@ function summary(call) {
     flags: flags.length,
   };
 }
-function archive() {
+function archive(outcome) {
   if (!state.id) return;
   const item = summary(state);
-  if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
+  if (outcome) item.status = outcome;
+  else if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
   history.unshift({ ...item, endedAt: Date.now() });
   history.length = Math.min(history.length, 100);
 }
@@ -295,6 +296,15 @@ function answerCall() {
   return speak([agent.situation(state)]); // fixed words: no AI to wait for, and always the same greeting
 }
 
+// The call is over. Only its summary is kept: the exact place, photo, answers and conversation go with the state.
+function closeCall(outcome) {
+  archive(outcome);
+  clearTimeout(waitTimer);
+  clearTimeout(replyTimer);
+  state = agent.newState();
+  publish();
+}
+
 // One turn of a Retell call: run the operator's words through the same agent, collect what it says,
 // and send that back as this turn's reply (empty if it stays quiet).
 async function retellTurn(line, id, run) {
@@ -404,6 +414,10 @@ const routes = {
     dispatchHelp();
     publish();
   },
+  // Help arrived.
+  'POST /resolve': () => {
+    if (agent.canResolve(state)) closeCall('resolved');
+  },
   // The user has seen the operator's message.
   'POST /read': async () => {
     if (!state.message || state.message.read) return;
@@ -434,13 +448,7 @@ const routes = {
     if (MODES.includes(m)) mode = m;
     return { mode };
   },
-  'POST /reset': () => {
-    archive();
-    clearTimeout(waitTimer);
-    clearTimeout(replyTimer);
-    state = agent.newState();
-    publish();
-  },
+  'POST /reset': () => closeCall(),
 };
 
 function readBody(req, limit = 5e6) {
@@ -502,9 +510,10 @@ function findFile(pathname) {
 const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
 
 const server = createServer(async (req, res) => {
-  const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) =>
     res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
+  if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
+  const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
