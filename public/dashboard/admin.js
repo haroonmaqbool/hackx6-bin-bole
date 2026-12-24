@@ -1,332 +1,454 @@
-// The sample records are generated locally and never enter the call server.
-const hour = 3600000;
-const now = Date.now();
-const open = (r) => ['ringing', 'active'].includes(r.status);
-const decided = (r) => ['approved', 'rejected'].includes(r.status);
-const timeStamp = (t) =>
-  new Date(t).toLocaleString('en-GB', {
-    timeZone: 'Asia/Karachi',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-const localHour = Number(
-  new Date().toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', hourCycle: 'h23' }),
-);
-$('greeting').textContent =
-  'Good ' + (localHour < 12 ? 'morning' : localHour < 17 ? 'afternoon' : 'evening') + ', Lahore.';
-function fixtures() {
+// The city overview: reports over time, by emergency, on the map and as a list.
+// The sample records are made here and never reach the call server.
+
+const SECOND = 1000;
+const HOUR = 3600 * SECOND;
+const DAY = 24 * HOUR;
+const LAHORE_TIME = 5 * HOUR; // ahead of UTC, all year
+const ANSWER_GOAL = 30 * SECOND;
+const openedAt = Date.now();
+
+const isOpen = (r) => ['preparing', 'ringing', 'active'].includes(r.status);
+const isDecided = (r) => ['approved', 'rejected'].includes(r.status);
+const answerTime = (r) => (r.answeredAt ? r.answeredAt - r.startedAt : null);
+
+const timeText = (t, options) => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', ...options });
+const dayText = (t) => timeText(t, { day: 'numeric', month: 'short' });
+const clockText = (t) => timeText(t, { hour: '2-digit', minute: '2-digit' });
+const momentText = (t) => `${dayText(t)}, ${clockText(t)}`;
+const secondsText = (ms) => (ms == null ? 'No data' : `${Math.round(ms / SECOND)} s`);
+const share = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : 'No data');
+const kindLabel = (type) => `<span class="kind" style="--type:${colors[type]}">${icon(type)}${names[type][0]}</span>`;
+const stateLabel = (status) => `<span class="state ${status}">${statusLabel[status]}</span>`;
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+// --- Sample data: 60 days, so that 30 days can be compared with the 30 before -----------------
+
+function sampleReports() {
   let seed = 321;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const rows = [];
-  for (let i = 0; i < 120; i++) {
-    const volume = [2, 4, 3, 1, 2, 5, 8, 6, 3, 1, 3, 7, 9, 6, 4, 2, 3, 4, 7, 10, 6, 3, 5, 7, 4, 2, 5, 8][i % 28];
-    for (let j = 0; j < volume; j++) {
-      const n = rows.length,
-        startedAt = now - (i * 6 + rnd() * 6) * hour;
-      const status =
-        n < 9 ? (n < 3 ? 'ringing' : 'active') : rnd() < 0.82 ? 'approved' : rnd() < 0.6 ? 'rejected' : 'ended';
-      const type = [
-        'medical',
-        'medical',
-        'medical',
-        'medical',
-        'accident',
-        'accident',
-        'accident',
-        'fire',
-        'fire',
-        'violence',
-      ][Math.floor(rnd() * 10)];
-      const center = [
-        [31.52, 74.35],
-        [31.49, 74.31],
-        [31.56, 74.32],
-        [31.48, 74.39],
-        [31.54, 74.38],
-      ][n % 5];
-      rows.push({
-        id: 'S-' + (9800 - n),
-        startedAt,
-        status,
-        type,
-        flags: rnd() < 0.22 ? 1 + Math.floor(rnd() * 3) : 0,
-        point: center.map((x) => x + (rnd() - 0.5) * 0.055),
-        answeredAt: status === 'ringing' ? null : startedAt + (4 + rnd() ** 2 * 44) * 1000,
-      });
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const perSixHours = [2, 4, 3, 1, 2, 5, 8, 6, 3, 1, 3, 7, 9, 6, 4, 2, 3, 4, 7, 10, 6, 3, 5, 7, 4, 2, 5, 8];
+  const mix = ['medical', 'medical', 'medical', 'medical', 'accident', 'accident', 'accident', 'fire', 'fire'];
+  const areas = [
+    [31.52, 74.35],
+    [31.49, 74.31],
+    [31.56, 74.32],
+    [31.48, 74.39],
+    [31.54, 74.38],
+  ];
+  const report = (startedAt, status) => ({
+    startedAt,
+    status,
+    type: random() < 0.1 ? 'violence' : mix[Math.floor(random() * mix.length)],
+    flags: random() < 0.22 ? 1 + Math.floor(random() * 3) : 0,
+    point: areas[Math.floor(random() * areas.length)].map((n) => n + (random() - 0.5) * 0.055),
+    answeredAt: status === 'ringing' ? null : startedAt + (4 + random() ** 2 * 44) * SECOND,
+  });
+  // A call is open for minutes, not hours.
+  const rows = [0.3, 1, 3, 6, 9, 14].map((minutes, i) =>
+    report(openedAt - minutes * 60 * SECOND, i < 2 ? 'ringing' : 'active'),
+  );
+  for (let i = 0; i < 240; i++) {
+    for (let j = 0; j < perSixHours[i % perSixHours.length]; j++) {
+      const status = random() < 0.82 ? 'approved' : random() < 0.6 ? 'rejected' : 'ended';
+      rows.push(report(openedAt - (i * 6 + 0.4 + random() * 5.6) * HOUR, status));
     }
   }
-  return rows.sort((a, b) => b.startedAt - a.startedAt);
+  rows.sort((a, b) => b.startedAt - a.startedAt);
+  return rows.map((row, i) => ({ id: `S-${9800 - i}`, ...row }));
 }
-const sampleRows = fixtures();
-let live = [],
-  sample = true,
-  explicit = false,
-  percent = false,
-  page = 0,
-  records = [],
-  visible = [];
-const map = dashboardMap('cityMap', { zoomControl: true }).map;
-const pins = L.layerGroup().addTo(map);
-const share = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
-const sum = (arr) => arr.reduce((a, b) => a + b, 0);
-const points = (rows) => rows.filter((r) => r.point);
-let category = "";
-const mapped = () => points(visible).filter(r => !category || r.type === category);
-const fit = () => {
-  if (mapped().length)
-    map.fitBounds(
-      mapped().map((r) => r.point),
-      { padding: [49, 53], maxZoom: 14, animate: false },
-    );
-  else map.setView(LAHORE, 11);
-};
-function bucket(rows, n, span, until) {
-  const bins = Array(n).fill(0);
-  for (const r of rows) bins[Math.max(0, Math.min(n - 1, n - 1 - Math.floor(((until - r.startedAt) * n) / span)))]++;
-  return bins;
+
+// --- What is shown ----------------------------------------------------------
+
+const sampleRows = sampleReports();
+let live = [];
+let sample = true;
+let chosen = false; // the person picked a source, so new demo calls no longer switch it
+let category = ''; // the emergency picked under the map
+let page = 0;
+let view = 'overview'; // which screen the menu opened
+const pageRows = () => (view === 'sessions' ? 15 : 8);
+let records = []; // in the period
+let visible = []; // of those, the ones the session filter lets through
+
+// Whole days in Lahore, today included, so that each day's label sits where the day begins.
+// The last 24 hours end with the current hour.
+function periodOf(days, now) {
+  const step = days === 1 ? HOUR : DAY;
+  const end = Math.ceil((now + LAHORE_TIME) / step) * step - LAHORE_TIME;
+  const bins = { 1: 24, 7: 28, 30: 30 }[days];
+  return { start: end - days * DAY, span: days * DAY, bins, now };
 }
-function breakdown() {
-  const groups = Object.keys(names)
-    .map((type) => [type, records.filter((r) => r.type === type).length])
-    .sort((a, b) => b[1] - a[1]);
-  $('types').innerHTML = groups
-    .map(
-      (
-        [type, count],
-        i,
-      ) => `<div><b>${names[type][0]}</b><strong>${percent ? share(count, records.length) : count}</strong>
-    <div class="tower"><div style="height:${(count / (groups[0][1] || 1)) * 100}%;--tone:${['#727ab9', '#929bcf', '#b1b8e1', '#cbd0ea'][i]}"></div></div></div>`,
-    )
-    .join('');
-  $('breakdown').textContent = percent ? 'Show count' : 'Show %';
-}
+const within = (rows, from, to) => rows.filter((r) => r.startedAt >= from && r.startedAt < to);
+
 function render() {
+  const days = Number($('period').value);
+  const all = sample ? sampleRows : live;
+  const period = periodOf(days, sample ? openedAt : Date.now());
+  records = within(all, period.start, period.start + period.span);
+  // The same part of the period before: a Tuesday noon is compared with the last one, not with a full day.
+  const before = within(all, period.start - period.span, period.now - period.span);
+
   $('sample').setAttribute('aria-pressed', sample);
   $('actual').setAttribute('aria-pressed', !sample);
   $('caption').textContent = sample
-    ? 'Sample reports from across Lahore. Switch to demo activity for your calls.'
-    : 'Demo activity · Current call and up to 100 recent sessions since server start.';
-  const days = Number($('period').value),
-    span = days * 24 * hour,
-    until = sample ? now : Date.now();
-  records = (sample ? sampleRows : live).filter((r) => r.startedAt > until - span);
-  const count = records.length,
-    n = days === 7 ? 28 : days === 1 ? 24 : 30;
-  const bins = bucket(records, n, span, until),
-    max = Math.max(1, ...bins);
-  $('count').textContent = count;
-  $('interval').textContent = days === 1 ? 'Hourly' : days === 7 ? 'Every 6 hours' : 'Daily';
-  $('plot').innerHTML = bins
-    .map((x, i) => {
-      const time = timeStamp(until - span + (i * span) / n);
-      const label = days === 1 ? time.slice(-5) : time.slice(0, 6);
-      return `<div tabindex="0" data-value="${x}" aria-label="${time}, ${x} reports"><div style="height:${((x ? Math.max(1, Math.round((x / max) * 14)) : 0) / 14) * 100}%"></div>${i % (days === 7 ? 4 : days === 1 ? 4 : 5) === 0 ? '<small>' + label + '</small>' : ''}</div>`;
-    })
-    .join('');
-  breakdown();
-  const answered = records.filter((r) => r.answeredAt);
-  const onTime = answered.filter((r) => r.answeredAt - r.startedAt <= 30000).length;
-  const decisions = records.filter(decided).length;
-  const flags = sum(records.map((r) => r.flags));
-  const flagged = records.filter((r) => r.flags);
-  function spark(rows) {
-    const values = bucket(rows, 12, span, until),
-      peak = Math.max(1, ...values);
-    return (
-      '<div class="spark" aria-hidden="true">' +
-      values.map((x) => `<i style="height:${Math.max(5, (100 * x) / peak)}%"></i>`).join('') +
-      '</div>'
-    );
-  }
-  const meter = (v, t) => `<progress value="${v}" max="${t || 1}"></progress>`;
-  $('targets').innerHTML = [
-    ['Open sessions', records.filter(open).length, 'Awaiting a decision', spark(records.filter(open))],
-    ['People flagged', flags, flagged.length + ' sessions with flags', spark(flagged)],
-    [
-      '30s answer goal',
-      share(onTime, answered.length),
-      onTime + ' of ' + answered.length + ' answered within 30s',
-      meter(onTime, answered.length),
-    ],
-    ['Decision rate', share(decisions, count), decisions + ' of ' + count + ' reviewed', meter(decisions, count)],
-  ]
-    .map(
-      ([label, num, note, viz]) =>
-        `<article><h3>${label}</h3><div class="value"><strong>${num}</strong>${viz}</div><p>${note}</p></article>`,
-    )
-    .join('');
+    ? 'Lahore. Sample data, made up for this demo.'
+    : 'Lahore. Demo calls since the server started, 100 at most.';
+  renderFigures(before, days === 1 ? '24 hours' : `${days} days`);
+  renderPlot(period, days);
+  renderTypes();
   filter();
 }
-function filter() {
-  const f = $('filter').value;
-  visible = records.filter((r) => !f || (f === 'open' ? open(r) : f === 'flags' ? r.flags > 0 : r.status === f));
-  if (!points(visible).some(r=>r.type===category)) category='';
-  refreshMap();
-  page = 0;
-  list();
-}
-function refreshMap() {
-  const located=points(visible);
-  $('legend').replaceChildren();
-  for(const k of Object.keys(names)){
-    const button=document.createElement('button');
-    button.type='button';
-    const count=located.filter(r=>r.type===k).length;
-    button.innerHTML=icon(k)+names[k][0]+' <b>'+count+'</b>';
-    button.setAttribute('aria-pressed',category===k);
-    button.style.setProperty('--type',colors[k]);
-    button.disabled=!count;
-    button.onclick=()=>{category=category===k?'':k;refreshMap()};
-    $('legend').append(button);
-  }
-  const summary=document.createElement('small');
-  summary.textContent=mapped().length+' of '+visible.length+' reports mapped'+(category?' · '+names[category][0]+' only':'');
-  $('legend').append(summary);
-  fit();
-  paintReports();
+
+function renderFigures(before, length) {
+  const measure = (rows) => {
+    const times = rows.map(answerTime).filter((t) => t != null);
+    return {
+      times,
+      quick: times.filter((t) => t <= ANSWER_GOAL).length,
+      middle: median(times),
+      decided: rows.filter(isDecided).length,
+    };
+  };
+  const [is, was] = [measure(records), measure(before)];
+  // Compared only when there is something to compare with.
+  const change = (difference, unit = '') => {
+    if (!before.length || !Number.isFinite(difference)) return '';
+    const n = Math.round(difference);
+    return n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}${unit} vs previous ${length}` : `Same as previous ${length}`;
+  };
+  const points = (part, whole, oldPart, oldWhole) =>
+    change(whole && oldWhole ? (part / whole - oldPart / oldWhole) * 100 : NaN, ' pts');
+  const countOf = (status) => records.filter((r) => r.status === status).length;
+  const [ringing, talking, preparing] = ['ringing', 'active', 'preparing'].map(countOf);
+  const openNote = [ringing && `${ringing} ringing`, talking && `${talking} on call`, preparing && `${preparing} answering pictures`];
+  const flagged = records.filter((r) => r.flags);
+  const seconds = is.middle != null && was.middle != null ? (is.middle - was.middle) / SECOND : NaN;
+
+  $('figures').innerHTML = [
+    ['Reports', records.length, change(records.length - before.length)],
+    ['Open now', ringing + talking + preparing, openNote.filter(Boolean).join(', ') || 'Nobody is waiting', ringing],
+    [
+      'Answered within 30 s',
+      share(is.quick, is.times.length),
+      points(is.quick, is.times.length, was.quick, was.times.length) || `${is.quick} of ${is.times.length} calls`,
+    ],
+    ['Median answer time', secondsText(is.middle), change(seconds, ' s') || 'Goal: 30 s'],
+    ['Decision made', share(is.decided, records.length), `${is.decided} of ${records.length} sessions`],
+    [
+      'People flagged',
+      flagged.reduce((total, r) => total + r.flags, 0),
+      `In ${flagged.length} session${flagged.length === 1 ? '' : 's'}`,
+    ],
+  ]
+    .map(
+      ([label, value, note, waiting]) =>
+        `<div class="${waiting ? 'waiting' : ''}"><dt>${label}</dt><dd>${value}</dd><p>${note}</p></div>`,
+    )
+    .join('');
 }
 
-// Merge close screen positions until badges no longer collide. The original coordinates
-// remain untouched, including multiple archived reports at the same rounded location.
-function paintReports(){
-  pins.clearLayers();
-  const groups=mapped().map(r=>({rows:[r],p:map.project(r.point)}));
-  let again=true;
-  while(again){
-    again=false;
-    for(let i=0;i<groups.length;i++){
-      const g=groups[i];
-      for(let j=groups.length-1;j>i;j--){
-        const other=groups[j];
-        if(g.p.distanceTo(other.p)>49)continue;
-        const n=g.rows.length, m=other.rows.length;
-        g.p=g.p.multiplyBy(n).add(other.p.multiplyBy(m)).divideBy(n+m);
-        g.rows.push(...other.rows);
-        groups.splice(j,1);again=true;
-      }
-    }
-  }
-  for(const {rows,p} of groups){
-    const single=rows.length===1;
-    const label=single?names[rows[0].type][0]+' · '+statusLabel[rows[0].status]:rows.length+' reports';
-    const size=single?33:rows.length>=10?48:41;
-    let percent=0;
-    const segments=Object.keys(names).flatMap(type=>{
-      const n=rows.filter(r=>r.type===type).length;
-      if(!n)return [];
-      const start=percent;
-      percent+=n/rows.length*100;
-      return [colors[type]+' '+start+'% '+percent+'%'];
-    });
-    const paint=single?colors[rows[0].type]:'conic-gradient('+segments.join(',')+')';
-    const symbol=L.divIcon({className:'incidentSymbol',iconSize:[size,size],
-      html:'<span style="--ring:'+paint+'" class="'+(single?'individual':'grouped')+'"><b>'+(single?icon(rows[0].type):rows.length)+'</b></span>'});
-    const marker=L.marker(map.unproject(p),{icon:symbol,title:label,riseOnHover:true}).addTo(pins);
-    marker.getElement().setAttribute('aria-label',label);
-    marker.on('click',()=>{
-      if(single)return detail(rows[0]);
-      const bounds=L.latLngBounds(rows.map(r=>r.point));
-      if(map.getZoom()>=map.getMaxZoom()||bounds.getNorthEast().equals(bounds.getSouthWest())){
-        $('record').innerHTML='<h2>'+label+' in this area</h2>';
-        for(const r of rows){
-          const button=document.createElement('button');
-          button.textContent=names[r.type][0]+' · '+timeStamp(r.startedAt);
-          button.onclick=()=>detail(r);
-          $('record').append(button);
-        }
-        $('detail').showModal();
-      }else{
-        const zoom=map.getBoundsZoom(bounds,false,[115,120]);
-        map.setView(bounds.getCenter(),Math.max(map.getZoom()+1,zoom),{animate:false});
-      }
-    });
-  }
+// A round number of reports for each line: 1, 2, 5, 10, 20, 50…
+function lineStep(most) {
+  const rough = Math.max(1, most / 4);
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].map((n) => n * ten).find((n) => n >= rough);
 }
-map.on('zoomend',paintReports);
-map.on('layoutchange',fit);
-function list() {
-  $('list').replaceChildren();
-  for (const r of visible.slice(page * 5, page * 5 + 5)) {
-    const row = document.createElement('button');
-    row.className = 'item';
-    row.innerHTML = `<span class="tile ${r.type}">${icon(r.type)}</span><span>${names[r.type][0]}<small>${timeStamp(r.startedAt)}</small></span>
-      <span class="flagCount">${r.flags ? icon('flag') + ' ' + r.flags : ''}</span><span class="badge ${r.status}">${statusLabel[r.status]}</span>›`;
-    row.onclick = () => detail(r);
-    $('list').append(row);
+
+function renderPlot({ start, span, bins, now }, days) {
+  const width = span / bins;
+  const counts = Array(bins).fill(0);
+  for (const r of records) counts[Math.floor((r.startedAt - start) / width)] += 1;
+  const step = lineStep(Math.max(...counts));
+  const top = Math.max(1, Math.ceil(Math.max(...counts) / step)) * step;
+  const lines = [];
+  for (let n = 0; n <= top; n += step) lines.push(`<div class="line" style="--at:${(n / top) * 100}%"><span>${n}</span></div>`);
+
+  const every = { 1: 4, 7: 4, 30: 5 }[days];
+  const slots = counts.map((count, i) => {
+    const from = start + i * width;
+    const when = days === 30 ? dayText(from) : `${dayText(from)}, ${clockText(from)} to ${clockText(from + width)}`;
+    const tip = from > now ? `${when}: still to come` : `${when}: ${count} report${count === 1 ? '' : 's'}`;
+    const label = days === 1 ? clockText(from) : dayText(from);
+    const small = i % every ? '' : `<small class="${i % (every * 2) ? '' : 'wide'}">${label}</small>`;
+    return `<div class="slot" data-tip="${tip}"><div style="height:${(count / top) * 100}%"></div>${small}</div>`;
+  });
+  $('plot').innerHTML = lines.join('') + slots.join('');
+  $('interval').textContent = { 1: 'Each hour', 7: 'Every 6 hours', 30: 'Each day' }[days];
+  const busiest = counts.indexOf(Math.max(...counts));
+  $('plot').setAttribute(
+    'aria-label',
+    records.length
+      ? `${records.length} reports. Busiest: ${momentText(start + busiest * width)}, with ${counts[busiest]}.`
+      : 'No reports in this period.',
+  );
+}
+
+function renderTypes() {
+  const rows = Object.keys(names)
+    .map((type) => ({ type, of: records.filter((r) => r.type === type) }))
+    .sort((a, b) => b.of.length - a.of.length);
+  $('types').tBodies[0].innerHTML = rows
+    .map(({ type, of }) => {
+      const part = share(of.length, records.length);
+      const middle = median(of.map(answerTime).filter((t) => t != null));
+      return `<tr><td>${kindLabel(type)}</td><td class="number">${of.length}</td>
+        <td class="number">${part}<span class="share" style="--part:${records.length ? part : '0%'}"></span></td>
+        <td class="number">${secondsText(middle)}</td></tr>`;
+    })
+    .join('');
+}
+
+// --- Sessions ----------------------------------------------------------------
+
+function filter() {
+  const wanted = $('filter').value;
+  const passes = { '': () => true, open: isOpen, flags: (r) => r.flags > 0 }[wanted] ?? ((r) => r.status === wanted);
+  visible = records.filter(passes);
+  page = 0;
+  renderList();
+  renderMap();
+}
+
+function renderList() {
+  const from = page * pageRows();
+  const rows = visible.slice(from, from + pageRows());
+  const body = $('list').tBodies[0];
+  body.innerHTML = rows
+    .map(
+      (r) => `<tr><td><button aria-label="Open ${names[r.type][0]}, ${momentText(r.startedAt)}">${kindLabel(r.type)}</button></td>
+        <td>${momentText(r.startedAt)}</td><td class="number">${r.answeredAt ? secondsText(answerTime(r)) : 'Not yet'}</td>
+        <td class="number">${r.flags || ''}</td><td>${stateLabel(r.status)}</td></tr>`,
+    )
+    .join('');
+  [...body.rows].forEach((row, i) => (row.onclick = () => showSession(rows[i])));
+  if (!rows.length) {
+    const why = sample || live.length ? 'No sessions match. Try a longer period or another filter.' : 'No calls yet. Start one from the caller phone and it appears here.';
+    body.innerHTML = `<tr><td colspan="5">${why}</td></tr>`;
   }
-  if (!visible.length) $('list').textContent = 'No matching sessions in this period.';
-  $('range').textContent = visible.length
-    ? page * 5 + 1 + '–' + Math.min(visible.length, page * 5 + 5) + ' of ' + visible.length
-    : '0 sessions';
+  $('range').textContent = rows.length ? `${from + 1} to ${from + rows.length} of ${visible.length}` : '';
   $('prev').disabled = page === 0;
-  $('next').disabled = (page + 1) * 5 >= visible.length;
+  $('next').disabled = from + pageRows() >= visible.length;
+  $('download').disabled = !visible.length;
 }
-function detail(r) {
-  $('record').innerHTML = `<h2>${names[r.type][0]} · ${statusLabel[r.status]}</h2>
-    <p>${sample ? 'Sample' : 'Demo'} session · ${r.id.slice(0, 8)}</p><p>${timeStamp(r.startedAt)} PKT</p>
-    <p>${r.answeredAt ? 'Answered in ' + Math.round((r.answeredAt - r.startedAt) / 1000) + ' seconds' : 'No answer recorded'}</p>
-    <p>People flagged · ${r.flags}</p>${r.point ? '<button id="focusMap">Show on map</button>' : 'Location unavailable'}
-    ${!sample && !r.endedAt ? '<a href="operator.html">Open operator view ↗</a>' : ''}`;
+
+function showSession(r) {
+  const facts = [
+    ['Session', r.id.slice(0, 8)],
+    ['Started', `${momentText(r.startedAt)} PKT`],
+    ['Answered in', r.answeredAt ? secondsText(answerTime(r)) : 'Not yet'],
+    ['People flagged', r.flags],
+    ['Status', stateLabel(r.status)],
+  ];
+  $('record').innerHTML = `<h2>${kindLabel(r.type)}</h2>
+    <dl>${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <div class="controls">${r.point ? '<button class="plain" id="focusMap">Show on map</button>' : ''}
+    ${!sample && isOpen(r) ? '<a class="plain" href="/operator.html">Open operator desk</a>' : ''}</div>`;
   if (r.point)
     $('focusMap').onclick = () => {
       $('detail').close();
-      if(category&&category!==r.type){category='';refreshMap()}
-      $('coverage').scrollIntoView({ block: 'center' });
-      map.setView(r.point, 15);
+      if (category && category !== r.type) category = '';
+      renderMap();
+      if (!mapIsShown()) {
+        history.pushState(null, '', '#/map');
+        openView();
+      }
+      $('coverage').scrollIntoView({ block: 'nearest' });
+      map.setView(r.point, 15, { animate: false });
     };
+  if (!$('detail').open) $('detail').showModal();
+}
+
+function download() {
+  const head = ['session', 'emergency', 'started', 'answered_in_seconds', 'people_flagged', 'status'];
+  const rows = visible.map((r) => [
+    r.id,
+    names[r.type][0],
+    new Date(r.startedAt).toISOString(),
+    r.answeredAt ? Math.round(answerTime(r) / SECOND) : '',
+    r.flags,
+    statusLabel[r.status],
+  ]);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([[head, ...rows].join('\n')], { type: 'text/csv' }));
+  link.download = `bin-bole-${sample ? 'sample' : 'demo'}-sessions.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// --- The map -------------------------------------------------------------------
+
+const map = dashboardMap('cityMap').map;
+const pins = L.layerGroup().addTo(map);
+const located = () => visible.filter((r) => r.point);
+const mapped = () => located().filter((r) => !category || r.type === category);
+
+const mapIsShown = () => map.getContainer().offsetParent !== null;
+
+function fit() {
+  if (!mapIsShown()) return; // it has no size yet: openView fits it once it is on the screen
+  const points = mapped().map((r) => r.point);
+  if (points.length) map.fitBounds(points, { padding: [40, 40], maxZoom: 14, animate: false });
+  else map.setView(LAHORE, 11, { animate: false });
+}
+
+function renderMap() {
+  const all = located();
+  if (!all.some((r) => r.type === category)) category = '';
+  $('legend').replaceChildren(
+    ...Object.keys(names).map((type) => {
+      const count = all.filter((r) => r.type === type).length;
+      const button = document.createElement('button');
+      button.innerHTML = `${icon(type)}${names[type][0]} ${count}`;
+      button.style.setProperty('--type', colors[type]);
+      button.setAttribute('aria-pressed', category === type);
+      button.disabled = !count;
+      button.onclick = () => {
+        category = category === type ? '' : type;
+        renderMap();
+      };
+      return button;
+    }),
+  );
+  const note = document.createElement('small');
+  note.textContent = `${mapped().length} of ${visible.length} on the map`;
+  $('legend').append(note);
+  fit();
+  drawPins();
+}
+
+// Reports whose marks would touch become one mark with their number. Their places are not changed.
+const TOUCHING = 46; // pixels
+function groupsOnScreen() {
+  const groups = mapped().map((r) => ({ rows: [r], at: map.project(r.point) }));
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = groups.length - 1; j > i; j--) {
+        const [a, b] = [groups[i], groups[j]];
+        if (a.at.distanceTo(b.at) > TOUCHING) continue;
+        const total = a.rows.length + b.rows.length;
+        a.at = a.at.multiplyBy(a.rows.length).add(b.at.multiplyBy(b.rows.length)).divideBy(total);
+        a.rows.push(...b.rows);
+        groups.splice(j, 1);
+        merged = true;
+      }
+    }
+  }
+  return groups;
+}
+
+function drawPins() {
+  pins.clearLayers();
+  for (const { rows, at } of groupsOnScreen()) {
+    const [first] = rows;
+    const single = rows.length === 1;
+    const label = single ? `${names[first.type][0]}, ${statusLabel[first.status]}` : `${rows.length} reports`;
+    const size = single ? 32 : Math.min(48, 30 + Math.round(Math.sqrt(rows.length) * 3));
+    const paint = single || category ? colors[first.type] : '#345061';
+    const html = `<span style="--paint:${paint}">${single ? icon(first.type) : rows.length}</span>`;
+    const symbol = L.divIcon({ className: 'incidentSymbol', iconSize: [size, size], html });
+    const marker = L.marker(map.unproject(at), { icon: symbol, title: label, riseOnHover: true }).addTo(pins);
+    marker.getElement().setAttribute('aria-label', label);
+    marker.on('click', () => (single ? showSession(first) : openGroup(rows)));
+  }
+}
+
+function openGroup(rows) {
+  const bounds = L.latLngBounds(rows.map((r) => r.point));
+  const oneSpot = bounds.getNorthEast().equals(bounds.getSouthWest());
+  if (!oneSpot && map.getZoom() < map.getMaxZoom()) {
+    const zoom = map.getBoundsZoom(bounds, false, [80, 80]);
+    return map.setView(bounds.getCenter(), Math.max(map.getZoom() + 1, zoom), { animate: false });
+  }
+  $('record').innerHTML = `<h2>${rows.length} reports in this area</h2>`;
+  for (const r of rows) {
+    const button = document.createElement('button');
+    button.className = 'plain pick';
+    button.innerHTML = `${kindLabel(r.type)}${momentText(r.startedAt)}`;
+    button.onclick = () => showSession(r);
+    $('record').append(button);
+  }
   $('detail').showModal();
 }
-$('sample').onclick = () => {
-  explicit = true;
-  sample = true;
+// A click on the map itself opens it full size. Marks and buttons keep their own clicks, and a drag is not a click.
+map.on('click', () => {
+  const box = map.getContainer();
+  if (!box.closest('dialog')) box.querySelector('.mapExpand').click();
+});
+map.on('zoomend', drawPins);
+map.on('layoutchange', fit);
+
+// --- Buttons and live data -------------------------------------------------------
+
+const choose = (useSample) => () => {
+  chosen = true;
+  sample = useSample;
   render();
 };
-$('actual').onclick = () => {
-  explicit = true;
-  sample = false;
-  render();
-};
-$('breakdown').onclick = () => {
-  percent = !percent;
-  breakdown();
-};
+$('sample').onclick = choose(true);
+$('actual').onclick = choose(false);
 $('period').onchange = render;
 $('filter').onchange = filter;
-$('fit').onclick = ()=>{category='';refreshMap()};
-$('prev').onclick = () => {
-  page--;
-  list();
+$('download').onclick = download;
+$('fit').onclick = () => {
+  category = '';
+  renderMap();
 };
-$('next').onclick = () => {
-  page++;
-  list();
+const turnPage = (by) => () => {
+  page += by;
+  renderList();
 };
-function nav() {
-  document
-    .querySelectorAll('nav a')
-    .forEach((a) => a.classList.toggle('selected', a.hash === (location.hash || '#overview')));
+$('prev').onclick = turnPage(-1);
+$('next').onclick = turnPage(1);
+
+// Each menu item opens a screen of its own. The address keeps it, so Back and a shared link work.
+const VIEWS = { overview: 'City overview', reports: 'Reports', map: 'Incident map', sessions: 'Sessions' };
+function openView() {
+  const wanted = location.hash.slice(2);
+  view = Object.hasOwn(VIEWS, wanted) ? wanted : 'overview';
+  document.body.dataset.view = view;
+  $('heading').textContent = VIEWS[view];
+  document.title = `Bin Bole · ${VIEWS[view]}`;
+  for (const link of document.querySelectorAll('nav a')) {
+    const here = link.hash === `#/${view}`;
+    link.classList.toggle('selected', here);
+    if (here) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  page = 0; // a screen of its own holds more rows
+  renderList();
+  map.invalidateSize({ animate: false }); // the map's box has a new size
+  fit();
+  drawPins();
+  window.scrollTo(0, 0);
 }
-window.onhashchange = nav;
-nav();
-let previous;
+window.onhashchange = openView;
+
+// Redrawn only when a call changed, so the page and the map stay still while someone reads them.
+let previous = '[]';
 async function refresh() {
   try {
-    const response = await fetch('activity', { cache: 'no-store' });
-    if (!response.ok) throw Error();
-    const data = await response.json();
-    const key = JSON.stringify(data) + Math.floor(Date.now() / 60000);
-    if (previous === key) return;
-    previous = key;
-    live = data;
-    if (!explicit && live.length) sample = false;
+    const response = await fetch('/dashboard/activity', { cache: 'no-store' });
+    if (!response.ok) throw Error('no activity');
+    const text = await response.text();
+    if (text === previous) return;
+    previous = text;
+    live = JSON.parse(text);
+    if (!chosen && live.length) sample = false;
     if (!sample) render();
   } catch {
-    if (!sample) $('caption').textContent = 'Disconnected · Showing last available activity.';
-    previous = null;
+    if (!sample) $('caption').textContent = 'No connection. Showing the last calls received.';
+    previous = ''; // draw again once it is back
   }
 }
 render();
+openView();
 refresh();
 setInterval(refresh, 4000);

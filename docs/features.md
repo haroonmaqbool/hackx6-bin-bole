@@ -47,13 +47,23 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 | Page                | Address                 |
 | ------------------- | ----------------------- |
-| Landing page        | `/home`                 |
+| Landing page        | `/` or `/home`          |
+| Caller's phone      | `/user.html`            |
 | Caller and operator | `/dashboard/`           |
 | City overview       | `/dashboard/admin.html` |
 
 **One design:** "Open demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
 
-**City overview:** reports over time. It opens on sample data, labelled as such, and never holds transcripts or exact places.
+**City overview:** for whoever runs the service. Each menu item is a screen of its own:
+
+- **Overview:** everything below on one page.
+- **Reports:** how many calls came in, how fast they were answered, and which emergencies they were.
+- **Map:** where they happened. Calls close together share one numbered mark. Click the mark to zoom in, or the map to see it full size.
+- **Sessions:** the list of calls. It can be filtered and saved as a CSV file.
+
+It opens on sample data, labelled as such. "Demo activity" shows the real calls since the server started, 100 at most. It never holds transcripts or exact places.
+
+**Change it:** `public/dashboard/admin.js` and `admin.css`.
 
 ## 15. The operator's instructions
 

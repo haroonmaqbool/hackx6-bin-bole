@@ -3,19 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <base href="/dashboard/">
   <title>Bin Bole — Emergency calls without speaking</title>
   <meta name="description" content="Explore Bin Bole, a picture-based emergency call prototype that speaks to a demo operator in Urdu.">
   <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
   <link rel="preload" href="/brand/Manrope.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="/dashboard/home.css">
 </head>
 <body>
 <div class="intro" id="start">
   <header class="frame">
-    <a href="home.html" class="wordmark"><img src="/brand/reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
+    <a href="/home" class="wordmark"><img src="/brand/reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
     <nav id="links"><a href="#steps">How it works</a><a href="#teams">For operators</a><a href="#answers">FAQ</a></nav>
-    <a href="./" class="launch">Open demo <span>↗</span></a>
+    <a href="/dashboard/" class="launch">Open demo <span>↗</span></a>
     <button id="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
   </header>
   <main class="frame hero">
@@ -23,7 +22,7 @@
       <div class="eyebrow"><span class="wave"></span>Picture-based emergency calls</div>
       <h1>Your voice,<br>even in<br><em>silence.</em></h1>
       <p>Tap a picture. Bin Bole speaks to an operator in Urdu and brings their questions back to you as pictures.</p>
-      <div class="cta"><a href="./" class="coral">Try the demo <i data-symbol="arrow"></i></a>
+      <div class="cta"><a href="/dashboard/" class="coral">Try the demo <i data-symbol="arrow"></i></a>
       <button class="listen"><span class="play"></span><span class="listenLabel">Hear the voice</span></button></div>
       <small>Prototype only · No emergency services are contacted.</small>
     </section>
@@ -80,18 +79,18 @@
   <div class="eyebrow">For operators</div>
   <div class="teamRow"><h2>A person makes<br>the <em>decision.</em></h2><p>The operator sees the caller’s answers, location flags and conversation together. Only the operator can approve or decline simulated help.</p></div>
   <div class="desks">
-    <a href="operator.html"><i data-icon="headset"></i><span>Operator desk<small>Join the current demo call</small></span><b>↗</b></a>
-    <a href="admin.html"><i data-symbol="grid"></i><span>City dashboard<small>Explore reports and response times</small></span><b>↗</b></a>
+    <a href="/operator.html"><i data-icon="headset"></i><span>Operator desk<small>Join the current demo call</small></span><b>↗</b></a>
+    <a href="/dashboard/admin.html"><i data-symbol="grid"></i><span>City dashboard<small>Explore reports and response times</small></span><b>↗</b></a>
   </div>
 </div></section>
 <section id="answers" class="frame section faq"><h2>Before you <em>try it.</em></h2><div>
   <details open><summary>Does this call an emergency service?</summary><p>No. Bin Bole is a prototype. A second browser plays the operator. If you need immediate help, contact your local emergency service directly.</p></details>
-  <details><summary>Can I try it with a friend?</summary><p>Open the <a href="./">caller view</a> and the <a href="operator.html" target="_blank" rel="noopener">operator desk</a> in two tabs on this server. Start the call, then accept with the microphone or text. This demo supports one shared call at a time.</p></details>
+  <details><summary>Can I try it with a friend?</summary><p>Open the <a href="/dashboard/">caller view</a> and the <a href="/operator.html" target="_blank" rel="noopener">operator desk</a> in two tabs on this server. Start the call, then accept with the microphone or text. This demo supports one shared call at a time.</p></details>
   <details><summary>Do I have to share my location?</summary><p>No. The preview never requests GPS. In the demo, you can call without sharing a location. If you choose to share, anyone viewing this shared session can see your pin. Use a sample location for testing.</p></details>
   <details><summary>What if I don’t know an answer?</summary><p>Choose “Not sure.” The assistant can tell the operator the answer is unknown. You can still send updates using pictures.</p></details>
 </div></section>
 <footer><div class="frame"><img src="/brand/reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore · HackX 2026</span><a href="#start">Back to top ↑</a></div></footer>
 <audio id="voice" preload="none"></audio>
 <div id="toast" role="status" hidden></div>
-<script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="art.js"></script><script src="home.js"></script>
+<script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="/dashboard/art.js"></script><script src="/dashboard/home.js"></script>
 </body></html>

@@ -2,105 +2,130 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <base href="/dashboard/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bin Bole · City overview</title>
     <link rel="icon" href="/brand/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/leaflet.css" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="/shared/shared.css" />
+    <link rel="stylesheet" href="/dashboard/admin.css" />
     <script src="/leaflet.js"></script>
     <script src="/shared/map.js"></script>
-    <title>Bin Bole · City overview</title>
   </head>
   <body class="city">
     <aside>
-      <a class="brand" href="home.html"><img src="/brand/logo.svg" alt="Bin Bole · بن بولے" width="136" height="54" /></a>
-      <small>City operations</small>
-      <nav>
-        <a href="#overview" class="selected"><i data-symbol="grid"></i>Overview</a>
-        <a href="#sessions"><i data-symbol="rows"></i>Sessions</a>
-        <a href="#coverage"><i data-symbol="map"></i>Map</a>
-        <a href="#targets"><i data-symbol="target"></i>Targets</a>
+      <a class="brand" href="/home"><img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48" /></a>
+      <nav aria-label="City overview">
+        <a href="#/overview"><i data-symbol="grid"></i>Overview</a>
+        <a href="#/reports"><i data-symbol="bars"></i>Reports</a>
+        <a href="#/map"><i data-symbol="map"></i>Map</a>
+        <a href="#/sessions"><i data-symbol="rows"></i>Sessions</a>
       </nav>
-      <div class="switches">
-        <a href="operator.html"><i data-icon="headset"></i>Operator <span>↗</span></a>
-        <a href="./"><i data-icon="phone"></i>Caller <span>↗</span></a>
-      </div>
+      <nav class="screens" aria-label="Other screens">
+        <a href="/operator.html"><i data-icon="headset"></i>Operator desk</a>
+        <a href="/crew.html"><i data-icon="ambulance"></i>Crew card</a>
+        <a href="/user.html"><i data-icon="phone"></i>Caller phone</a>
+      </nav>
     </aside>
-    <main id="overview">
+    <main>
       <header>
-        <span class="cityLabel"><i data-symbol="pin"></i> Lahore <span class="muted">/</span> City dashboard</span>
-        <div class="seg"><button id="sample">Sample data</button><button id="actual">Demo activity</button></div>
-      </header>
-      <div class="greet line">
         <div>
-          <h1 id="greeting">Lahore overview</h1>
+          <h1 id="heading">City overview</h1>
           <p id="caption"></p>
         </div>
-        <select id="period" aria-label="Reporting period">
-          <option value="7">Last 7 days</option>
-          <option value="1">Last 24 hours</option>
-          <option value="30">Last 30 days</option>
-        </select>
-      </div>
-      <div class="charts">
-        <article class="trend">
-          <div class="line">
+        <div class="controls">
+          <div class="source" role="group" aria-label="Data shown">
+            <button id="sample">Sample data</button><button id="actual">Demo activity</button>
+          </div>
+          <select id="period" aria-label="Reporting period">
+            <option value="1">Last 24 hours</option>
+            <option value="7" selected>Last 7 days</option>
+            <option value="30">Last 30 days</option>
+          </select>
+        </div>
+      </header>
+
+      <dl id="figures"></dl>
+
+      <div class="columns" id="reports">
+        <section>
+          <div class="heading">
             <h2>Reports over time</h2>
             <span id="interval"></span>
           </div>
-          <div class="total"><strong id="count"></strong> <span>reports</span></div>
-          <div id="plot"></div>
-        </article>
-        <article>
-          <div class="line">
-            <h2>Emergency breakdown</h2>
-            <button id="breakdown">Count</button>
-          </div>
-          <div id="types"></div>
-        </article>
+          <div id="plot" role="img"></div>
+        </section>
+        <section>
+          <div class="heading"><h2>By emergency</h2></div>
+          <table id="types">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th class="number">Reports</th>
+                <th class="number">Share</th>
+                <th class="number">Median answer</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </section>
       </div>
-      <section id="targets" class="metrics"></section>
-      <div class="bottom">
-        <article id="coverage">
-          <div class="line">
+
+      <div class="columns even" id="places">
+        <section id="coverage">
+          <div class="heading">
             <h2>Incident map</h2>
-            <button id="fit">Fit all</button>
+            <button class="plain" id="fit">Show all</button>
           </div>
           <div id="cityMap" class="map"></div>
-          <p id="legend"></p>
-        </article>
-        <article id="sessions">
-          <div class="line">
+          <div id="legend"></div>
+        </section>
+        <section id="sessions">
+          <div class="heading">
             <h2>Sessions</h2>
-            <select aria-label="Filter sessions" id="filter">
-              <option value="">All reports</option>
-              <option value="open">Open</option>
-              <option value="flags">With flags</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Declined</option>
-              <option value="ended">Ended</option>
-            </select>
-          </div>
-          <div id="list"></div>
-          <div class="line pager">
-            <span id="range"></span>
-            <div>
-              <button id="prev" aria-label="Previous page">←</button><button id="next" aria-label="Next page">→</button>
+            <div class="controls">
+              <select aria-label="Filter sessions" id="filter">
+                <option value="">All sessions</option>
+                <option value="open">Open</option>
+                <option value="flags">With flags</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Declined</option>
+                <option value="ended">Ended</option>
+              </select>
+              <button class="plain" id="download"><i data-symbol="download"></i>Export CSV</button>
             </div>
           </div>
-        </article>
+          <div class="scroll">
+            <table id="list">
+              <thead>
+                <tr>
+                  <th>Emergency</th>
+                  <th>Started</th>
+                  <th class="number">Answered in</th>
+                  <th class="number">Flags</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span id="range" aria-live="polite"></span>
+            <button class="plain" id="prev" aria-label="Previous page"><i data-symbol="left"></i></button>
+            <button class="plain" id="next" aria-label="Next page"><i data-symbol="right"></i></button>
+          </div>
+        </section>
       </div>
-      <p class="disclaimer">
-        Training dashboard · Locations are approximate. Approval records a decision only. No real dispatch.
-      </p>
+      <footer>
+        Training dashboard. Locations are approximate, and approval records a decision only: nothing is dispatched.
+      </footer>
     </main>
-    <dialog id="detail">
+    <dialog id="detail" aria-label="Session">
       <div id="record"></div>
-      <form method="dialog"><button>Close</button></form>
+      <form method="dialog"><button class="plain">Close</button></form>
     </dialog>
     <div id="toast" role="alert" hidden></div>
     <script src="/shared/icons.js"></script>
-    <script src="/shared/drawings.js"></script><script src="art.js"></script>
-    <script src="admin.js"></script>
+    <script src="/dashboard/art.js"></script>
+    <script src="/dashboard/admin.js"></script>
   </body>
 </html>

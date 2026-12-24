@@ -477,7 +477,7 @@ const TYPES = {
 
 // Short addresses for the pages. Everything else is served from its own folder in public/.
 const PAGES = {
-  '/': 'user/user.html',
+  '/': 'dashboard/home.html',
   '/user.html': 'user/user.html',
   '/operator.html': 'operator/operator.html',
   '/demo.html': 'demo.html',
