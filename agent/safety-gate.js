@@ -5,7 +5,7 @@
 // "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
-import { FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, canChange, fits } from './facts.js';
+import { FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const clean = (s) =>
@@ -83,7 +83,7 @@ const ASKING_NOW = /پوچھ رہا|پوچھتا/; // "I'm asking them": a quest
 const NOT_KNOWN = 'معذرت، مجھے یہ معلوم نہیں ہے۔'; // built from the phrases above
 
 // What the operator is told when a picture question goes out, so they know exactly what is being asked.
-export const ASKING = {
+const ASKING = {
   patient: 'مدد کس کو چاہیے',
   conscious: 'کیا متاثرہ شخص ہوش میں ہے',
   bleeding: 'کیا خون زیادہ بہہ رہا ہے',
@@ -186,8 +186,7 @@ export function composeReply(state, plan, event = {}) {
   // "we are coming, tell them" is thanked and passed on.
   const summary = !event.intro && plan.say === 'summary';
   // "Who are you?" has its own answer (LINES.ai), whatever line the AI picked beside it.
-  const quiet =
-    event.intro || plan.slot === 'are_you_ai' || (instruction && !['grateful', 'goodbye'].includes(plan.say));
+  const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
   const fixed = quiet ? null : (SAY[plan.say] ?? null);
 
   const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
@@ -202,15 +201,12 @@ export function composeReply(state, plan, event = {}) {
   // Everything asked in one breath goes to the phone, so no part of the operator's question is dropped.
   // "Tell me everything again" asks nothing. And when a remembered answer is the reply, the kind the AI sorted
   // the question into is not asked as well ("how many robbers?" is not "how many people?").
-  // "Is he still breathing?": the earlier answer is told, and the person is asked again.
-  const stillSo = (slot) => plan.recheck === true && !event.slot && canChange(slot);
   const asks =
     event.intro || summary
       ? []
       : [...new Set([plan.ask, event.slot || again.length ? null : plan.slot].flat())]
-          .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && (!known(state, slot) || stillSo(slot)))
+          .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, slot))
           .slice(0, MOST_ASKS);
-  if (asks.some((slot) => known(state, slot))) facts.unshift(LINES.earlier);
   const ask = asks[0] ?? null;
 
   const isAi = clean(talk).includes('AI');

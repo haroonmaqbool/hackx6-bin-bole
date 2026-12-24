@@ -1,7 +1,7 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
+import { QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
@@ -18,16 +18,14 @@ const NO_THINKING = { type: MODEL.includes('sonnet-5-5') ? 'between_tools' : 'di
 // Claude writes no words of its own here (no talk, no copy of what was heard): it only chooses, so the
 // answer is short and comes back sooner.
 const text = { type: 'string' };
-// Only what the picture library holds, so no unclear sign can reach the phone.
-const picture = { type: 'string', enum: [...PICTURES, ...COLOURS] };
 const SHOW = {
-  icons: { type: 'array', items: picture },
+  icons: { type: 'array', items: text },
   answers: { type: 'string', enum: ['none', 'yes_no', 'number', 'choice'] },
   options: {
     type: 'array',
     items: {
       type: 'object',
-      properties: { icon: picture, label: text },
+      properties: { icon: text, label: text },
       required: ['icon', 'label'],
       additionalProperties: false,
     },
@@ -45,10 +43,9 @@ const PLAN = jsonSchemaOutputFormat({
     ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
     recall: { type: 'array', items: { type: 'integer' } },
     repeat: { type: 'boolean' },
-    recheck: { type: 'boolean' },
     show: { type: 'object', properties: SHOW, required: ['icons', 'answers', 'options'], additionalProperties: false },
   },
-  required: ['slot', 'say', 'facts', 'ask', 'recall', 'repeat', 'recheck', 'show'],
+  required: ['slot', 'say', 'facts', 'ask', 'recall', 'repeat', 'show'],
   additionalProperties: false,
 });
 
@@ -96,7 +93,7 @@ const FOLLOW_UPS = jsonSchemaOutputFormat({
 });
 const list = (lines) => lines.map((line) => `- ${line}`).join('\n') || '(nothing)';
 export async function followUps(state) {
-  if (!claudeReady()) throw new Error('no Claude key');
+  if (!claudeReady()) return { ask: [], own: [] };
   const kind = state.facts.emergency_type;
   const open = Object.keys(QUESTIONS).filter(
     (slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot),

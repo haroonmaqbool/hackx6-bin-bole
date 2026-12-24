@@ -73,12 +73,7 @@ export const LINES = {
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   photoGuess: 'یہ کیمرے کا اندازہ ہے، تصدیق نہیں ہوئی۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
-  earlier: 'انہوں نے پہلے یہ بتایا تھا۔', // before a fact that is being asked again
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
-  notKnown: 'انہوں نے بتایا ہے کہ انہیں یہ معلوم نہیں۔', // they tapped "don't know"
-  // The operator decided. Both are true at that moment: the phone shows it too (screenLine in call.js).
-  approved: 'آپ کا بہت بہت شکریہ۔ ان کے فون پر آ گیا ہے کہ مدد منظور ہو گئی ہے۔',
-  rejected: 'جی، میں سمجھ گیا۔ کوئی نئی بات سامنے آئی تو میں فوراً آپ کو بتاؤں گا۔',
   // What the phone itself measured. Never what the AI thinks it means.
   quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
   touching: 'انہوں نے ابھی فون کو چھوا ہے۔',
@@ -107,17 +102,17 @@ export const PHOTO_PLACE = {
 // never the AI's reading of it.
 const COUNTED = ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'];
 export const REPLIED = {
-  yes: 'انہوں نے ہاں میں جواب دیا ہے۔',
-  no: 'انہوں نے نہ میں جواب دیا ہے۔',
-  number: COUNTED.map((n) => `انہوں نے بتایا ہے: ${n}۔`),
-  choice: (label) => `انہوں نے بتایا ہے: ${label}۔`,
+  yes: 'ان کا جواب ہے: ہاں۔',
+  no: 'ان کا جواب ہے: نہیں۔',
+  number: COUNTED.map((n) => `ان کا جواب ہے: ${n}۔`),
+  choice: (label) => `ان کا جواب ہے: ${label}۔`,
 };
 // The button itself, in a word: for telling an answer together with its question (ANSWERED).
 export const PRESSED = { yes: 'ہاں', no: 'نہیں', number: COUNTED };
 // A question that was on the phone in words, told with its answer when the operator has not just asked it:
 // the AI's own question, or an answer the operator is asking about again. The question is quoted as it was
 // shown, so the operator hears exactly what the person answered.
-export const ANSWERED = (question, answer) => `میں نے ان سے پوچھا: ${question} انہوں نے بتایا: ${answer}۔`;
+export const ANSWERED = (question, answer) => `ان سے پوچھا گیا: ${question} ان کا جواب: ${answer}۔`;
 
 // What the agent says about itself and about the call, when the operator talks to it rather than asks about
 // the emergency. The AI picks one by name and never writes them, so each is true of every call and is ready
@@ -131,11 +126,6 @@ export const SAY = {
   listening: 'جی، میں سن رہا ہوں۔ آپ پوچھیے۔',
   holding: 'جی، میں لائن پر ہی ہوں۔',
   grateful: 'آپ کا بہت شکریہ۔ براہ کرم جلدی کیجیے۔',
-  language: 'معذرت، میں صرف اردو میں بات کر سکتا ہوں۔',
-  // They are in a hurry or annoyed: answered with patience, never with an argument.
-  patience: 'معذرت، میں سمجھتا ہوں کہ آپ کو جلدی ہے۔ وہ تصویریں دبا کر جواب دیتے ہیں، اس لیے ذرا سا وقت لگتا ہے۔',
-  goodbye: 'آپ کا بہت شکریہ کہ آپ نے ان کی بات سنی۔ اللہ حافظ۔',
-  your_choice: 'یہ فیصلہ آپ مجھ سے بہتر کر سکتے ہیں۔ جو کچھ انہوں نے بتایا ہے، وہ میں آپ کو بتا رہا ہوں۔',
   unknown: 'معذرت، یہ مجھے معلوم نہیں۔',
   cannot_ask: LINES.other,
   unclear: LINES.repeat,
@@ -225,7 +215,3 @@ export function factLine(slot, value) {
 // Signs that can kill in minutes: they interrupt, and come first in the opening.
 const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes', attacker_near: 'yes' };
 export const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
-
-// Answers that can change within minutes: "is he still breathing?" asks again.
-const CAN_CHANGE = ['conscious', 'breathing', 'bleeding', 'trapped', 'attacker_near', 'safe_place'];
-export const canChange = (slot) => CAN_CHANGE.includes(slot);
