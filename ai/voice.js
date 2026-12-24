@@ -1,42 +1,69 @@
 // Urdu sentence in, audio URL out. Every service returns the same thing, so they can replace each other.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TIMEOUT_MS, gemini } from './gemini.js';
 
 const { env } = process;
 
 // The services with a key, best voice first. Gemini is the last resort: about 10 clips a day.
-export const VOICE_PROVIDERS = [env.UPLIFTAI_API_KEY && 'uplift', env.AZURE_SPEECH_KEY && 'azure', 'gemini'].filter(
-  Boolean,
-);
-const SPEAK = { uplift, azure, gemini: geminiVoice };
+export const VOICE_PROVIDERS = [
+  env.UPLIFTAI_API_KEY && 'uplift',
+  env.AZURE_SPEECH_KEY && 'azure',
+  env.ELEVENLABS_API_KEY && 'elevenlabs',
+  'gemini',
+].filter(Boolean);
+const SPEAK = { uplift, azure, elevenlabs, gemini: geminiVoice };
 
-// The chosen voice first; if it fails (e.g. Uplift's free minutes run out), the next one speaks.
-// Returns null when none works, and the operator's browser then uses its own voice.
+// Only the chosen voice speaks: no other service steps in when it fails.
+// Returns null then, and the operator's browser uses its own voice so the line is not lost.
 export async function tts(text, provider = VOICE_PROVIDERS[0]) {
-  for (const name of new Set([provider, ...VOICE_PROVIDERS])) {
-    try {
-      return await SPEAK[name](text);
-    } catch (e) {
-      console.error(`${name}:`, e.message);
-    }
+  const name = SPEAK[provider] ? provider : VOICE_PROVIDERS[0]; // 'retell' with no Retell call connected
+  try {
+    return await SPEAK[name](text);
+  } catch (e) {
+    console.error(`${name}:`, e.message);
+    return null;
   }
-  return null;
 }
 
-// Clips made during this run, by id. Kept in memory, never on disk.
+// Clips ready to play, by id.
 // ponytail: unbounded map, fine for a demo call; cap it for long-running use.
 export const CLIPS = new Map();
 const clipId = (key) => createHash('sha1').update(key).digest('hex');
 
-// The URL of a clip, asking the service only the first time this voice says this sentence.
-async function clip(key, synthesise) {
+// The service is asked only the first time this voice says these words, ever: clips are kept in
+// .voice-cache/, so the set sentences play at once and cost nothing after a restart.
+const SAVED = new URL('../.voice-cache/', import.meta.url);
+const saved = new Set(await readdir(SAVED).catch(() => []));
+const recorded = (key) => CLIPS.has(clipId(key)) || saved.has(`${clipId(key)}.mp3`);
+const MAKING = new Map(); // words asked for twice at the same moment are made once
+
+function audio(key, synthesise) {
   const id = clipId(key);
-  if (!CLIPS.has(id)) CLIPS.set(id, await synthesise());
-  return `/audio/${id}.mp3`;
+  if (CLIPS.has(id)) return CLIPS.get(id);
+  if (!MAKING.has(id)) {
+    const make = async () => {
+      const file = new URL(`${id}.mp3`, SAVED);
+      let made = await readFile(file).catch(() => null);
+      if (!made) {
+        made = await synthesise();
+        mkdir(SAVED, { recursive: true })
+          .then(() => writeFile(file, made))
+          .catch(() => {}); // a host without a disk still speaks
+      }
+      CLIPS.set(id, made);
+      return made;
+    };
+    MAKING.set(
+      id,
+      make().finally(() => MAKING.delete(id)),
+    );
+  }
+  return MAKING.get(id);
 }
+const clip = async (key, synthesise) => (await audio(key, synthesise), `/audio/${clipId(key)}.mp3`);
 
 async function audioOf(response, name) {
   if (!response.ok) throw new Error(`${name} voice ${response.status}: ${await response.text()}`);
@@ -57,6 +84,86 @@ function uplift(text) {
       'uplift',
     ),
   );
+}
+
+// --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
+// Urdu needs the eleven_v3 model: about 1 credit a character, and about 1 second per 20 characters.
+// That is too slow to wait for in a call, so a reply is built from recordings (pieces, below).
+const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
+
+const askElevenlabs = async (text) =>
+  audioOf(
+    await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}?output_format=mp3_44100_128`, {
+      method: 'POST',
+      headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v3' }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    }),
+    'elevenlabs',
+  );
+
+// Azure also listens, free (5 hours a month): the operator's clip becomes text in about half a second, so a
+// spoken question takes the same fast path as a typed one (ai/quick.js, then Claude).
+// '' means nobody spoke; null means it could not listen, and Gemini listens instead.
+export async function hear({ audio, mime }) {
+  if (!env.AZURE_SPEECH_KEY) return null;
+  const form = new FormData();
+  form.set('audio', new Blob([audio], { type: mime.split(';')[0] }), 'clip');
+  form.set('definition', JSON.stringify({ locales: ['ur-IN'] })); // Azure hears Urdu as ur-IN only; ur-PK is a voice
+  try {
+    const r = await fetch(
+      `https://${env.AZURE_SPEECH_REGION || 'eastus'}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2024-11-15`,
+      {
+        method: 'POST',
+        headers: { 'Ocp-Apim-Subscription-Key': env.AZURE_SPEECH_KEY },
+        body: form,
+        signal: AbortSignal.timeout(4000), // leaves Gemini time to listen instead
+      },
+    );
+    if (!r.ok) throw new Error(`${r.status}: ${await r.text()}`);
+    return (await r.json()).combinedPhrases
+      .map((phrase) => phrase.text)
+      .join(' ')
+      .trim();
+  } catch (e) {
+    console.error('azure hearing:', e.message);
+    return null;
+  }
+}
+
+// A reply cut into the longest runs of sentences that are already recorded; a sentence never said
+// before is a piece of its own. So the set lines play at once and keep their flow, and only new words
+// wait for the service: with known = "a۔ b۔" and "d۔", "a۔ b۔ c۔ d۔" -> ["a۔ b۔", "c۔", "d۔"].
+export function pieces(text, known) {
+  const sentences = text.split(/(?<=[۔؟!?.])\s+/);
+  const found = [];
+  for (let from = 0, to; from < sentences.length; from = to) {
+    to = sentences.length;
+    while (to > from + 1 && !known(sentences.slice(from, to).join(' '))) to--;
+    found.push(sentences.slice(from, to).join(' '));
+  }
+  return found;
+}
+
+// The set lines are recorded whole before the first call, so each keeps its flow. One at a time, so a
+// call in progress is not held up. Recordings are kept: this costs credits once and is instant after that.
+export async function record(lines) {
+  let ready = 0;
+  for (const line of lines)
+    await audio(ELEVENLABS_VOICE + line, () => askElevenlabs(line)).then(
+      () => ready++,
+      (e) => console.error('elevenlabs:', e.message),
+    );
+  console.log(`voice: ${ready} of ${lines.length} set lines recorded`);
+}
+
+function elevenlabs(text) {
+  const say = (words) => audio(ELEVENLABS_VOICE + words, () => askElevenlabs(words));
+  return clip(ELEVENLABS_VOICE + text, async () => {
+    const parts = pieces(text, (words) => recorded(ELEVENLABS_VOICE + words));
+    // New pieces are made at the same moment. MP3 files joined end to end play as one.
+    return parts.length < 2 ? askElevenlabs(text) : Buffer.concat(await Promise.all(parts.map(say)));
+  });
 }
 
 // --- Azure: any sentence in about a second, free up to 500,000 characters a month.

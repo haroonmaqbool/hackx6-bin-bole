@@ -24,7 +24,7 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 - Application Insights and Defender were left off on purpose. Leave them off.
 - **Never deploy during a demo.** The app keeps one call in memory, so a deploy or a restart ends a call in progress.
 - One instance only. Do not scale out: a second instance would not know about the call.
-- Deploys come from the `retell` branch. Do not merge `retell` into `main` yet (team decision).
+- Deploys come from the `retell` branch.
 - Never contact real 1122 or 15 from the hosted app.
 
 ## Settings

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   FACT,
   LINES,
+  PREPARE_MS,
   UPDATE,
   URGENT,
   answer,
@@ -11,8 +12,10 @@ import {
   intro,
   newState,
   nextQuestion,
+  readyToCall,
   screenLine,
   sendHelp,
+  situation,
   setLocation,
   skip,
   tap,
@@ -170,4 +173,25 @@ test('in danger, the operator is told not to call the phone back', () => {
   for (const kind of ['fire', 'medical', 'accident']) {
     assert.ok(!intro(callWith({ emergency_type: kind })).includes(LINES.doNotCall), kind);
   }
+});
+
+test('the call is placed once the first pictures are answered, or sooner for a life threat', () => {
+  const s = callWith({ emergency_type: 'medical' }, 'preparing');
+  nextQuestion(s);
+  assert.equal(readyToCall(s, 0), false); // still asking who needs help
+  assert.equal(readyToCall(s, PREPARE_MS), true); // never held back for long
+  tap(s, 'patient', 'other');
+  tap(s, 'conscious', 'no');
+  assert.equal(readyToCall(s, 0), true); // unconscious: ring now, keep asking meanwhile
+  assert.equal(readyToCall(callWith(fire, 'preparing'), 0), true); // fire has no first pictures
+  assert.equal(readyToCall(callWith(fire, 'ringing'), 0), false);
+});
+
+test('the opening greets, then tells the situation in flowing sentences of fixed words', () => {
+  const s = callWith({ emergency_type: 'accident', people_count: '2', bleeding: 'yes' }, 'ringing');
+  const said = situation(s);
+  assert.ok(said.startsWith('السلام علیکم'), said);
+  assert.ok(said.includes('یہاں حادثہ ہوا ہے، خون بہت زیادہ بہہ رہا ہے اور وہاں دو لوگ ہیں۔'), said);
+  assert.ok(said.endsWith(LINES.plea), said);
+  assert.equal(situation(callWith(fire)).includes('یہاں آگ لگی ہے۔'), true); // one fact stays one sentence
 });

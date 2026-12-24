@@ -19,8 +19,10 @@
     <details id="settings"><summary>Settings</summary><div>
       <label>Agent <select id="mode"></select></label>
       <label>Voice <select id="voice"></select></label>
+      <label><input id="aiVoice" type="checkbox" checked> Play the AI's voice (off: read it in the log)</label>
       <label>Microphone sensitivity <input id="sensitivity" type="range" min="1" max="10" value="5"></label>
     </div></details>
+    <button id="endCall" hidden><i data-icon="call"></i>End call</button>
     <button id="newCall"><i data-icon="reset"></i>New call</button>
   </span>
 </header>
@@ -66,7 +68,15 @@
 <script src="/shared/drawings.js"></script>
 <script src="/shared/shared.js"></script>
 <script src="/shared/rescuer.js"></script>
+<script src="/speech-sdk.js"></script>
 <script src="/operator/operator-audio.js"></script>
 <script src="/operator/operator.js"></script>
+<script type="importmap">{ "imports": { "eventemitter3": "/eventemitter3.mjs" } }</script>
+<script type="module">
+  // Retell carries the call's audio when the Voice is "retell": it hears the operator and speaks Urdu.
+  import { RetellClient } from '/retell-sdk.mjs';
+  window.startRetellCall = ({ agentId, publicKey }, hooks) =>
+    new RetellClient({ key: publicKey }).createWebCall({ agent_id: agentId, hooks });
+</script>
 </body>
 </html>

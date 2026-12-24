@@ -17,17 +17,17 @@ They tap a picture. An AI phones the operator, explains the emergency in spoken 
 - **[Silent mode.](docs/features.md#8-silent-mode)** A dark, silent phone for someone hiding from danger.
 - **[A human decides.](docs/features.md#11-approval-and-the-ambulance)** Help is sent only when the operator approves it.
 
-## Run it
+## Open it
 
-Needs Node 22 and a free [Gemini key](https://aistudio.google.com/apikey).
+Bin Bole runs on Azure, so there is nothing to install.
 
-```sh
-npm install
-cp .env.example .env      # add your keys
-npm start
-```
+- Phone: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/user.html
+- Operator: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/operator.html
+- Both side by side: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/demo.html
 
-Open http://localhost:3000/demo.html for the phone and the operator side by side.
+Every call spends the team's voice and AI credits, so keep the link inside the team. [How it is deployed](docs/deploy.md).
+
+To work on the code you need Node 22 and your own keys: `npm install`, `cp .env.example .env`, `npm start`.
 
 ## Find your way around
 

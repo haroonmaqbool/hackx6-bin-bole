@@ -90,6 +90,7 @@ const fieldNames = {
   breathing: 'Breathing OK',
 };
 const statusLabel = {
+  preparing: 'Answering pictures',
   ringing: 'Ringing',
   active: 'On call',
   approved: 'Approved',

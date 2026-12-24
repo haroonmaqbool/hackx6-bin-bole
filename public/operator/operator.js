@@ -8,6 +8,7 @@ const KINDS = {
 };
 const STATUS = {
   idle: 'No call',
+  preparing: 'Caller is answering',
   ringing: 'Incoming call',
   active: 'On call',
   approved: 'Help approved',
@@ -37,7 +38,11 @@ const hint = (text) => {
   $('hint').textContent = text;
 };
 
+let retellCall = null;
+
 async function accept() {
+  const { voice, retell } = await getConfig();
+  if (voice === 'retell' && retell && window.startRetellCall) return acceptWithRetell(retell);
   try {
     if (!microphone) {
       microphone = await openMicrophone();
@@ -49,6 +54,25 @@ async function accept() {
   post('/accept');
 }
 
+// Retell hears the operator and speaks the AI's Urdu; picking up its call answers ours (server.js).
+function acceptWithRetell(retell) {
+  if (retellCall && retellCall.status !== 'ended') return;
+  hint('Connecting the call');
+  $('mic').classList.add('on');
+  $('micState').textContent = 'Retell call: just speak';
+  retellCall = window.startRetellCall(retell, {
+    onStatus: (status) => {
+      hint(status === 'live' ? 'Call connected. Just speak.' : `Call ${status}`);
+      if (status === 'live') applyAiVoice();
+    },
+    onEnd: () => {
+      retellCall = null;
+      $('micState').textContent = 'Call ended';
+    },
+    onError: (error) => hint(`Retell: ${error.message}. Switch Voice to uplift to use the built-in call.`),
+  });
+}
+
 function listen() {
   const onHearing = (hearing) => {
     if (hearing) speaker.stop(); // talking over the AI stops it, like on a real call
@@ -57,7 +81,8 @@ function listen() {
   };
   $('mic').classList.add('on');
   onHearing(false);
-  listenHandsFree(microphone, {
+  let live = false; // Azure is hearing the words as they are spoken (listenLive), so no clip is sent
+  const ears = listenHandsFree(microphone, {
     isMuted: () => muted,
     // Higher while the AI is speaking, so its own voice from the speaker doesn't start a turn.
     threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.playing ? 3 : 1),
@@ -65,8 +90,22 @@ function listen() {
       $('meter').style.width = `${Math.min(100, level * 1000)}%`;
     },
     onHearing,
-    onTurn: sendTurn,
+    onTurn: (blob) => live || sendTurn(blob),
   });
+  // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
+  const mine = () => !muted && (!speaker.playing || ears.heardVoice());
+  listenLive(microphone, {
+    onWords: (words) => mine() && hint(`Hearing: ${words}`),
+    onTurn: (words) => mine() && sendSpoken(words),
+    onStop: () => (live = false),
+  }).then((on) => (live = on));
+}
+
+async function sendSpoken(text) {
+  const started = Date.now();
+  hint(`Heard "${text}"`);
+  const { error } = await post('/ask', { text });
+  hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
 }
 
 async function sendTurn(blob) {
@@ -93,9 +132,15 @@ $('accept').onclick = accept;
 $('typed').onsubmit = sendTyped;
 $('mute').onclick = () => {
   muted = !muted;
+  if (retellCall) muted ? retellCall.mute() : retellCall.unmute();
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
-$('newCall').onclick = () => post('/reset');
+// Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
+$('newCall').onclick = $('endCall').onclick = () => {
+  speaker.stop();
+  retellCall?.end();
+  post('/reset');
+};
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
@@ -171,8 +216,10 @@ function markBox({ kind, x, y, w, h }) {
 function renderTheirScreen({ status, screen, message }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
-  put($('theirScreen'), escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
-  $('messageRead').textContent = unread ? 'Not seen yet' : message ? 'Message seen' : '';
+  const pictures = unread && message.icons?.length ? `${message.icons.join(' ')} ` : '';
+  put($('theirScreen'), escapeHtml(unread ? pictures + message.lines.join(' / ') : screen), { y: 4 });
+  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
+  $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
   $('theySee').classList.toggle('unread', unread);
 }
 
@@ -234,6 +281,7 @@ function render(call) {
   renderTheirScreen(call);
   renderLog(call);
   $('approve').disabled = $('reject').disabled = call.status === 'idle';
+  $('endCall').hidden = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
   renderPhoto(call);
@@ -247,4 +295,12 @@ async function fillChoices() {
 }
 
 fillChoices();
-connect({ state: render, say: (line) => speaker.say(line) });
+// A quiet desk: the AI's words still appear in the log, only the sound is skipped.
+// ponytail: transport.audioEl is the Retell SDK's own <audio>, not public API; recheck if the SDK updates.
+const applyAiVoice = () => {
+  if (!$('aiVoice').checked) speaker.stop();
+  const retellAudio = retellCall?.transport?.audioEl;
+  if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
+};
+$('aiVoice').onchange = applyAiVoice;
+connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });

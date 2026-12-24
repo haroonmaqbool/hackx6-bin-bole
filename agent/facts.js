@@ -23,6 +23,7 @@ export const SLOTS = [
   'are_you_ai',
   'statement',
   'instruction',
+  'custom', // a question for the user that has no fixed pictures: the AI chooses pictures and answers
   'other',
 ];
 export const toSlot = (name) => (SLOTS.includes(name) ? name : 'other');
@@ -45,9 +46,27 @@ export const LINES = {
   thanks: 'آپ کا بہت بہت شکریہ۔ ہم لائن پر آپ کے ساتھ ہیں۔', // the operator told us something
   onScreen: 'آپ کی بات ان کے فون پر لکھ دی گئی ہے۔ جیسے ہی وہ دیکھیں گے، میں آپ کو بتاؤں گا۔', // an instruction for the user
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
+  asked: 'آپ کا سوال تصویروں کے ساتھ ان کے فون پر بھیج دیا گیا ہے۔ جیسے ہی وہ جواب دیں گے، میں آپ کو بتاؤں گا۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
+  replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
+  // What the phone itself measured. Never what the AI thinks it means.
+  quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
+  touching: 'انہوں نے ابھی فون کو چھوا ہے۔',
+  phoneLost: 'ان کے فون سے رابطہ ٹوٹ گیا ہے۔',
+  phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',
+  alarm: 'ان کے فون کو الارم جیسی آواز سنائی دے رہی ہے۔ اس کی تصدیق نہیں ہوئی۔',
+  scanning: 'وہ اب آنکھ جھپک کر یا اسکرین کو ایک بار چھو کر جواب دے رہے ہیں۔ جواب میں زیادہ وقت لگ سکتا ہے۔',
 };
+// The answer to a question the AI drew pictures for. The operator hears which button was pressed,
+// never the AI's reading of it.
+export const REPLIED = {
+  yes: 'آپ کے اس سوال پر انہوں نے ہاں کا نشان دبایا ہے۔',
+  no: 'آپ کے اس سوال پر انہوں نے نہیں کا نشان دبایا ہے۔',
+  number: ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'].map((n) => `آپ کے اس سوال پر انہوں نے ${n} کا نشان دبایا ہے۔`),
+  choice: (label) => `آپ کے اس سوال پر انہوں نے یہ تصویر چنی ہے: ${label}۔`,
+};
+
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ابھی پتا چلا ہے۔';
 export const URGENT = 'براہ کرم فوراً سنیے۔';

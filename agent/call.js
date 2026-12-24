@@ -1,6 +1,6 @@
 // One emergency call: what is known, what is being asked, and what to tell the operator next.
 // Plain functions over one state object, with no AI and no network.
-import { EMERGENCIES, LINES, QUESTIONS, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
+import { EMERGENCIES, LINES, QUESTIONS, REPLIED, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
@@ -12,7 +12,7 @@ const FIRST_QUESTIONS = {
 };
 
 export const newState = () => ({
-  status: 'idle', // idle, ringing, active, approved or rejected
+  status: 'idle', // idle, preparing (the user answers the first pictures), ringing, active, approved or rejected
   facts: {}, // what the user has tapped, by slot
   location: null, // { lat, lng, accuracy, confirmed }
   help: null, // the simulated ambulance: { from, route, startedAt, duration }
@@ -23,10 +23,16 @@ export const newState = () => ({
   photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
   photoAsks: [], // slots worth asking about after seeing the photo
   log: [], // the call as text: { who, text }
+  contact: 'here', // here, quiet (questions go unanswered and the phone is not touched) or lost (the phone is gone)
+  missed: 0, // questions in a row that ran out of time, with no touch in between
+  goneAt: null, // when the phone's page went away
+  alarm: null, // when the phone heard an alarm's beeps: a measurement, not a fact from the user
+  scanning: false, // the answers light up one by one, and a blink or one touch picks: slower to answer
 });
 
 // The operator is on the line, so news is spoken. Before that, facts wait for intro().
-const onTheLine = (state) => ['active', 'approved'].includes(state.status);
+// After a rejection too: something new from the user may change the operator's mind.
+const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
 
 // Put the next question on the user's screen: the operator's first, then what the photo raised, then
 // the dispatcher's list.
@@ -79,38 +85,134 @@ export function openingFacts(state) {
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
     ...(state.photo ? [LINES.photo] : []),
+    ...phoneNotes(state),
     LINES.plea,
   ];
 }
 
+// What the phone measured before the operator picked up: an alarm, slow answers, no answers at all.
+const phoneNotes = (state) => [
+  ...(state.alarm ? [LINES.alarm] : []),
+  ...(state.scanning ? [LINES.scanning] : []),
+  ...(state.contact === 'here' ? [] : [state.contact === 'lost' ? LINES.phoneLost : LINES.quiet]),
+];
+
 // What the agent says when the operator picks up.
 export const intro = (state) => [LINES.intro, ...openingFacts(state)];
 
+// Fixed sentences joined into one, the way a person tells it: "a۔ b۔ c۔" -> "a، b اور c۔"
+const flow = (sentences) => {
+  const parts = sentences.map((s) => s.replace(/۔$/, ''));
+  const last = parts.pop();
+  return `${parts.length ? `${parts.join('، ')} اور ` : ''}${last}۔`;
+};
+
+// The opening as it is spoken: the greeting, the situation in flowing sentences of up to three facts,
+// then where, and the request for help. Every word still comes from the fixed sentences.
+export function situation(state) {
+  const kind = state.facts.emergency_type;
+  const told = [
+    factLine('emergency_type', kind),
+    ...byUrgency(state)
+      .filter((slot) => slot !== 'emergency_type')
+      .map((slot) => factLine(slot, state.facts[slot])),
+  ];
+  const sentences = [];
+  for (let i = 0; i < told.length; i += 3) sentences.push(flow(told.slice(i, i + 3)));
+  return [
+    LINES.intro,
+    ...sentences,
+    ...(kind === 'violence' ? [LINES.doNotCall] : []),
+    locationLine(state),
+    ...(state.photo ? [LINES.photo] : []),
+    ...phoneNotes(state),
+    LINES.plea,
+  ].join(' ');
+}
+
+// The call is placed once the operator can be told enough: the first pictures are answered or skipped,
+// a life-threatening answer came in, or time is up. Fire and danger have no first pictures: they ring at once.
+export const PREPARE_MS = 30000;
+export const readyToCall = (state, waited) =>
+  state.status === 'preparing' &&
+  (!state.pending ||
+    waited >= PREPARE_MS ||
+    Object.entries(state.facts).some(([slot, value]) => isUrgent(slot, value)));
+
 // The operator wants the user to know or do something: "tell them to come outside". The user reads the
 // operator's own words, never the AI's version of them. Lines not read yet stay on the screen.
+// A question is always the last line, with its answer buttons under it.
 const MOST_LINES = 3;
-export function passOn(state, text) {
+export function passOn(state, text, { icons = [], answers = null, options = [] } = {}) {
   const line = text.trim();
   if (!line) return;
-  const unread = state.message && !state.message.read ? state.message.lines : [];
-  state.message = { lines: [...unread, line].slice(-MOST_LINES), read: false };
+  const open = state.message && !state.message.read ? state.message : null;
+  const waiting = open?.answers ? open.lines.at(-1) : null; // a question the user has not answered yet
+  const unread = open ? open.lines.slice(0, waiting ? -1 : undefined) : []; // instructions not read yet
+  if (answers) {
+    // A new question takes the place of one still waiting, and the operator is told so (messageLine).
+    const lines = [...unread, line].slice(-MOST_LINES);
+    state.message = { lines, read: false, icons, answers, options, ...(waiting && { replaced: true }) };
+  } else if (waiting) {
+    // An instruction goes above the waiting question, which keeps its answer buttons.
+    const { icons: pictures, answers: buttons, options: choices } = open;
+    const lines = [...unread, line, waiting].slice(-MOST_LINES);
+    state.message = { lines, read: false, icons: pictures, answers: buttons, options: choices, above: true };
+  } else {
+    state.message = { lines: [...unread, line].slice(-MOST_LINES), read: false, ...(icons.length && { icons }) };
+  }
+}
+
+// What the AI wants beside the operator's words: pictures (emoji, which every phone can draw) and, for a
+// question, the answer buttons. Anything that isn't a picture or a short label is dropped.
+const isPicture = (s) => typeof s === 'string' && s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s);
+const isLabel = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 24 && !/[۔؟!?.\n]/.test(s);
+export function cleanShow(show, isQuestion) {
+  const icons = (Array.isArray(show?.icons) ? show.icons : []).filter(isPicture).slice(0, 3);
+  if (!isQuestion) return { icons };
+  const options = (Array.isArray(show?.options) ? show.options : [])
+    .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
+    .slice(0, 4)
+    .map(({ icon, label }) => ({ icon, label: label.trim() }));
+  if (show?.answers === 'choice' && options.length > 1) return { icons, answers: 'choice', options };
+  return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
+}
+
+// The user tapped an answer under the operator's question (null: they don't know).
+// Returns what to tell the operator: which button was pressed.
+export function reply(state, value) {
+  const message = state.message;
+  if (!message?.answers || message.read) return [];
+  let line = LINES.noAnswer;
+  if (value != null) {
+    if (message.answers === 'yes_no') line = { yes: REPLIED.yes, no: REPLIED.no }[value];
+    else if (message.answers === 'number') line = REPLIED.number[value];
+    else line = message.options[value] && REPLIED.choice(message.options[value].label);
+    if (!line) throw new Error('bad reply');
+  }
+  Object.assign(message, { read: true, answer: value });
+  return onTheLine(state) ? [line] : [];
 }
 
 // The user tapped the tick under the message. Returns what to tell the operator.
 export function readMessage(state) {
-  if (!state.message || state.message.read) return [];
+  if (!state.message || state.message.read || state.message.answers) return [];
   state.message.read = true;
   return onTheLine(state) ? [LINES.messageRead] : [];
 }
 
 // Said only when the words really are on the user's screen.
-export const messageLine = ({ message }) => (message && !message.read ? LINES.onScreen : LINES.repeat);
+export function messageLine({ message }) {
+  if (!message || message.read) return LINES.repeat;
+  if (!message.answers || message.above) return LINES.onScreen; // the newest words are an instruction
+  return message.replaced ? `${LINES.replaced} ${LINES.asked}` : LINES.asked;
+}
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
   if (slot === 'statement') return { say: [LINES.thanks] };
-  if (slot === 'instruction') return { say: [messageLine(state)] };
+  if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {
@@ -160,9 +262,54 @@ export function setLocation(state, { lat, lng, accuracy, confirmed }) {
   return old.confirmed ? [] : [UPDATE, LINES.location];
 }
 
+// --- Is the caller still there? ---------------------------------------------
+// Only what the phone measures is said: questions that ran out of time, no touch, a page that went away.
+// Whether the person has collapsed is for the operator to judge, never the AI.
+
+export const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a question
+export const SCAN_WAIT_MS = 60000; // longer when the answers light up one by one
+export const answerWait = (state) => (state.scanning ? SCAN_WAIT_MS : ANSWER_WAIT_MS);
+const AWAY_MS = 12000; // a page that reconnects sooner was only a weak signal
+const MISSES_FOR_QUIET = 2;
+
+// The user did something on the phone.
+export function touched(state) {
+  state.missed = 0;
+}
+// A question ran out of time. "Don't know" is a tap, not a miss.
+export function missed(state) {
+  state.missed += 1;
+}
+
+// Returns what to tell the operator when contact changes. Call it after a touch, a miss, and now and then.
+export function checkContact(state, now) {
+  const lost = state.goneAt != null && now - state.goneAt > AWAY_MS;
+  const next = lost ? 'lost' : state.missed >= MISSES_FOR_QUIET ? 'quiet' : 'here';
+  const was = state.contact;
+  if (next === was) return { say: [], urgent: false };
+  state.contact = next;
+  if (!onTheLine(state)) return { say: [], urgent: false }; // the opening tells it (phoneNotes)
+  if (next === 'here') return { say: [UPDATE, was === 'lost' ? LINES.phoneBack : LINES.touching], urgent: false };
+  return { say: [URGENT, next === 'lost' ? LINES.phoneLost : LINES.quiet], urgent: true };
+}
+
+// The phone heard the beeps of an alarm. Said once, as unconfirmed: the user did not tap it.
+export function heardAlarm(state, now) {
+  if (state.alarm || state.status === 'idle') return [];
+  state.alarm = { at: now };
+  return onTheLine(state) ? [UPDATE, LINES.alarm] : [];
+}
+
+// The user answers by blinking or with one touch, so every answer takes longer. Returns what to tell the operator.
+export function setScanning(state, on) {
+  if (state.scanning === !!on) return [];
+  state.scanning = !!on;
+  return on && onTheLine(state) ? [UPDATE, LINES.scanning] : [];
+}
+
 // No camera for someone who should be getting out of a fire or staying hidden from a person.
 export function mayPhotograph({ status, facts }) {
-  if (!['ringing', 'active', 'approved'].includes(status)) return false;
+  if (!['preparing', 'ringing', 'active', 'approved'].includes(status)) return false;
   if (facts.emergency_type === 'fire') return facts.trapped === 'yes';
   return facts.emergency_type !== 'violence';
 }
@@ -219,7 +366,9 @@ export const known = (state, slot) => slot === 'location' || Object.hasOwn(state
 export function screenLine(state) {
   const line = (icons, text) => ({ icons, text });
   if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے، حوصلہ رکھیں');
-  if (state.status === 'rejected') return line(['cross'], 'ہمیں افسوس ہے، درخواست منظور نہیں ہوئی');
+  // Not the end: the call is still open, and anything new they tap is told to the operator.
+  if (state.status === 'rejected')
+    return line(['cross', 'tap'], 'ابھی مدد منظور نہیں ہوئی۔ کوئی نئی بات ہو تو نیچے دبائیں');
   if (state.pending) return line(['tap'], 'تصویر چنیں');
   if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');

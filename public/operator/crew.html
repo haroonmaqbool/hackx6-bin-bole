@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bin Bole Crew card</title>
+<link rel="icon" href="/brand/mark.svg">
+<link rel="stylesheet" href="/leaflet.css">
+<link rel="stylesheet" href="/shared/shared.css">
+<link rel="stylesheet" href="/operator/crew.css">
+</head>
+<body class="crew">
+<header><img src="/brand/reverse.svg" alt="Bin Bole" width="91" height="36"><span>Crew card</span></header>
+<main>
+  <div class="band"><span id="kindIcon"></span><h1 class="title"><span id="title"></span><span id="status"></span></h1></div>
+  <div id="warnings" role="alert"></div>
+  <p id="empty" hidden>No call right now. This card fills in when a call starts.</p>
+  <div id="call" hidden>
+    <section>
+      <h2>Confirmed by the caller</h2>
+      <dl id="confirmed"></dl>
+    </section>
+    <section id="unanswered">
+      <h2>Could not answer</h2>
+      <p>Asked. The caller did not know, or did not answer in time.</p>
+      <ul id="couldNotAnswer"></ul>
+    </section>
+    <section id="unasked">
+      <h2>Not asked</h2>
+      <p id="notAsked"></p>
+    </section>
+    <section>
+      <h2>Where</h2>
+      <p id="place"></p>
+      <div id="map" hidden></div>
+      <a class="yes" id="navigate" target="_blank" rel="noopener" hidden><i data-icon="pin"></i>Navigate</a>
+    </section>
+    <figure id="photo" hidden><img alt="Photo from the caller"><figcaption>Photo from the caller. Not checked.</figcaption></figure>
+  </div>
+  <footer>Demo. Only what the caller tapped is shown here. Updates live. <span id="callId"></span></footer>
+</main>
+
+<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span>Connection lost. Reconnecting.</div>
+
+<script src="/leaflet.js"></script>
+<script src="/shared/map.js"></script>
+<script src="/shared/icons.js"></script>
+<script src="/shared/drawings.js"></script>
+<script src="/shared/shared.js"></script>
+<script src="/operator/crew.js"></script>
+</body>
+</html>
