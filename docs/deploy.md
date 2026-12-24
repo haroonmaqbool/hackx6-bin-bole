@@ -22,7 +22,7 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 
 - **Never click "Upgrade" in the Azure portal.** The free-trial subscription cannot charge a card unless it is upgraded.
 - Application Insights and Defender were left off on purpose. Leave them off.
-- **Never deploy during a demo.** The app keeps one call in memory, so a deploy or a restart ends a call in progress.
+- **Never deploy during a demo.** The app keeps its calls in memory, so a deploy or a restart ends every call in progress.
 - One instance only. Do not scale out: a second instance would not know about the call.
 - `main` is the live app: deploys come from `main` only. Work happens on other branches and reaches `main` by pull request.
 - Never contact real 1122 or 15 from the hosted app.

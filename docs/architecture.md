@@ -12,7 +12,7 @@ How the parts work together, and why we built it this way. For what each feature
 
 ```mermaid
 flowchart LR
-    U["User's phone<br/>public/user/user.html"] -- "taps" --> S["server.js<br/>one live call"]
+    U["User's phone<br/>public/user/user.html"] -- "taps" --> S["server.js<br/>one call per phone"]
     O["Operator's desk<br/>public/operator/operator.html"] -- "speech" --> S
     S -- "live updates" --> U
     S -- "live updates, voice" --> O
@@ -66,6 +66,8 @@ When the AI's words are blocked, the facts are still spoken and the operator log
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest                        |
 | `fixed`          | The AI only sorts the question into a slot; code answers with one of the fixed sentences. A safe backup for the demo |
+
+**More than one caller:** `/config` gives each phone a random cookie, and the server keeps one call per phone. A phone sees and changes only its own call. The first call is on the operator's desk; later ones wait, can already answer pictures, and ring in turn when the desk is free.
 
 **How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: Azure turns the operator's speech into text inside the operator page while they speak, and after a 0.7 s pause the text is posted. If that cannot start, the page watches the microphone level and uploads a clip at each 0.9 s pause. Each reply is made as one clip, so the voice carries on through its sentences.
 
@@ -152,7 +154,7 @@ sequenceDiagram
 | `POST /decision`           | operator   | Approve or reject help                                                                  |
 | `POST /mode`               | operator   | `live` or `fixed`                                                                       |
 | `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)              |
-| `POST /reset`              | operator   | End call, or New call                                                                   |
+| `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next                                                                   |
 | `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                         |
 | `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back               |
 | `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                               |

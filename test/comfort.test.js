@@ -5,6 +5,13 @@ import { screenLine } from '../agent/index.js';
 
 const lineFor = (status, facts = {}) => screenLine({ status, facts: { emergency_type: 'medical', ...facts } }).text;
 
+test('a caller who waits behind another call is told so, but getting out of a fire comes first', () => {
+  const waiting = (emergency_type) => screenLine({ status: 'ringing', facts: { emergency_type } }, true).text;
+  assert.match(waiting('medical'), /دوسری کال/);
+  assert.doesNotMatch(lineFor('ringing'), /دوسری کال/);
+  assert.equal(waiting('fire'), lineFor('ringing', { emergency_type: 'fire' }));
+});
+
 test('while it rings, the phone never says someone is already talking', () => {
   assert.notEqual(lineFor('ringing'), lineFor('active'));
   assert.doesNotMatch(lineFor('ringing'), /بات ہو رہی/);

@@ -43,7 +43,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 - **A loud room.** Azure may pick up other people's speech as the operator's. Use headphones, and set the sensitivity slider so the AI does not hear itself.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
 - **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
-- **One call at a time.** The server keeps a single call in memory (fine for the demo).
+- **One operator.** Several people can call at once, but they wait in one line for one operator, oldest first: the operator can't pick a more urgent one. Calls are kept in memory only.
 - **Privacy.** The operator's speech goes to Microsoft (Azure), their words to Anthropic, camera pictures to Google and the sentences to speak to ElevenLabs. Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Fine for a demo with fake emergencies, not for real calls.
 
 ## Next steps

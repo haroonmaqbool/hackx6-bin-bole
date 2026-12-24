@@ -15,9 +15,19 @@ import { retellReady, setupRetell, attachRetell } from './retell.js';
 
 const PORT = process.env.PORT || 3000;
 
-// ponytail: one global call, since the demo runs one. Key state by call id for real use.
+// Every call that has not ended, by the phone it came from, oldest first.
+const calls = new Map();
+// The one on the operator's desk. The others wait, and the oldest comes next.
+// ponytail: one desk for one operator. More operators need a desk each.
 let state = agent.newState();
-let waitTimer;
+const waiting = () => [...calls.values()].filter((call) => call !== state);
+// A phone without a call gets an empty one that nobody keeps, so its taps cannot reach anyone else's.
+const callOf = (phone) => calls.get(phone) ?? agent.newState();
+const hasEnded = (call) => ![...calls.values()].includes(call);
+// Which phone is asking: a random cookie from /config, so a reloaded page finds its own call again.
+const phoneOf = (req) => req.headers.cookie?.match(/(?:^|; )phone=([\w-]+)/)?.[1] ?? '';
+
+const waitTimers = new WeakMap(); // by call
 // 'retell': Retell carries the call's audio (retell.js); the others: we make each clip and the browser plays it.
 const VOICES = retellReady() ? ['retell', ...VOICE_PROVIDERS] : VOICE_PROVIDERS;
 // VOICE in .env picks the starting voice (e.g. azure for testing, to save Retell credits).
@@ -27,11 +37,10 @@ let retellAgent = null; // filled in once the tunnel and agent are ready
 // live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
 const MODES = ['live', 'fixed'];
 let mode = 'live';
-const clients = new Set();
-const phones = new Set(); // the user's page among them: when the last one goes, the phone is gone
+const clients = new Map(); // each open page: the phone it is, or null for the operator's side
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
-// One shared demo call. Keep only summaries, never transcripts, in the city view.
+// Calls that have ended. Keep only summaries, never transcripts, in the city view.
 const history = [];
 function summary(call) {
   const { id, startedAt, answeredAt, status, facts, location, flags } = call;
@@ -46,37 +55,42 @@ function summary(call) {
     flags: flags.length,
   };
 }
-function archive() {
-  if (!state.id) return;
-  const item = summary(state);
+function archive(call) {
+  if (!call.id) return;
+  const item = summary(call);
   if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
   history.unshift({ ...item, endedAt: Date.now() });
   history.length = Math.min(history.length, 100);
 }
 
-const send = (event, data) => {
-  for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-};
+const sendTo = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
-const view = () => {
-  const line = state.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(state);
+const view = (call) => {
+  const line = call.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(call, call !== state);
   return {
-    ...state,
-    help: state.help && { ...state.help, elapsed: Date.now() - state.help.startedAt },
+    ...call,
+    help: call.help && { ...call.help, elapsed: Date.now() - call.help.startedAt },
     screen: line.text,
     screenIcons: line.icons,
-    camera: agent.mayPhotograph(state),
+    camera: agent.mayPhotograph(call),
   };
 };
+// A phone sees its own call and nothing about the others. The operator also sees who is waiting.
+const viewFor = (phone) =>
+  phone === null
+    ? { ...view(state), waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })) }
+    : view(callOf(phone));
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
-  if (agent.readyToCall(state, Date.now() - state.startedAt)) state.status = 'ringing';
+  for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
-  send('state', view());
+  for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
 };
 
-async function speak(lines, urgent = false) {
+// Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
+async function speak(call, lines, urgent = false) {
+  if (call !== state) return;
   // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
   // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
   if (voice !== 'gemini' && !retell) lines = [lines.join(' ')];
@@ -89,43 +103,45 @@ async function speak(lines, urgent = false) {
     else retell.line.interrupt(text);
     return publish();
   }
-  const call = state;
   for (const text of lines) {
     state.log.push({ who: 'ai', text });
     const audio = await tts(text, voice);
     if (state !== call) return;
-    send('say', { text, audio, urgent });
+    for (const [client, phone] of clients)
+      if (phone === null || callOf(phone) === call) sendTo(client, 'say', { text, audio, urgent });
     urgent = false; // only the first line cuts off what is playing
   }
   publish();
 }
 
 // The user doesn't know, or ran out of time: tell the operator if they were waiting, and move on.
-async function skipQuestion(timedOut = false) {
-  if (timedOut) agent.missed(state);
-  const say = agent.skip(state);
-  armWaitTimer();
+async function skipQuestion(call, timedOut = false) {
+  if (timedOut) agent.missed(call);
+  const say = agent.skip(call);
+  armWaitTimer(call);
   publish();
-  if (say.length) await speak(say);
-  if (timedOut) await tellContact();
+  if (say.length) await speak(call, say);
+  if (timedOut) await tellContact(call);
 }
 
 // The caller went quiet, their phone went away, or they are back: the operator hears it at once.
-async function tellContact() {
-  const before = state.contact;
-  const { say, urgent } = agent.checkContact(state, Date.now());
-  if (state.contact === before) return;
+async function tellContact(call) {
+  const before = call.contact;
+  const { say, urgent } = agent.checkContact(call, Date.now());
+  if (call.contact === before) return;
   const words = { quiet: 'not answering, not touched', lost: 'disconnected', here: 'in contact again' };
-  state.log.push({ who: 'user', text: `phone: ${words[state.contact]}` });
+  call.log.push({ who: 'user', text: `phone: ${words[call.contact]}` });
   publish();
-  if (say.length) await speak(say, urgent);
+  if (say.length) await speak(call, say, urgent);
 }
-setInterval(tellContact, 3000).unref(); // a phone that went away is noticed without anyone tapping
+// A phone that went away is noticed without anyone tapping.
+setInterval(() => [...calls.values()].forEach(tellContact), 3000).unref();
 
 // A question in the operator's own words gets the same time as a picture question, then counts as unanswered.
 let replyTimer;
 function armReplyTimer() {
   clearTimeout(replyTimer);
+  const call = state;
   const message = state.message;
   if (!message?.answers || message.read) return;
   replyTimer = setTimeout(async () => {
@@ -134,20 +150,18 @@ function armReplyTimer() {
     const say = agent.reply(state, null);
     state.log.push({ who: 'user', text: 'answer: none in time' });
     publish();
-    if (say.length) await speak(say);
-    await tellContact();
+    if (say.length) await speak(call, say);
+    await tellContact(call);
   }, agent.answerWait(state));
 }
 
 // If the user never answers, say so instead of leaving the operator hanging.
-function armWaitTimer() {
-  clearTimeout(waitTimer);
-  const slot = state.pending;
-  if (!slot) return;
-  waitTimer = setTimeout(() => {
-    if (state.pending !== slot) return;
-    skipQuestion(true);
-  }, agent.answerWait(state));
+function armWaitTimer(call) {
+  clearTimeout(waitTimers.get(call));
+  const slot = call.pending;
+  if (!slot || hasEnded(call)) return;
+  const ask = () => call.pending === slot && skipQuestion(call, true);
+  waitTimers.set(call, setTimeout(ask, agent.answerWait(call)));
 }
 
 // Live mode: the AI plans the reply and agent.composeReply builds what is spoken from it.
@@ -159,7 +173,7 @@ async function live(event, fallback) {
     if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
     if (r.sound === 'noise') return r; // nobody spoke: say nothing
     if (r.sound === 'unclear') {
-      await speak([agent.LINES.repeat]);
+      await speak(call, [agent.LINES.repeat]);
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
@@ -174,13 +188,13 @@ async function live(event, fallback) {
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
     if (ask) agent.askUser(state, ask);
-    armWaitTimer();
+    armWaitTimer(call);
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
-    await speak([say]);
+    await speak(call, [say]);
     return r;
   } catch (e) {
     console.error('think failed:', e.errors?.map((x) => x.message) ?? e.message);
-    if (state === call) await speak(fallback());
+    await speak(call, fallback());
     return {};
   }
 }
@@ -204,14 +218,14 @@ async function handleQuestion(input) {
     state.log.push({ who: 'operator', text: input.text });
     const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
     if (ask) agent.askUser(state, ask);
-    armWaitTimer();
+    armWaitTimer(call);
     publish();
-    await speak([say]);
+    await speak(call, [say]);
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
     const r = await live(input, () => [agent.LINES.repeat]);
-    armWaitTimer();
+    armWaitTimer(call);
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
   const { transcript, slot, sound } = await understand(input);
@@ -223,8 +237,8 @@ async function handleQuestion(input) {
   armReplyTimer();
   publish();
   // No answer in time, or nothing heard: ask to repeat rather than guess.
-  await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
-  armWaitTimer();
+  await speak(call, slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
+  armWaitTimer(call);
   return { text: transcript, slot };
 }
 
@@ -232,11 +246,11 @@ async function handleQuestion(input) {
 const MOST_LOOKS = 20; // per call, to protect the free quota
 const looks = new WeakMap();
 let looking = false;
-async function lookForProblems(jpeg) {
+async function lookForProblems(call, jpeg) {
   if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
-  const used = looks.get(state) ?? 0;
-  if (looking || used >= MOST_LOOKS || !agent.mayPhotograph(state)) return [];
-  looks.set(state, used + 1);
+  const used = looks.get(call) ?? 0;
+  if (looking || used >= MOST_LOOKS || !agent.mayPhotograph(call)) return [];
+  looks.set(call, used + 1);
   looking = true;
   try {
     return await findProblems(jpeg);
@@ -271,35 +285,34 @@ async function dispatchHelp() {
 }
 
 // The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question.
-async function receivePhoto(jpeg, flag) {
+async function receivePhoto(call, jpeg, flag) {
   if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
-  const call = state;
-  const say = agent.addPhoto(state, {
+  const say = agent.addPhoto(call, {
     id: randomUUID(),
     x: Number(flag.get('x') ?? NaN),
     y: Number(flag.get('y') ?? NaN),
     marks: readMarks(flag.get('marks')),
   });
-  photos.set(state, jpeg);
-  state.log.push({ who: 'user', text: 'photo: sent, with a flag' });
+  photos.set(call, jpeg);
+  call.log.push({ who: 'user', text: 'photo: sent, with a flag' });
   publish();
   lookAt(jpeg)
     .then((slots) => {
-      if (state !== call) return;
-      const asking = state.pending;
-      agent.askAboutPhoto(state, slots);
-      if (state.pending !== asking) armWaitTimer();
+      if (hasEnded(call)) return;
+      const asking = call.pending;
+      agent.askAboutPhoto(call, slots);
+      if (call.pending !== asking) armWaitTimer(call);
       publish();
     })
     .catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
-  if (say.length) await speak(say);
+  if (say.length) await speak(call, say);
 }
 
 function answerCall() {
   state.status = 'active';
   state.answeredAt = Date.now();
   publish();
-  return speak([agent.situation(state)]); // fixed words: no AI to wait for, and always the same greeting
+  return speak(state, [agent.situation(state)]); // fixed words: no AI to wait for, and always the same greeting
 }
 
 // One turn of a Retell call: run the operator's words through the same agent, collect what it says,
@@ -316,24 +329,25 @@ async function retellTurn(line, id, run) {
   line.respond(id, turn.join(' '));
 }
 
+// Each route gets the body, then the call of the phone that sent it. The operator's routes use the call on the desk.
 const routes = {
-  'POST /start': ({ emergency_type, scanning, ...location }) => {
+  'POST /start': ({ emergency_type, scanning, ...location }, _, phone) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
-    archive();
-    clearTimeout(waitTimer);
-    state = agent.newState();
-    Object.assign(state, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
-    state.scanning = scanning === true; // set before the first question, so it gets the longer time
-    agent.tap(state, 'emergency_type', emergency_type); // validates the value
+    if (calls.has(phone)) return publish(); // pressed twice: the call it has goes on
+    const call = agent.newState();
+    Object.assign(call, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
+    call.scanning = scanning === true; // set before the first question, so it gets the longer time
+    agent.tap(call, 'emergency_type', emergency_type); // validates the value
     try {
-      agent.setLocation(state, location);
+      agent.setLocation(call, location);
     } catch {} // no usable location must never stop the call
-    state.status = 'preparing';
-    agent.nextQuestion(state);
-    const call = state;
-    setTimeout(() => state === call && publish(), agent.PREPARE_MS); // ring by then, answered or not
-    armWaitTimer();
-    state.log.push({ who: 'user', text: `emergency: ${emergency_type}${state.location ? ', location shared' : ''}` });
+    call.status = 'preparing';
+    agent.nextQuestion(call);
+    calls.set(phone, call);
+    if (state.status === 'idle') state = call;
+    setTimeout(publish, agent.PREPARE_MS); // ring by then, answered or not
+    armWaitTimer(call);
+    call.log.push({ who: 'user', text: `emergency: ${emergency_type}${call.location ? ', location shared' : ''}` });
     publish();
   },
   'POST /accept': () => {
@@ -341,67 +355,67 @@ const routes = {
     return answerCall();
   },
   // A caller can mark other people without changing the dispatch location.
-  'POST /flag': ({ session, id, remove, lat, lng }) => {
-    if (!session || state.id !== session || state.status === 'rejected') throw Error('Session closed');
-    const flag = state.flags.find((f) => f.id === id);
+  'POST /flag': ({ session, id, remove, lat, lng }, call) => {
+    if (!session || call.id !== session || call.status === 'rejected') throw Error('Session closed');
+    const flag = call.flags.find((f) => f.id === id);
     if (id != null && !flag) throw Error('Flag no longer exists');
     if (remove) {
       if (!flag) throw Error('Select a flag');
-      state.flags = state.flags.filter((f) => f !== flag);
+      call.flags = call.flags.filter((f) => f !== flag);
     } else {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
         throw Error('Invalid point');
-      if (!flag && state.flags.length >= 20) throw Error('Flag limit reached');
+      if (!flag && call.flags.length >= 20) throw Error('Flag limit reached');
       if (flag) Object.assign(flag, { lat, lng });
-      else state.flags.push({ id: state.nextFlag++, lat, lng });
+      else call.flags.push({ id: call.nextFlag++, lat, lng });
     }
-    state.log.push({
+    call.log.push({
       who: 'user',
-      text: `Person ${id ?? state.nextFlag - 1} · ${remove ? 'flag removed' : flag ? 'flag moved' : 'flag added'}`,
+      text: `Person ${id ?? call.nextFlag - 1} · ${remove ? 'flag removed' : flag ? 'flag moved' : 'flag added'}`,
     });
     publish();
   },
-  'POST /location': async (location) => {
-    if (location.session && location.session !== state.id) throw Error('Session closed');
-    if (state.status === 'idle') return;
-    const say = agent.setLocation(state, location);
-    if (location.confirmed) agent.touched(state); // a pin set by hand; GPS alone is not a touch
-    if (location.confirmed) state.log.push({ who: 'user', text: 'location confirmed on the map' });
-    if (say.length) state.help = null; // the place moved: find a new way there
+  'POST /location': async (location, call) => {
+    if (location.session && location.session !== call.id) throw Error('Session closed');
+    if (call.status === 'idle') return;
+    const say = agent.setLocation(call, location);
+    if (location.confirmed) agent.touched(call); // a pin set by hand; GPS alone is not a touch
+    if (location.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
+    if (say.length) call.help = null; // the place moved: find a new way there
     dispatchHelp();
     publish(); // the map moves at once; the voice follows
-    if (say.length) await speak(say);
+    if (say.length) await speak(call, say);
   },
-  'POST /tap': async ({ slot, value }) => {
-    const { say, urgent } = agent.tap(state, slot, value);
-    state.log.push({ who: 'user', text: `${slot}: ${value}` });
-    armWaitTimer(); // clears the timer once the pending question is answered
+  'POST /tap': async ({ slot, value }, call) => {
+    const { say, urgent } = agent.tap(call, slot, value);
+    call.log.push({ who: 'user', text: `${slot}: ${value}` });
+    armWaitTimer(call); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
     publish();
-    await speak(say, urgent);
+    await speak(call, say, urgent);
   },
-  'POST /skip': ({ slot }) => {
-    if (slot === state.pending) return skipQuestion();
+  'POST /skip': ({ slot }, call) => {
+    if (slot === call.pending) return skipQuestion(call);
   }, // the user tapped "don't know"
   'POST /alive': () => {}, // any touch on the phone during a call (see TOUCHES)
   // The phone heard the beeps of an alarm (public/user/alarm.js). Told as heard, never as a fire.
-  'POST /heard': async () => {
-    const say = agent.heardAlarm(state, Date.now());
-    if (!state.alarm || state.alarm.told) return;
-    state.alarm.told = true;
-    state.log.push({ who: 'user', text: 'phone: hears an alarm (not confirmed)' });
+  'POST /heard': async (_, call) => {
+    const say = agent.heardAlarm(call, Date.now());
+    if (!call.alarm || call.alarm.told) return;
+    call.alarm.told = true;
+    call.log.push({ who: 'user', text: 'phone: hears an alarm (not confirmed)' });
     publish();
-    if (say.length) await speak(say);
+    if (say.length) await speak(call, say);
   },
   // Answers light up one by one, and a blink or one touch picks (public/user/scanning.js).
-  'POST /scanning': async ({ on }) => {
-    if (state.status === 'idle') return;
-    const say = agent.setScanning(state, on);
-    state.log.push({ who: 'user', text: `answering: ${on ? 'by blinking or one touch' : 'by tapping'}` });
-    armWaitTimer(); // the question on the screen gets the new time
+  'POST /scanning': async ({ on }, call) => {
+    if (call.status === 'idle') return;
+    const say = agent.setScanning(call, on);
+    call.log.push({ who: 'user', text: `answering: ${on ? 'by blinking or one touch' : 'by tapping'}` });
+    armWaitTimer(call); // the question on the screen gets the new time
     publish();
-    if (say.length) await speak(say);
+    if (say.length) await speak(call, say);
   },
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
   'POST /decision': ({ approve }) => {
@@ -412,26 +426,26 @@ const routes = {
     publish();
   },
   // The user has seen the operator's message.
-  'POST /read': async () => {
-    if (!state.message || state.message.read) return;
-    const say = agent.readMessage(state);
-    state.log.push({ who: 'user', text: 'message: seen' });
-    armWaitTimer(); // the question behind it gets its full time
+  'POST /read': async (_, call) => {
+    if (!call.message || call.message.read) return;
+    const say = agent.readMessage(call);
+    call.log.push({ who: 'user', text: 'message: seen' });
+    armWaitTimer(call); // the question behind it gets its full time
     publish();
-    if (say.length) await speak(say);
+    if (say.length) await speak(call, say);
   },
   // The user tapped an answer under the operator's own question (null: they don't know).
-  'POST /reply': async ({ value }) => {
-    const { message } = state;
-    const say = agent.reply(state, value ?? null);
+  'POST /reply': async ({ value }, call) => {
+    const { message } = call;
+    const say = agent.reply(call, value ?? null);
     if (!message?.read) return;
     const tapped =
       value == null
         ? "don't know"
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
-    state.log.push({ who: 'user', text: `answer: ${tapped}` });
+    call.log.push({ who: 'user', text: `answer: ${tapped}` });
     publish();
-    if (say.length) await speak(say);
+    if (say.length) await speak(call, say);
   },
   'POST /voice': ({ provider }) => {
     if (VOICES.includes(provider)) voice = provider;
@@ -441,11 +455,15 @@ const routes = {
     if (MODES.includes(m)) mode = m;
     return { mode };
   },
-  'POST /reset': () => {
-    archive();
-    clearTimeout(waitTimer);
+  // The call on the desk ends and the caller who waited longest comes next.
+  // id: the call the operator meant, so a second press cannot end the next one.
+  'POST /reset': ({ id }) => {
+    if (id && id !== state.id) return;
+    archive(state);
+    clearTimeout(waitTimers.get(state));
     clearTimeout(replyTimer);
-    state = agent.newState();
+    for (const [phone, call] of calls) if (call === state) calls.delete(phone);
+    state = calls.values().next().value ?? agent.newState();
     publish();
   },
 };
@@ -515,18 +533,19 @@ const server = createServer(async (req, res) => {
   try {
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
-      return json(200, state.id ? [summary(state), ...history] : history);
+      return json(200, [...[...calls.values()].reverse().map(summary), ...history]);
     }
     if (pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      clients.add(res);
-      const phone = searchParams.get('role') === 'user';
-      if (phone) (phones.add(res), (state.goneAt = null));
+      const mine = searchParams.get('role') === 'user' ? phoneOf(req) : null;
+      clients.set(res, mine);
+      if (mine !== null) callOf(mine).goneAt = null;
       req.on('close', () => {
         clients.delete(res);
-        if (phones.delete(res) && !phones.size && state.status !== 'idle') state.goneAt = Date.now();
+        // When the last page of a phone goes, that phone is gone.
+        if (mine !== null && ![...clients.values()].includes(mine)) callOf(mine).goneAt = Date.now();
       });
-      return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
+      return sendTo(res, 'state', viewFor(mine));
     }
     if (pathname === '/speech-token') {
       // A ten-minute pass for Azure's live listening (operator-audio.js): the key itself never reaches the browser.
@@ -544,7 +563,9 @@ const server = createServer(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       return json(200, agent.handover(state, Date.now()));
     }
-    if (pathname === '/config')
+    if (pathname === '/config') {
+      if (!phoneOf(req))
+        res.setHeader('set-cookie', `phone=${randomUUID()}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
       return json(200, {
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
@@ -554,23 +575,30 @@ const server = createServer(async (req, res) => {
         modes: MODES,
         mode,
       });
+    }
+    const phone = phoneOf(req);
     if (req.method === 'POST' && TOUCHES.has(pathname)) {
-      agent.touched(state);
-      tellContact();
+      agent.touched(callOf(phone));
+      tellContact(callOf(phone));
     }
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
       return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
     }
     if (req.method === 'POST' && pathname === '/photo')
-      return json(200, await receivePhoto(await readBody(req), searchParams));
+      return json(200, await receivePhoto(callOf(phone), await readBody(req), searchParams));
     if (req.method === 'POST' && pathname === '/look')
-      return json(200, await lookForProblems(await readBody(req, 1e6)));
-    if (state.photo && pathname === `/photo/${state.photo.id}.jpg`) {
-      return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(photos.get(state));
-    }
+      return json(200, await lookForProblems(callOf(phone), await readBody(req, 1e6)));
+    const pictured = [...calls.values()].find(({ photo }) => photo && pathname === `/photo/${photo.id}.jpg`);
+    if (pictured)
+      return res
+        .writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' })
+        .end(photos.get(pictured));
     const route = routes[`${req.method} ${pathname}`];
-    if (route) return json(200, await route(JSON.parse((await readBody(req, 1e5)).toString() || '{}')));
+    if (route) {
+      const body = JSON.parse((await readBody(req, 1e5)).toString() || '{}');
+      return json(200, await route(body, callOf(phone), phone));
+    }
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
     // The same words are always the same clip, so the browser keeps it and never asks twice.

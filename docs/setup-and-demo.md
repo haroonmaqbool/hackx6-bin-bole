@@ -7,6 +7,7 @@ The app runs on Azure: see [Open it](../README.md#open-it) for the links and [de
 - Press **Accept** and allow the microphone, then just speak. **Hearing: …** shows your words as they are heard.
 - If the AI seems to hear itself, or your voice is missed while it speaks, adjust the **sensitivity** slider.
 - **Mute** pauses listening.
+- **A second caller** needs a second phone, or a private browser window: two tabs in one browser count as the same phone. The desk shows "1 waiting", and that call rings when the first one ends.
 - **End call** hangs up: the AI stops mid-sentence and the phone shows the call has ended.
 - **Settings → Voice** picks who speaks. `retell` is a full voice call with its own listening (see [retell.md](retell.md)); the others use the built-in call.
 - **Settings → Play the AI's voice**: turn it off for a quiet desk. The AI's words still appear in the log.
