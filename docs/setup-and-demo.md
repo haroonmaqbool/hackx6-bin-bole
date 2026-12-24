@@ -7,6 +7,9 @@ To start the app, see [Run it](../README.md#run-it). This page covers the rest.
 - Press **Accept** and allow the microphone, then just speak.
 - If background noise starts turns, or your voice is missed, adjust the **sensitivity** slider.
 - **Mute** pauses listening.
+- **End call** hangs up: the AI stops mid-sentence and the phone shows the call has ended.
+- **Settings → Voice** picks who speaks. `retell` is a full voice call with its own listening (see [retell.md](retell.md)); the others use the built-in call.
+- **Settings → Play the AI's voice**: turn it off for a quiet desk. The AI's words still appear in the log.
 
 ## On a real phone
 
@@ -30,26 +33,34 @@ npm run phone
 - Use your own phone hotspot, not the venue Wi-Fi.
 - Use headphones on the operator laptop if the AI ever cuts itself off.
 - **New call** (top right of the operator page) starts a new call.
-- Uplift's free plan is 10 minutes of speech in total, so rehearse with Azure (Voice dropdown) and switch to Uplift for the real demo.
+- Retell bills per minute and Uplift's free plan is 10 minutes of speech in total. Rehearse with Azure (`VOICE=azure` in `.env`, or the Voice dropdown) and switch to `retell` only for the real demo.
+- With Retell, run the operator page on the laptop itself (`localhost`), and keep Azure ready as the backup if Retell or the tunnel fails.
 
 ## Settings
 
 All in `.env` (never committed).
 
-| Name                       | Default                                       | Notes                                                                              |
-| -------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `GEMINI_API_KEY`           |                                               | Required                                                                           |
-| `GEMINI_MODELS`            | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota |
-| `UPLIFTAI_API_KEY`         |                                               | Default voice when set (free plan: 10 minutes of audio in total)                   |
-| `UPLIFTAI_VOICE_ID`        | `v_8eelc901`                                  | Uplift voice                                                                       |
-| `AZURE_SPEECH_KEY`         |                                               | Backup voice (free tier F0: 500,000 characters a month)                            |
-| `AZURE_SPEECH_REGION`      |                                               | e.g. `eastus`                                                                      |
-| `AZURE_VOICE`              | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                     |
-| `BRAIN`                    | `gemini`                                      | `claude` uses Claude for fixed-mode understanding (paid)                           |
-| `ANTHROPIC_API_KEY`        |                                               | Needed for `BRAIN=claude`                                                          |
-| `CLAUDE_MODEL`             | `claude-opus-5-5`                             | `claude-haiku-5-5` is faster                                                       |
-| `TTS_VOICE` / `TTS_MODELS` | `Kore` / five Gemini voice models             | Last-resort Gemini voice (about 10 clips a day)                                    |
-| `PORT`                     | `3000`                                        |                                                                                    |
+| Name                                   | Default                                       | Notes                                                                                          |
+| -------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY`                       |                                               | Required                                                                                       |
+| `GEMINI_MODELS`                        | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota             |
+| `UPLIFTAI_API_KEY`                     |                                               | First built-in voice when set (free plan: 10 minutes of audio in total)                        |
+| `UPLIFTAI_VOICE_ID`                    | `v_8eelc901`                                  | Uplift voice                                                                                   |
+| `AZURE_SPEECH_KEY`                     |                                               | Backup voice (free tier F0: 500,000 characters a month)                                        |
+| `AZURE_SPEECH_REGION`                  |                                               | e.g. `eastus`                                                                                  |
+| `AZURE_VOICE`                          | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                                 |
+| `ELEVENLABS_API_KEY`                   |                                               | Optional built-in voice (free plan: 10,000 characters a month)                                 |
+| `ELEVENLABS_VOICE_ID`                  | `nPczCjzI2devNBz1zQrb` (Brian)                | Voice Library voices, such as Faraz, need a paid plan                                          |
+| `ELEVENLABS_MODEL`                     | `eleven_v3`                                   | Urdu needs v3                                                                                  |
+| `VOICE`                                | the first one with a key                      | Starting voice: `retell`, `uplift`, `azure`, `elevenlabs` or `gemini`. Use `azure` for testing |
+| `RETELL_API_KEY` / `RETELL_PUBLIC_KEY` |                                               | Both set: `retell` becomes the default voice. Needs `cloudflared`. See [retell.md](retell.md)  |
+| `RETELL_VOICE` / `RETELL_VOICE_MODEL`  | `11labs-Samad` / `eleven_v3`                  | The voice Retell speaks in                                                                     |
+| `PUBLIC_HOST` / `RETELL_AGENT_ID`      |                                               | Only on a hosted server: its address, and the one agent to reuse                               |
+| `BRAIN`                                | `gemini`                                      | `claude` uses Claude for fixed-mode understanding (paid)                                       |
+| `ANTHROPIC_API_KEY`                    |                                               | Needed for `BRAIN=claude`                                                                      |
+| `CLAUDE_MODEL`                         | `claude-opus-5-5`                             | `claude-haiku-5-5` is faster                                                                   |
+| `TTS_VOICE` / `TTS_MODELS`             | `Kore` / five Gemini voice models             | Last-resort Gemini voice (about 10 clips a day)                                                |
+| `PORT`                                 | `3000`                                        |                                                                                                |
 
 ## Testing
 
@@ -57,6 +68,7 @@ All in `.env` (never committed).
 - `npm test` checks:
   - unknown facts are asked, not guessed;
   - urgent taps interrupt and bad taps are rejected;
+  - the call rings once the first pictures are answered, and the opening is built from fixed sentences;
   - invented or twisted facts are blocked (floors, injuries, diagnoses, addresses, agreeing with a leading question, promising help), and ordinary small talk passes.
 - The server logs every turn: how long the AI took, what was heard, what the AI replied, and anything the gate blocked.
 - **The 20-question test** (from the research):

@@ -15,7 +15,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 7   | [Guidance and the call as text](#7-guidance-and-the-call-as-text)            | `agent/call.js`, `public/user/user.js`                             |
 | 8   | [Silent mode](#8-silent-mode)                                                | `public/user/silent-mode.js`                                       |
 | 9   | [The operator's desk](#9-the-operators-desk)                                 | `public/operator/operator.js`                                      |
-| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator/operator-audio.js`, `ai/voice.js`                 |
+| 10  | [Hands-free listening and the voice](#10-hands-free-listening-and-the-voice) | `public/operator/operator-audio.js`, `ai/voice.js`, `retell.js`    |
 | 11  | [Approval and the ambulance](#11-approval-and-the-ambulance)                 | `agent/call.js`                                                    |
 | 12  | [When something fails](#12-when-something-fails)                             | several                                                            |
 | 13  | [Camera](#13-camera)                                                         | `public/user/camera.js`, `public/shared/rescuer.js`, `ai/photo.js` |
@@ -83,9 +83,9 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## One call, start to finish
 
-1. The user taps an emergency and confirms the place on the map. The phone "rings" at the operator's desk.
-2. For medical and accident calls, the phone already asks the first picture questions while it rings.
-3. The operator accepts. The agent says it is an AI, what happened, where, and everything tapped so far.
+1. The user taps an emergency and confirms the place on the map.
+2. For medical and accident calls, the phone first asks the opening picture questions. The call "rings" at the operator's desk once they are answered or skipped, at once on a life-threatening answer, and after 30 seconds at the latest. Fire and danger ring straight away.
+3. The operator accepts. The agent greets, says it is an AI, then what happened, where, and everything tapped so far, and asks for help.
 4. The operator asks something, by voice or typing.
 5. If the user has tapped the answer, the agent says it. If not, the question appears on the phone as pictures.
 6. The user taps. The agent tells the operator.
@@ -133,9 +133,11 @@ Each step sends the whole call to both pages again, so they always show the same
 | `live`  | Understands the question, picks which facts to say, adds a few polite words | Normally                                  |
 | `fixed` | Only sorts the question into a topic; every sentence is fixed               | If the free AI service is slow on the day |
 
+**The opening** is not written by the AI. Code joins the fixed sentences into flowing ones, up to three facts each ("there was an accident, there is heavy bleeding and two people are there"), so it starts at once and is the same every time.
+
 **How it sounds:** warm and caring, like a family member who stays calm. It thanks the operator, asks them to stay, and says it cares. It never says how the person feels ("they are terrified"), because nobody tapped that, and it never panics, because the operator must trust it. The user's phone is warm too: "we are with you".
 
-**Change it:** the AI's tone is in `ai/prompts.js`; the fixed sentences are `LINES` in `agent/facts.js`.
+**Change it:** the AI's tone is in `ai/prompts.js`; the fixed sentences are `LINES` in `agent/facts.js`; the opening is `situation` and when it rings is `readyToCall` in `agent/call.js`.
 
 ## 4. The gate: no invented facts
 
@@ -159,7 +161,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **How it works:**
 
-- The operator's questions come first, then the first things a dispatcher needs (medical and accident calls only). Fire and danger ask nothing on their own: getting out or staying hidden comes first.
+- The operator's questions come first, then the first things a dispatcher needs (medical and accident calls only, and asked before the call rings). Fire and danger ask nothing on their own: getting out or staying hidden comes first.
 - The question on screen never changes until it is answered, so a tap can't land on the wrong one.
 - "Don't know" is always there. After 20 seconds without an answer, the question is skipped.
 
@@ -221,7 +223,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **Why:** the operator decides in seconds and should never have to scroll or remember.
 
-**How it works:** a fact is "Not known", "Asking", or the user's answer. Life-threatening answers are red.
+**How it works:** a fact is "Not known", "Asking", or the user's answer. Life-threatening answers are red. While the caller answers the first pictures the desk shows "Caller is answering". **End call** hangs up, and a switch in Settings turns the AI's sound off, leaving its words in the log.
 
 **Change it:** the card is `FACTS` in `public/operator/operator.js`.
 
@@ -232,9 +234,10 @@ Each step sends the whole call to both pages again, so they always show the same
 **How it works:**
 
 - Listening is a loudness check in the browser. The sensitivity slider sets how loud counts as speech.
-- The voice tries the chosen service first, then the others: Uplift, Azure, Gemini, and last the browser's own voice.
+- The voice tries the chosen service first, then the others: Uplift, Azure, ElevenLabs, Gemini, and last the browser's own voice. A reply is one clip, so the voice does not stop between sentences.
+- **With the Retell voice** none of this runs: Retell hears the operator, takes turns and speaks, and asks our server for the words of every reply. See [retell.md](retell.md).
 
-**Change it:** listening and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`.
+**Change it:** listening and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`; the Retell call is `retell.js`.
 
 ## 11. Approval and the ambulance
 
@@ -252,6 +255,8 @@ Each step sends the whole call to both pages again, so they always show the same
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
 | The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then a fixed sentence is used |
 | A voice service              | The next one speaks                                                                           |
+| Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                             |
+| A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                             |
 | GPS                          | The call starts without it; the user can tap the map                                          |
 | The microphone               | The call is still answered, and the operator can type                                         |
 | The connection to the server | Both pages say so and keep retrying (a hidden screen stays black)                             |

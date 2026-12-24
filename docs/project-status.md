@@ -12,8 +12,8 @@ The eleven items we promised to show:
 | 2   | Picture telling the user to get out if they can               | Done: for fire, get low, run, door                                                                                                                                         |
 | 3   | Location found and confirmed on the Lahore map                | Done: GPS or a tapped pin, confirmed and correctable; operator sees GPS accuracy and whether it is confirmed                                                               |
 | 4   | AI explains the emergency in spoken Urdu and says it is an AI | Done: live voice                                                                                                                                                           |
-| 5   | AI understands the operator's spoken Urdu questions           | Done: hands-free mic                                                                                                                                                       |
-| 6   | AI asks the user with a picture when it doesn't know          | Done: floor, people, who needs help, conscious, breathing, heavy bleeding, injured, trapped. For medical and accident calls the first ones are asked while the phone rings |
+| 5   | AI understands the operator's spoken Urdu questions           | Done: hands-free mic, or a Retell voice call                                                                                                                               |
+| 6   | AI asks the user with a picture when it doesn't know          | Done: floor, people, who needs help, conscious, breathing, heavy bleeding, injured, trapped. For medical and accident calls the first ones are asked before the call rings |
 | 7   | Check that only confirmed facts are spoken                    | Done: `composeReply`: the AI can't write a fact, tested by `npm test`                                                                                                      |
 | 8   | Urgent "I can't breathe" interrupts                           | Done                                                                                                                                                                       |
 | 9   | Sound recognition for a smoke alarm                           | Not started                                                                                                                                                                |
@@ -24,25 +24,27 @@ The eleven items we promised to show:
 
 Everything in the call is live. Nothing is pre-recorded.
 
-| Part                                         | How                                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Hearing the operator                         | Gemini hears each real audio clip                                                                             |
-| What the agent says                          | Planned fresh by the AI each turn; the facts in it are fixed sentences                                        |
-| The agent's voice                            | Each reply is spoken fresh by Uplift (or Azure) when it is said, and kept in memory only, never saved to disk |
-| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                     |
-| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text              |
-| Urgent interruption, incident card, approval | Live                                                                                                          |
+| Part                                         | How                                                                                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hearing the operator                         | Gemini hears each real audio clip. With the Retell voice, Retell turns the speech into text                                                                            |
+| What the agent says                          | Planned fresh by the AI each turn; the facts in it are fixed sentences. The opening is fixed sentences only                                                            |
+| The agent's voice                            | Each reply is spoken fresh when it is said: by Retell on a Retell call, otherwise by Uplift, Azure or ElevenLabs as one clip, kept in memory only, never saved to disk |
+| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                                                                              |
+| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text                                                                       |
+| Urgent interruption, incident card, approval | Live                                                                                                                                                                   |
 
 ## Known limits
 
 - **The free tier is sometimes slow.** A turn normally takes 1–3 s to write plus about 1.5 s to speak. We saw spikes to 33 s and "model overloaded" errors. Racing two models and the 8 s cutoff (then the fixed sentences) hide most of this.
 - **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
-- **Voice quota.** Uplift's free plan is 10 minutes in total; Azure is the automatic backup.
+- **Voice quota.** Uplift's free plan is 10 minutes in total and ElevenLabs' is 10,000 characters a month; Azure is the automatic backup.
+- **Retell costs per minute.** The free credits cover roughly an hour or two of calls, so testing uses Azure. It needs a tunnel (a new address each start) or a hosted server, and only one server can take its calls at a time.
+- **Retell's Urdu is not tested with a Lahori speaker yet.** Its only Urdu code is `ur-IN`.
 - **Speech detection is a simple level check.** In a loud room, raise the threshold (sensitivity slider) or use headphones.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
 - **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).
-- **Privacy.** Google's free tier may use requests to improve its products. Fine for a demo with fake emergencies, not for real calls.
+- **Privacy.** Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Fine for a demo with fake emergencies, not for real calls.
 
 ## Next steps
 
@@ -57,7 +59,7 @@ Everything in the call is live. Nothing is pre-recorded.
 
 **Open decisions**
 
-- **Which voice for the demo?** Do a blind listening test with a Lahori listener: Uplift, Azure Asad and Azure Uzma.
+- **Which voice for the demo?** Retell (`openai-Monika` in our `.env`) is the plan, with Azure as the backup. Still to do: a blind listening test with a Lahori listener, against Uplift, Azure Asad and Azure Uzma.
 - **Live or fixed for the judges?** Live by default. Keep `fixed` ready in case the free tier is slow on the day.
 
 **Ownership** (from the team brief)
