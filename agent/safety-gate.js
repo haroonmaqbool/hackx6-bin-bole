@@ -1,7 +1,7 @@
 // The gate between the AI and the operator. The AI names the facts to say and code speaks their
 // sentences; its own words ("talk") are small talk, built only from the word lists below.
 // Any word not listed blocks the talk, so something nobody thought of is blocked too.
-import { LINES, QUESTIONS } from './facts.js';
+import { FACT, LINES, QUESTIONS, REPLIED, UPDATE, URGENT } from './facts.js';
 import { known, messageLine, openingFacts, sentence } from './call.js';
 
 const wordList = (s) => new Set(s.trim().split(/\s+/));
@@ -35,18 +35,30 @@ const clean = (s) =>
     .replace(/ه/g, 'ہ')
     .replace(/اے[ .-]?آئی/g, 'AI');
 
-// What the operator is told when a picture question goes out, so they know exactly what is being
-// asked. The key is the word the AI's own version must contain to be used instead.
+// What the operator is told when a picture question goes out, so they know exactly what is being asked.
 const ASKING = {
-  patient: ['مدد', 'مدد کس کو چاہیے'],
-  conscious: ['ہوش', 'کیا متاثرہ شخص ہوش میں ہے'],
-  bleeding: ['خون', 'کیا خون زیادہ بہہ رہا ہے'],
-  floor: ['منزل', 'وہ کس منزل پر ہیں'],
-  people_count: ['لوگ', 'وہاں کتنے لوگ ہیں'],
-  injured: ['زخمی', 'کیا کوئی زخمی ہے'],
-  trapped: ['پھنس', 'کیا وہ پھنسے ہوئے ہیں'],
-  breathing: ['سانس', 'کیا وہ ٹھیک سے سانس لے رہے ہیں'],
+  patient: 'مدد کس کو چاہیے',
+  conscious: 'کیا متاثرہ شخص ہوش میں ہے',
+  bleeding: 'کیا خون زیادہ بہہ رہا ہے',
+  floor: 'وہ کس منزل پر ہیں',
+  people_count: 'وہاں کتنے لوگ ہیں',
+  injured: 'کیا کوئی زخمی ہے',
+  trapped: 'کیا وہ پھنسے ہوئے ہیں',
+  breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
 };
+const askingLine = (slot) => `ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ ${ASKING[slot]}۔`;
+
+// Everything said word for word. The voice records these before a call, so they play without a wait.
+export const setLines = () => [
+  ...Object.values(LINES),
+  ...Object.values(FACT).flatMap(Object.values),
+  ...Object.keys(ASKING).map(askingLine),
+  REPLIED.yes,
+  REPLIED.no,
+  ...REPLIED.number,
+  UPDATE,
+  URGENT,
+];
 
 // Why the AI's own words can't be spoken, or null if they are only small talk.
 export function checkTalk(talk) {
@@ -98,9 +110,13 @@ export function composeReply(state, plan, event = {}) {
 
   const isAi = clean(talk).includes('AI');
   if (event.intro && !isAi) talk = LINES.intro;
-  if (!event.intro && plan.slot === 'are_you_ai' && !isAi) talk = LINES.ai;
-  if (ask && !(talk.includes('پوچھ') && talk.includes(ASKING[ask][0])))
-    talk = `ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ ${ASKING[ask][1]}۔`;
+  // These two answers are always the same, so they are the recorded lines, not the AI's wording of them.
+  if (!event.intro && plan.slot === 'are_you_ai') talk = LINES.ai;
+  if (!event.intro && plan.slot === 'statement') talk = LINES.thanks;
+  // A fact is the whole answer, and asking has its set line: both are recorded, so the operator does not
+  // wait for the voice to learn the AI's own words around them.
+  if (facts.length && !event.intro && talk !== LINES.ai) talk = '';
+  if (ask) talk = askingLine(ask);
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
   if (!ask && (facts.length || !state.pending) && talk.includes('پوچھ')) talk = '';
   if (instruction) facts.unshift(messageLine(state));

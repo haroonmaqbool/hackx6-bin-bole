@@ -1,7 +1,7 @@
 // Urdu sentence in, audio URL out. Every service returns the same thing, so they can replace each other.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TIMEOUT_MS, gemini } from './gemini.js';
 
@@ -28,29 +28,42 @@ export async function tts(text, provider = VOICE_PROVIDERS[0]) {
   }
 }
 
-// Clips made during this run, by id. Kept in memory, never on disk.
+// Clips ready to play, by id.
 // ponytail: unbounded map, fine for a demo call; cap it for long-running use.
 export const CLIPS = new Map();
 const clipId = (key) => createHash('sha1').update(key).digest('hex');
 
-// The URL of a clip. The service is asked only the first time this voice says this sentence, ever:
-// clips are kept in .voice-cache/, so the set sentences play at once and cost nothing after a restart.
+// The service is asked only the first time this voice says these words, ever: clips are kept in
+// .voice-cache/, so the set sentences play at once and cost nothing after a restart.
 const SAVED = new URL('../.voice-cache/', import.meta.url);
-async function clip(key, synthesise) {
+const saved = new Set(await readdir(SAVED).catch(() => []));
+const recorded = (key) => CLIPS.has(clipId(key)) || saved.has(`${clipId(key)}.mp3`);
+const MAKING = new Map(); // words asked for twice at the same moment are made once
+
+function audio(key, synthesise) {
   const id = clipId(key);
-  if (!CLIPS.has(id)) {
-    const file = new URL(`${id}.mp3`, SAVED);
-    let audio = await readFile(file).catch(() => null);
-    if (!audio) {
-      audio = await synthesise();
-      mkdir(SAVED, { recursive: true })
-        .then(() => writeFile(file, audio))
-        .catch(() => {}); // a host without a disk still speaks
-    }
-    CLIPS.set(id, audio);
+  if (CLIPS.has(id)) return CLIPS.get(id);
+  if (!MAKING.has(id)) {
+    const make = async () => {
+      const file = new URL(`${id}.mp3`, SAVED);
+      let made = await readFile(file).catch(() => null);
+      if (!made) {
+        made = await synthesise();
+        mkdir(SAVED, { recursive: true })
+          .then(() => writeFile(file, made))
+          .catch(() => {}); // a host without a disk still speaks
+      }
+      CLIPS.set(id, made);
+      return made;
+    };
+    MAKING.set(
+      id,
+      make().finally(() => MAKING.delete(id)),
+    );
   }
-  return `/audio/${id}.mp3`;
+  return MAKING.get(id);
 }
+const clip = async (key, synthesise) => (await audio(key, synthesise), `/audio/${clipId(key)}.mp3`);
 
 async function audioOf(response, name) {
   if (!response.ok) throw new Error(`${name} voice ${response.status}: ${await response.text()}`);
@@ -75,7 +88,7 @@ function uplift(text) {
 
 // --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
 // Urdu needs the eleven_v3 model: about 1 credit a character, and about 1 second per 20 characters.
-// ponytail: long lines are made as two halves at once (plans allow 2+ requests at a time); more if lines grow.
+// That is too slow to wait for in a call, so a reply is built from recordings (pieces, below).
 const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
 
 const askElevenlabs = async (text) =>
@@ -118,21 +131,39 @@ export async function hear({ audio, mime }) {
   }
 }
 
-// Two halves at a sentence end, as even as possible: "a۔ b۔ c۔" -> ["a۔ b۔", "c۔"].
-export function halves(text) {
+// A reply cut into the longest runs of sentences that are already recorded; a sentence never said
+// before is a piece of its own. So the set lines play at once and keep their flow, and only new words
+// wait for the service: with known = "a۔ b۔" and "d۔", "a۔ b۔ c۔ d۔" -> ["a۔ b۔", "c۔", "d۔"].
+export function pieces(text, known) {
   const sentences = text.split(/(?<=[۔؟!?.])\s+/);
-  if (text.length < 80 || sentences.length < 2) return [text];
-  let best = 1;
-  for (let i = 1; i < sentences.length; i++) {
-    const gap = (i) => Math.abs(text.length - 2 * sentences.slice(0, i).join(' ').length);
-    if (gap(i) < gap(best)) best = i;
+  const found = [];
+  for (let from = 0, to; from < sentences.length; from = to) {
+    to = sentences.length;
+    while (to > from + 1 && !known(sentences.slice(from, to).join(' '))) to--;
+    found.push(sentences.slice(from, to).join(' '));
   }
-  return [sentences.slice(0, best).join(' '), sentences.slice(best).join(' ')];
+  return found;
+}
+
+// The set lines are recorded whole before the first call, so each keeps its flow. One at a time, so a
+// call in progress is not held up. Recordings are kept: this costs credits once and is instant after that.
+export async function record(lines) {
+  let ready = 0;
+  for (const line of lines)
+    await audio(ELEVENLABS_VOICE + line, () => askElevenlabs(line)).then(
+      () => ready++,
+      (e) => console.error('elevenlabs:', e.message),
+    );
+  console.log(`voice: ${ready} of ${lines.length} set lines recorded`);
 }
 
 function elevenlabs(text) {
-  // MP3 files joined end to end play as one.
-  return clip(ELEVENLABS_VOICE + text, async () => Buffer.concat(await Promise.all(halves(text).map(askElevenlabs))));
+  const say = (words) => audio(ELEVENLABS_VOICE + words, () => askElevenlabs(words));
+  return clip(ELEVENLABS_VOICE + text, async () => {
+    const parts = pieces(text, (words) => recorded(ELEVENLABS_VOICE + words));
+    // New pieces are made at the same moment. MP3 files joined end to end play as one.
+    return parts.length < 2 ? askElevenlabs(text) : Buffer.concat(await Promise.all(parts.map(say)));
+  });
 }
 
 // --- Azure: any sentence in about a second, free up to 500,000 characters a month.

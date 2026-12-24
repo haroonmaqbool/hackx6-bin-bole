@@ -9,7 +9,7 @@ import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
 import { quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
-import { tts, hear, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
+import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
 
@@ -71,6 +71,8 @@ const view = () => {
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
   if (agent.readyToCall(state, Date.now() - state.startedAt)) state.status = 'ringing';
+  // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
+  if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
   send('state', view());
 };
 
@@ -329,17 +331,13 @@ const routes = {
     if (say.length) await speak(say);
   },
   'POST /tap': async ({ slot, value }) => {
-    const answersQuestion = state.asks.includes(slot);
     const { say, urgent } = agent.tap(state, slot, value);
     state.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(); // clears the timer once the pending question is answered
     if (!say.length) return publish();
-    // Only an answer to the operator needs the AI's words. News, and above all urgent news, goes out
-    // at once as a fixed sentence.
+    // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
     publish();
-    if (mode === 'live' && answersQuestion && !urgent)
-      await live({ slot, tapped: say.at(-1), answersQuestion }, () => say);
-    else await speak(say, urgent);
+    await speak(say, urgent);
   },
   'POST /skip': ({ slot }) => {
     if (slot === state.pending) return skipQuestion();
@@ -496,7 +494,11 @@ const server = createServer(async (req, res) => {
     if (route) return json(200, await route(JSON.parse((await readBody(req, 1e5)).toString() || '{}')));
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
-    if (clip) return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(clip);
+    // The same words are always the same clip, so the browser keeps it and never asks twice.
+    if (clip)
+      return res
+        .writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'max-age=31536000, immutable' })
+        .end(clip);
     const file = findFile(pathname);
     if (!file) return json(404, { error: 'not found' });
     // Unchanged since the last visit: send nothing. Otherwise text goes out compressed, about a quarter of its size.
@@ -532,7 +534,8 @@ attachRetell(server, {
 
 server.listen(PORT, async () => {
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
-  console.log(`agent: ${mode}, voice: ${voice} (every reply is spoken fresh, nothing pre-recorded)`);
+  console.log(`agent: ${mode}, voice: ${voice}`);
+  if (voice === 'elevenlabs') record(agent.setLines());
   if (!retellReady()) return;
   try {
     retellAgent = await setupRetell(PORT);
