@@ -432,7 +432,7 @@ export function tap(state, slot, value) {
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
   const line = factLine(slot, value);
-  return { say: wasAsked ? [line] : [urgent ? URGENT : UPDATE, line], urgent };
+  return { say: wasAsked || !urgent ? [line] : [URGENT, line], urgent }; // a tapped fact is said plainly: an opener before every one sounded like a machine
 }
 
 // Close enough over a city, where the ground is nearly flat.
