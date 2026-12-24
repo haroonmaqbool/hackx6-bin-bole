@@ -17,6 +17,7 @@ const SPEAK = { uplift, azure, gemini: geminiVoice };
 // Returns null when none works, and the operator's browser then uses its own voice.
 export async function tts(text, provider = VOICE_PROVIDERS[0]) {
   for (const name of new Set([provider, ...VOICE_PROVIDERS])) {
+    if (!SPEAK[name]) continue; // e.g. 'retell' with no Retell call connected: Retell speaks itself
     try {
       return await SPEAK[name](text);
     } catch (e) {

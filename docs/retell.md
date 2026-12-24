@@ -25,7 +25,7 @@ Open http://localhost:3000/operator.html. With **Voice** set to `retell` (the de
 
 | Name | Default | Notes |
 |---|---|---|
-| `RETELL_VOICE` | `11labs-Samad` | Any voice id from Retell's voice list. Urdu speaks only on ElevenLabs `eleven_v3`, OpenAI or Fish Audio voices |
+| `RETELL_VOICE` | `11labs-Samad` (we use `openai-Monika` in `.env`; `openai-Aabha` only works with OpenAI's gpt-live models, which Retell doesn't allow with a custom LLM) | Any voice id from Retell's voice list. Urdu speaks only on ElevenLabs `eleven_v3`, OpenAI or Fish Audio voices |
 | `RETELL_VOICE_MODEL` | `eleven_v3` | |
 
 The agent can also be changed in the Retell dashboard (Agents → Bin Bole), but `npm start` resets the fields in `AGENT` in `retell.js`.
