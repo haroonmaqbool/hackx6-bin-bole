@@ -398,7 +398,7 @@ const routes = {
   },
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
   'POST /decision': ({ approve }) => {
-    if (state.status === 'idle') return;
+    if (!agent.canDecide(state)) return;
     state.status = approve ? 'approved' : 'rejected';
     if (!approve) state.help = null;
     dispatchHelp();

@@ -33,6 +33,8 @@ export const newState = () => ({
 // The operator is on the line, so news is spoken. Before that, facts wait for intro().
 // After a rejection too: something new from the user may change the operator's mind.
 const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
+// Help is approved or rejected only by someone who has picked up and heard what happened.
+export const canDecide = onTheLine;
 
 // Put the next question on the user's screen: the operator's first, then what the photo raised, then
 // the dispatcher's list.

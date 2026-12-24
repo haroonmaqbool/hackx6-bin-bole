@@ -22,6 +22,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 14  | [Landing page and city overview](#14-landing-page-and-city-overview)         | `public/dashboard/`                                                |
 | 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
 | 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
+| 17  | [Smoke alarm](#17-smoke-alarm)                                               | `public/user/alarm.js`                                             |
 
 ## 13. Camera
 
@@ -73,6 +74,18 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 **Why:** in a small test with beeps, hiss and hum, the AI heard full sentences in six recorded clips out of six. After this change, in none.
 
 **Change it:** `LISTEN` in `ai/prompts.js`.
+
+## 17. Smoke alarm
+
+**What the operator hears:** "Their phone hears what sounds like an alarm. This is not confirmed."
+
+**Why:** a deaf person can't hear a smoke alarm, and the operator should know about it.
+
+**How it works:** when the call starts, the phone asks for the microphone and listens for the repeating beeps of a common smoke or carbon monoxide alarm. The sound is checked on the phone and never sent anywhere. It is told once, always as unconfirmed, and then the microphone is let go. Without permission the call goes on as usual. In Danger it never listens, because a permission question could give someone away.
+
+**Limits:** other beepers near 3 kHz, such as an oven timer, sound the same to it. It does not know low-pitched (520 Hz) alarms. Not tested with a real alarm yet.
+
+**Change it:** the pattern is in `public/user/alarm.js`; when it listens is `startListening` in `public/user/user.js`; the sentence is `LINES.alarm` in `agent/facts.js`.
 
 ## How files are named
 
@@ -245,7 +258,7 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 ## 11. Approval and the ambulance
 
-**What happens:** only the operator can approve help. After that, both pages show an ambulance moving to the pin.
+**What happens:** only the operator can approve help, and only after accepting the call. After that, both pages show an ambulance moving to the pin.
 
 **Why:** the phone must never promise help that nobody has sent.
 

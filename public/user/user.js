@@ -29,6 +29,7 @@ let shownQuestion;
 let pin = null; // where the user is, as far as this phone knows: { lat, lng, accuracy, byHand }
 let editing = false; // correcting the pin during a call
 let watch; // the running GPS search
+let alarmEars; // a promise of how to stop listening for an alarm, or undefined
 
 const inCall = () => call.status !== 'idle';
 const needsSilence = (kind) => kind === 'violence';
@@ -93,6 +94,25 @@ function stopFinding() {
   watch = undefined;
 }
 
+// --- Listening for an alarm ------------------------------------------------
+
+// A smoke alarm is no use to someone who can't hear it, so the phone listens during the call (alarm.js).
+// The sound never leaves the phone: only "I heard an alarm" does. Not in danger, where a permission
+// question or a microphone light could give someone away.
+function startListening(kind) {
+  stopListening();
+  if (needsSilence(kind)) return;
+  alarmEars = listenForAlarm(() => {
+    post('/heard');
+    stopListening(); // once is enough: let go of the microphone
+  });
+}
+
+function stopListening() {
+  alarmEars?.then((stop) => stop()); // also when the user has not answered the permission question yet
+  alarmEars = undefined;
+}
+
 // --- What the user taps ----------------------------------------------------
 
 function choose(kind) {
@@ -108,7 +128,10 @@ function choose(kind) {
 function confirmPin() {
   const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
   if (place) stopFinding();
-  if (!editing) return post('/start', { emergency_type: chosen, ...place });
+  if (!editing) {
+    post('/start', { emergency_type: chosen, ...place }); // first: help must not wait for the microphone
+    return startListening(chosen);
+  }
   editing = false;
   show('live');
   if (place) post('/location', place);
@@ -242,6 +265,7 @@ function renderIdle(lastCall) {
   if (lastCall.status !== 'idle') {
     camera.close();
     stopFinding();
+    stopListening();
     pin = null;
     editing = false;
     pinMap.show(null);
@@ -285,6 +309,6 @@ async function start() {
     sign.onclick = () => choose(kind);
     $('signs').append(sign);
   }
-  connect({ state: render, say: showSpeaking });
+  connect({ state: render, say: showSpeaking }, 'user');
 }
 start();

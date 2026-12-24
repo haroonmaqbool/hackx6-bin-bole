@@ -19,6 +19,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | `picture-questions.js` | The full-screen picture questions |
 | `silent-mode.js`, `silent-mode.css` | The dark, silent phone for someone hiding |
 | `camera.js`, `camera.css` | The camera: tap to place the flag, take the photo, send it |
+| `alarm.js` | Listens for a smoke alarm during the call |
 
 **operator/**
 
