@@ -16,18 +16,16 @@ export const VOICE_PROVIDERS = [
 ].filter(Boolean);
 const SPEAK = { uplift, azure, elevenlabs, gemini: geminiVoice };
 
-// The chosen voice first; if it fails (e.g. Uplift's free minutes run out), the next one speaks.
-// Returns null when none works, and the operator's browser then uses its own voice.
+// Only the chosen voice speaks: no other service steps in when it fails.
+// Returns null then, and the operator's browser uses its own voice so the line is not lost.
 export async function tts(text, provider = VOICE_PROVIDERS[0]) {
-  for (const name of new Set([provider, ...VOICE_PROVIDERS])) {
-    if (!SPEAK[name]) continue; // e.g. 'retell' with no Retell call connected: Retell speaks itself
-    try {
-      return await SPEAK[name](text);
-    } catch (e) {
-      console.error(`${name}:`, e.message);
-    }
+  const name = SPEAK[provider] ? provider : VOICE_PROVIDERS[0]; // 'retell' with no Retell call connected
+  try {
+    return await SPEAK[name](text);
+  } catch (e) {
+    console.error(`${name}:`, e.message);
+    return null;
   }
-  return null;
 }
 
 // Clips made during this run, by id. Kept in memory, never on disk.
