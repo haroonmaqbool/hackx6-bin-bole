@@ -1,0 +1,15 @@
+{
+  "duration": 103,
+  "ring": 0.6, "pickup": 2.6, "op1": 2.9, "hello": 5.0,
+  "say1": 6.5, "say2": 8.6,
+  "cant": [11, 12, 13], "dont": 14,
+  "sign": 16, "tap": 17, "voice": 17.6,
+  "logo": 25,
+  "signs": 29, "bands": [29, 29.5, 30, 30.5], "intoPhone": 31.5, "tapMedical": 33.7,
+  "wall": 34, "question": 38, "answer": 39.6,
+  "gate": 40, "pass": 42, "blocks": [44, 46],
+  "silent": 48, "black": 51,
+  "camera": 54, "box": 55.5, "tapBox": 56.5, "plant": 58,
+  "approve": 60, "press": 62, "drive": 62.4,
+  "real": 67, "flow": 69, "end": 93, "endTap": 95
+}
