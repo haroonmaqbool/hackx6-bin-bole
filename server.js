@@ -505,6 +505,13 @@ function findFile(pathname) {
   return null;
 }
 
+// Each file is compressed once, not for every visitor: compressing holds up the call while it runs.
+const zipped = new Map();
+function compressed(key, body) {
+  if (!zipped.has(key)) zipped.set(key, gzipSync(body));
+  return zipped.get(key);
+}
+
 // What the user does by hand. Each one shows they are still there.
 const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
 
@@ -593,7 +600,7 @@ const server = createServer(async (req, res) => {
     if (/\.(html|m?js|css|svg|ttf)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'])) {
       return res
         .writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding' })
-        .end(gzipSync(body));
+        .end(compressed(headers.etag + file, body));
     }
     res.writeHead(200, headers).end(body);
   } catch (e) {

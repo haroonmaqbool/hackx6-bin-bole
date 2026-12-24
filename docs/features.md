@@ -26,7 +26,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small rescuer walks there and plants a flag. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
 
 **What the operator sees:** the photo with the same flag and boxes, beside the map, marked "Not checked". Clicking it makes it larger.
 
@@ -217,11 +217,11 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 **Made to calm:**
 
 - Three steps (call, talk, help) show how far the call is, so the user is never left guessing.
-- The rescuer keeps them company and waves when the call is answered and when help is approved.
+- The guide in green and white waves goodbye when the call ends, with the note "AI illustration · Unofficial demo".
 - A soft light swells and fades at the pace of calm breathing. It never says "breathe": that is the wrong word for someone who can't.
 - The call ends with a kind line instead of a sudden first screen.
 - The words are kind but never promise help before it is approved (`test/comfort.test.js`).
-- In a Danger call the rescuer, the moving light and the goodbye are off, to keep the screen dark.
+- In a Danger call the guide, the moving light and the goodbye are off, to keep the screen dark.
 
 **Change it:** the line is `screenLine` in `agent/call.js`; the text of the call is `lastLines` in `public/user/user.js`.
 

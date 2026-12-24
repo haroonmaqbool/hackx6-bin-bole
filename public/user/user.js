@@ -224,7 +224,7 @@ const FAREWELL = {
   other: 'کال ختم ہو گئی ہے۔ دوبارہ مدد چاہیے تو نیچے دبائیں۔',
 };
 function sayGoodbye({ status }) {
-  $('farewell').innerHTML = RESCUER;
+  showFarewellPortrait($('farewell'));
   $('endedText').textContent = FAREWELL[status] ?? FAREWELL.other;
   show('ended');
 }
