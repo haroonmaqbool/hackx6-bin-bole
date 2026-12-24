@@ -2,6 +2,7 @@
 // The host types it once on /launch.html, and that browser may open everything. A phone never types it: the code on
 // the host's screen lets it in, and only as a caller's phone. Without DEMO_PIN nothing is locked.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { guessGuard } from './guesses.js';
 
 const PIN = process.env.DEMO_PIN?.trim() ?? '';
 if (PIN && !/^\d{3,8}$/.test(PIN)) throw Error('DEMO_PIN must be 3 to 8 digits.');
@@ -29,21 +30,15 @@ export function roleOf(cookies, now = Date.now()) {
   return got.length === want.length && timingSafeEqual(got, want) ? role : null;
 }
 
-// Five tries, then a minute's wait that doubles with every further mistake, up to an hour.
-const TRIES = 5;
-const wrong = new Map(); // by address: { count, until }
-// The seconds this address must still wait: 0 when it may try.
-export const waitFor = (address, now = Date.now()) =>
-  Math.max(0, Math.ceil(((wrong.get(address)?.until ?? 0) - now) / 1000));
+const guesses = guessGuard();
+export const { waitFor } = guesses;
 export function check(pin, address, now = Date.now()) {
   if (waitFor(address, now)) return false;
-  if (String(pin) === PIN) {
-    wrong.delete(address);
+  if (['string', 'number'].includes(typeof pin) && String(pin) === PIN) {
+    guesses.forget(address);
     return true;
   }
-  const count = (wrong.get(address)?.count ?? 0) + 1;
-  if (wrong.size > 10000) wrong.clear(); // ponytail: a crowd this size needs a real rate limiter
-  wrong.set(address, { count, until: count < TRIES ? 0 : now + Math.min(60, 2 ** (count - TRIES)) * 60e3 });
+  guesses.failed(address, now);
   return false;
 }
 

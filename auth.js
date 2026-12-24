@@ -20,6 +20,7 @@ export function pass(email, now = Date.now()) {
 
 // The signed-in operator's email from the request's cookies, or null.
 export function operatorOf(cookies, now = Date.now()) {
+  if (!required) return null; // no key to sign with, so any pass is made up
   const [body, mac] = cookies?.match(/(?:^|; )op=([\w-]+\.[\w-]+)/)?.[1].split('.') ?? [];
   if (!body) return null;
   const want = Buffer.from(sign(body));

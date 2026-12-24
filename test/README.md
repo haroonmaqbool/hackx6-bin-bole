@@ -14,6 +14,7 @@ Run `npm test`. One file for each part of `agent/`.
 | `conversation.test.js` | What the operator hears is true at that moment: a lost phone, the same question twice, noise, echo and pictures that look alike |
 | `camera-models.test.js` | The camera has a working backup, and never uses up the quota that understands the operator |
 | `guide.test.js` | The guide's flag stands exactly on the place, and she smiles at the end only when she may |
+| `access.test.js` | Who may open each address, guessing, floods, and requests from other websites |
 | `edge-cases.test.js` | Two things at the same moment, a phone with a bad signal, and requests that make no sense |
 | `fake-services.js` | Made-up voice and road services for `edge-cases.test.js` |
 | `helpers.js` | Sets up a call for a test |

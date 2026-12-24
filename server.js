@@ -16,6 +16,8 @@ import { retellReady, setupRetell, attachRetell } from './retell.js';
 import { saveCall, recentCalls } from './db.js';
 import * as auth from './auth.js';
 import * as pin from './pin.js';
+import { fromElsewhere, levelOf, mayOpen, ROUTES, SAFE_HEADERS } from './access.js';
+import { addressOf, guessGuard } from './guesses.js';
 import { phoneLink } from './phone-address.js';
 import qrcode from 'qrcode-generator';
 import { problem } from './log.js';
@@ -36,11 +38,42 @@ const hasEnded = (call) => ![...calls.values()].includes(call);
 // Which phone is asking: a random cookie from /config, so a reloaded page finds its own call again.
 // A browser that keeps no cookies sends the same id by hand. '' is nobody: it never has a call.
 const phoneOf = (req) =>
-  req.headers.cookie?.match(/(?:^|; )phone=([\w-]+)/)?.[1] ??
+  req.headers.cookie?.match(/(?:^|; )phone=([\w-]{36})(?=;|$)/)?.[1] ??
   [req.headers['x-phone'], new URL(req.url, 'http://x').searchParams.get('phone')].find((id) =>
     /^[\w-]{36}$/.test(id),
   ) ??
   '';
+
+// What one visitor may use up. Far more than a real demo needs, so nobody calling for help ever meets them.
+const MOST_CALLS = 60; // open at once
+const MOST_PAGES = 300; // phones' pages with live updates
+const MOST_A_MINUTE = 300; // requests from one phone in a call: a page checks in every few seconds
+const MOST_PLACES = 30; // place names looked up for one call: the free service asks for light use
+const MOST_PHOTO_CHECKS = 10; // photos of one call shown to the AI; the operator still gets every photo
+const used = new WeakMap(); // by call: { minute, requests, places, photos }
+const usedBy = (call) => {
+  if (!used.has(call)) used.set(call, { minute: 0, requests: 0, places: 0, photos: 0 });
+  return used.get(call);
+};
+function tooMany(call) {
+  const use = usedBy(call);
+  const minute = Math.floor(Date.now() / 60e3);
+  if (use.minute !== minute) Object.assign(use, { minute, requests: 0 });
+  return ++use.requests > MOST_A_MINUTE;
+}
+// Room for one more call. When all places are taken, a call that nobody is behind any more makes way: its phone is
+// gone or never opened the page. A caller who is there, and the call on the desk, are never put out.
+function makeRoom() {
+  if (calls.size < MOST_CALLS) return;
+  const here = new Set(clients.values());
+  const left = [...calls].find(([phone, call]) => call !== state && (call.contact === 'lost' || !here.has(phone)));
+  if (!left) throw Object.assign(Error('All lines are busy. Try again.'), { status: 503 });
+  const [phone, call] = left;
+  if (call.contact === 'lost') archive(call); // someone was there once; a flood of empty calls is not kept
+  clearTimeout(waitTimers.get(call));
+  clearTimeout(replyTimers.get(call)?.timer);
+  calls.delete(phone);
+}
 
 const waitTimers = new WeakMap(); // by call
 // 'retell': Retell carries the call's audio (retell.js); the others: we make each clip and the browser plays it.
@@ -122,7 +155,8 @@ const view = (call) => {
 const places = new WeakMap(); // by call: { at, name }
 function namePlace(call) {
   const at = call.location && `${call.location.lat.toFixed(3)},${call.location.lng.toFixed(3)}`;
-  if (!at || places.get(call)?.at === at) return;
+  if (!at || places.get(call)?.at === at || usedBy(call).places >= MOST_PLACES) return;
+  usedBy(call).places += 1;
   const place = { at, name: places.get(call)?.name ?? null }; // the old name stays until the new one is known
   places.set(call, place);
   placeName(call.location).then((name) => {
@@ -550,7 +584,8 @@ async function receivePhoto(call, jpeg, flag) {
     text: `photo: sent, ${flagged}${seen}`,
   });
   publish();
-  lookAt(jpeg)
+  const checks = (usedBy(call).photos += 1);
+  (checks > MOST_PHOTO_CHECKS ? Promise.resolve([]) : lookAt(jpeg))
     .then((slots) => {
       if (hasEnded(call)) return;
       const asking = call.pending;
@@ -601,6 +636,7 @@ const routes = {
   'POST /start': ({ emergency_type, scanning, ...location }, _, phone) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw new agent.Refused('Unknown emergency');
     if (calls.has(phone)) return publish(); // pressed twice: the call it has goes on
+    makeRoom();
     const call = agent.newState();
     Object.assign(call, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
     call.scanning = scanning === true; // set before the first question, so it gets the longer time
@@ -807,7 +843,7 @@ function readBody(req, limit = 5e6) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) (reject(new Error('body too large')), req.destroy());
+      if (size > limit) (reject(Object.assign(Error('body too large'), { status: 413 })), req.destroy());
       else chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -869,23 +905,6 @@ function compressed(key, body) {
   return zipped.get(key);
 }
 
-// With a demo PIN (pin.js), what anyone may still open: the landing page, the PIN itself, the operator's sign-in, and
-// the files pages are made of. Everything else could cost credits, so it needs the PIN or the code on the host's screen.
-const OPEN_PAGES = new Set(['dashboard/home.html', 'dashboard/launch.html', 'operator/login.html']);
-const OPEN_CALLS = new Set(['/launch', '/pin', '/login', '/logout']);
-const isOpen = (pathname) => {
-  if (OPEN_CALLS.has(pathname) || pathname.startsWith('/join/')) return true;
-  const file = findFile(pathname);
-  return Boolean(file) && (!file.endsWith('.html') || OPEN_PAGES.has(file.slice('public/'.length)));
-};
-// Who is trying a PIN. A host such as Azure adds the real address last, so a made-up one before it changes nothing.
-const addressOf = (req) =>
-  req.headers['x-forwarded-for']
-    ?.split(',')
-    .pop()
-    .trim()
-    .replace(/^([\d.]+):\d+$/, '$1') || req.socket.remoteAddress;
-
 // The code on the host's screen, as one SVG path. Phones cannot open "localhost", so a laptop shows its Wi-Fi address.
 async function phoneCode(req) {
   const { host = '' } = req.headers;
@@ -904,46 +923,11 @@ async function phoneCode(req) {
   return { url, local, size, path };
 }
 
-// What only a signed-in operator may open or do, once sign-in is set up (auth.js). The demo's host may too.
-// Someone in an emergency never signs in: a phone needs at most the code it scanned.
-const STAFF_PAGES = new Set([
-  '/operator.html',
-  '/operator/operator.html',
-  '/dashboard/operator.html',
-  '/crew.html',
-  '/operator/crew.html',
-  '/dashboard/admin.html',
-]);
-const STAFF_CALLS = new Set([
-  '/accept',
-  '/pick',
-  '/ask',
-  '/talk',
-  '/decision',
-  '/reset',
-  '/resolve',
-  '/voice',
-  '/mode',
-  '/speech-token',
-  '/handover',
-  '/dashboard/activity',
-  '/dashboard/call',
-  '/dashboard/operators',
-  '/dashboard/operators/remove',
-]);
-// The demo PIN opens the desk, but not the city view, which shows every call: that needs an operator's own account,
-// where accounts exist.
-const ACCOUNT_ONLY = new Set([
-  '/dashboard/admin.html',
-  '/dashboard/activity',
-  '/dashboard/call',
-  '/dashboard/operators',
-  '/dashboard/operators/remove',
-]);
-const forStaff = (pathname, searchParams) =>
-  STAFF_PAGES.has(pathname) ||
-  STAFF_CALLS.has(pathname) ||
-  (pathname === '/events' && searchParams.get('role') !== 'user');
+// Every route must say who it is for (access.js): one that was forgotten stops the server here, not in a demo.
+for (const route of Object.keys(routes)) if (!Object.hasOwn(ROUTES, route)) throw Error(`${route} is not in access.js`);
+const locks = { pin: pin.required, accounts: auth.required };
+const signIns = guessGuard();
+
 // Only a page on this site may be sent to after signing in.
 const safeNext = (next) => (/^\/(?!\/)[\w./-]*$/.test(next ?? '') ? next : '/operator.html');
 
@@ -952,21 +936,32 @@ const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', 
 
 const server = createServer(async (req, res) => {
   const json = (code, data) =>
-    res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
+    res
+      .writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      .end(JSON.stringify(data ?? {}));
+  const https = req.headers['x-forwarded-proto'] === 'https';
+  const secure = https ? '; Secure' : '';
+  for (const [name, value] of Object.entries(SAFE_HEADERS)) res.setHeader(name, value);
+  if (https) res.setHeader('strict-transport-security', 'max-age=31536000');
   if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
     const operator = auth.operatorOf(req.headers.cookie);
     const role = operator ? 'host' : pin.roleOf(req.headers.cookie);
-    const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    if (pin.required && role !== 'host' && !isOpen(pathname) && (!role || forStaff(pathname, searchParams))) {
-      if (findFile(pathname))
-        // a page
-        return res.writeHead(302, { location: `/launch.html?next=${encodeURIComponent(pathname)}` }).end();
-      return json(401, { error: 'Enter the demo PIN first.' });
+    const page = findFile(pathname);
+    const level = levelOf(req.method, pathname, { file: page, asUser: searchParams.get('role') === 'user' });
+    if (!level) return json(404, { error: 'not found' });
+    if ((req.method === 'POST' || pathname === '/logout') && fromElsewhere(req.headers))
+      return json(403, { error: 'This came from another site.' });
+    if (!mayOpen(level, { operator, role }, locks)) {
+      const needsPin = pin.required && role !== 'host';
+      if (page) {
+        const door = needsPin ? '/launch.html' : '/login.html';
+        return res.writeHead(302, { location: `${door}?next=${encodeURIComponent(pathname)}` }).end();
+      }
+      return json(401, { error: needsPin ? 'Enter the demo PIN first.' : 'Sign in as an operator first.' });
     }
     if (pathname === '/launch') {
-      res.setHeader('Cache-Control', 'no-store');
       if (pin.required && role !== 'host') return json(401, { length: pin.LENGTH, wait: pin.waitFor(addressOf(req)) });
       const phones = new Set([...clients.values()].filter(Boolean)).size;
       return json(200, { ...(await phoneCode(req)), phones });
@@ -986,21 +981,20 @@ const server = createServer(async (req, res) => {
       }
       return res.writeHead(302, { location: '/user.html', 'cache-control': 'no-store' }).end();
     }
-    const allowed = operator || (role === 'host' && !ACCOUNT_ONLY.has(pathname));
-    if (auth.required && !allowed && forStaff(pathname, searchParams)) {
-      if (STAFF_PAGES.has(pathname))
-        return res.writeHead(302, { location: `/login.html?next=${encodeURIComponent(pathname)}` }).end();
-      return json(401, { error: 'Sign in as an operator first.' });
-    }
     if (req.method === 'POST' && pathname === '/login') {
       const { email, password, token, next } = await readFields(req, 1e4);
       if (!auth.required) return json(401, { error: 'Sign-in is not set up here.' });
+      const from = addressOf(req);
+      const wait = signIns.waitFor(from);
+      if (wait) return json(429, { error: `Too many tries. Wait ${wait} seconds.`, wait });
+      signIns.failed(from); // counted before the answer is known, so guesses sent all at once are counted too
       // With token: an invited operator choosing a password from the emailed link.
       const who = token ? await auth.choosePassword(token, password) : await auth.signIn(email, password);
       if (!who)
         return json(401, {
           error: token ? 'This link has expired. Ask for a new invite.' : 'Wrong email or password.',
         });
+      signIns.forget(from);
       res.setHeader(
         'set-cookie',
         `op=${auth.pass(who)}; Path=/; Max-Age=${auth.HOURS * 3600}; HttpOnly; SameSite=Lax${secure}`,
@@ -1015,7 +1009,6 @@ const server = createServer(async (req, res) => {
       return res.writeHead(302, { location: pin.required ? '/' : '/login.html' }).end();
     }
     if (pathname === '/dashboard/activity') {
-      res.setHeader('Cache-Control', 'no-store');
       return json(200, [...[...calls.values()].reverse().map(detail), ...history].map(summary));
     }
     // One call, still going or ended, with what the caller told and what was said.
@@ -1024,8 +1017,9 @@ const server = createServer(async (req, res) => {
       return found ? json(200, found) : json(404, { error: 'This call is no longer kept.' });
     }
     if (pathname === '/events') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       const mine = searchParams.get('role') === 'user' ? phoneOf(req) : null;
+      if (mine !== null && clients.size >= MOST_PAGES) return json(503, { error: 'Too many phones at once.' });
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       clients.set(res, mine);
       if (mine !== null) callOf(mine).goneAt = null;
       req.on('close', () => {
@@ -1048,24 +1042,29 @@ const server = createServer(async (req, res) => {
       return pass?.ok ? json(200, { token: await pass.text(), region }) : json(404, { error: 'no live listening' });
     }
     if (pathname === '/handover') {
-      res.setHeader('Cache-Control', 'no-store');
       return json(200, agent.handover(state, Date.now()));
     }
     if (pathname === '/config') {
       const id = phoneOf(req) ? undefined : randomUUID();
-      if (id) res.setHeader('set-cookie', `phone=${id}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
+      if (id) res.setHeader('set-cookie', `phone=${id}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
       return json(200, {
         phone: id, // only on a first visit, for a browser that will not keep the cookie
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
         voices: VOICES,
         voice,
-        retell: retellAgent && { agentId: retellAgent.agentId, publicKey: process.env.RETELL_PUBLIC_KEY },
+        // Only for the desk: with it, anyone could start calls on the team's Retell account.
+        retell: retellAgent &&
+          mayOpen('staff', { operator, role }, locks) && {
+            agentId: retellAgent.agentId,
+            publicKey: process.env.RETELL_PUBLIC_KEY,
+          },
         modes: MODES,
         mode,
       });
     }
     const phone = phoneOf(req);
+    if (level === 'caller' && tooMany(callOf(phone))) return json(429, { error: 'Too many requests. Slow down.' });
     if (req.method === 'POST' && TOUCHES.has(pathname)) {
       agent.touched(callOf(phone));
       tellContact(callOf(phone));
@@ -1095,7 +1094,7 @@ const server = createServer(async (req, res) => {
       return res
         .writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'max-age=31536000, immutable' })
         .end(clip);
-    const file = findFile(pathname);
+    const file = page;
     if (!file) return json(404, { error: 'not found' });
     // Unchanged since the last visit: send nothing. Otherwise text goes out compressed, about a quarter of its size.
     const url = new URL(file, import.meta.url);
@@ -1117,7 +1116,9 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     console.error(`${pathname}:`, problem(e));
     if (res.headersSent) return res.end();
-    json(e.code === 'ENOENT' ? 404 : (e.status ?? 500), { error: e.message });
+    if (e.code === 'ENOENT') return json(404, { error: 'not found' });
+    // Only what was written for the sender is told. The rest can name files, services or accounts: it stays in the log.
+    json(e.status ?? 500, { error: e.status < 500 ? e.message : 'Something went wrong. Try again.' });
   }
 });
 

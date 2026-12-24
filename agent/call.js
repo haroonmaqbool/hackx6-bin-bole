@@ -423,8 +423,8 @@ export function answer(state, slot) {
 
 // The user tapped a picture. Returns what to say and whether it interrupts.
 export function tap(state, slot, value) {
-  const allowed = slot === 'emergency_type' ? EMERGENCIES : QUESTIONS[slot];
-  if (!allowed?.includes(value)) throw new Refused('bad tap');
+  const allowed = slot === 'emergency_type' ? EMERGENCIES : Object.hasOwn(QUESTIONS, slot) && QUESTIONS[slot];
+  if (!allowed || !allowed.includes(value)) throw new Refused('bad tap');
   if (slot !== 'emergency_type' && !fits(slot, state.facts.emergency_type)) throw new Refused('not in this emergency');
   const changed = state.facts[slot] !== value;
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
