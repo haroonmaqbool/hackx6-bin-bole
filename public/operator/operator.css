@@ -39,6 +39,12 @@
   gap: 6px;
   align-items: center;
 }
+.desk .tools #endCall {
+  background: var(--stop);
+}
+#endCall .icon {
+  transform: rotate(135deg); /* the phone put down */
+}
 #settings {
   position: relative;
 }

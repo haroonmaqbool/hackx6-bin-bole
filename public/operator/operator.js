@@ -96,6 +96,11 @@ $('mute').onclick = () => {
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
 $('newCall').onclick = () => post('/reset');
+// Hang up: the AI stops mid-sentence and the phone shows the call has ended.
+$('endCall').onclick = () => {
+  speaker.stop();
+  post('/reset');
+};
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
@@ -234,6 +239,7 @@ function render(call) {
   renderTheirScreen(call);
   renderLog(call);
   $('approve').disabled = $('reject').disabled = call.status === 'idle';
+  $('endCall').hidden = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
   renderPhoto(call);
@@ -247,4 +253,6 @@ async function fillChoices() {
 }
 
 fillChoices();
-connect({ state: render, say: (line) => speaker.say(line) });
+// A quiet desk: the AI's words still appear in the log, only the sound is skipped.
+$('aiVoice').onchange = () => $('aiVoice').checked || speaker.stop();
+connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });
