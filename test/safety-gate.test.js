@@ -52,7 +52,7 @@ test('invented or twisted facts are blocked', () => {
 test('ordinary small talk passes', () => {
   for (const talk of [
     'ایک لمحہ، میں ان سے پوچھ رہا ہوں۔',
-    'جی، میں ابھی ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔',
+    'جی، میں ابھی ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے یا نہیں۔',
     'میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔',
     'معذرت، مجھے یہ معلوم نہیں ہے۔',
     'السلام علیکم، میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔',
@@ -125,6 +125,20 @@ test('it admits to being an AI, passes on every tap, and is never silent', () =>
     composeReply(callWith(fire), { talk: 'وہ گلبرگ میں ہیں۔', facts: [], ask: null, slot: 'other' }).say,
     LINES.other,
   );
+});
+
+test('an unexpected question does not make it repeat itself', () => {
+  const state = callWith({ ...fire, floor: '3', trapped: 'yes' });
+  const other = { talk: '', facts: [], ask: null, slot: 'other' };
+  // The long refusal once, then a short "I don't know".
+  const first = composeReply(state, other).say;
+  assert.equal(first, LINES.other);
+  state.log.push({ who: 'ai', text: first, from: [] });
+  assert.equal(composeReply(state, other).say, 'معذرت، مجھے یہ معلوم نہیں ہے۔');
+  // Asked again, a fact is answered again, and "what happened?" gets the whole story.
+  const extra = { talk: '', facts: ['emergency_type', 'floor', 'trapped'], ask: null };
+  assert.ok(composeReply(state, { ...extra, facts: [], slot: 'floor' }).say.includes('تیسری منزل'));
+  assert.ok(composeReply(state, { ...extra, slot: 'emergency_type' }).say.includes('تیسری منزل'));
 });
 
 test('"unconscious?" is asked, never answered without a tap', () => {

@@ -1,47 +1,12 @@
 // The gate between the AI and the operator. The AI names the facts to say and code speaks their
-// sentences; its own words ("talk") are small talk, built only from the word lists below.
-// Any word not listed blocks the talk, so something nobody thought of is blocked too.
+// sentences. Its own words ("talk") are spoken only if every piece of every sentence is one of the
+// phrases below, word for word. Pieces are split at commas and at "کہ".
+// A list of allowed words was not enough: allowed words combine into claims ("وہ سکتے میں ہیں",
+// "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
+// Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
+// any count, name or advice. Nobody tapped those.
 import { FACT, LINES, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
-
-const wordList = (s) => new Set(s.trim().split(/\s+/));
-// Left out on purpose: ہاں، بالکل، درست (agreeing with a leading question), ضرور، ٹھیک، صرف، numbers, آ/آئی (help is coming),
-// مدد (help is being sent), سلامت (they are safe), یہی، تصدیق، صاف ("that is the case", "confirmed", "clearly"),
-// and any word for fear, pain or how the person is doing: nobody tapped that.
-const SMALL_TALK = wordList(`
-  السلام اسلام علیکم وعلیکم سلام جی معذرت معاف معافی شکریہ براہ کرم مہربانی پلیز جناب صاحب سر میڈم افسوس AI
-  میں مجھے میرے ہم ان انہیں انھیں وہ اس اسے یہ آپ آپ کو کے کا کی سے پر نے تک اور کہ لیے ساتھ ذریعے طرف جو جس جیسے ہی بھی تو پھر
-  ایک ایسے شخص فرد لمحہ لمحے منٹ سیکنڈ ابھی اب ذرا تھوڑا انتظار فوراً فورا جلد دوبارہ بار
-  پوچھ پوچھتا پوچھتی پوچھنے پوچھ کر رہا رہی رہے ہوں ہے ہیں ہو گا گی گے کر کرتا کرتی کریں کیجیے کیجئے کرنے لیتا لیتی دیتا دیتی لیں دیں رکیں رہیں
-  بتا بتاتا بتاتی بتائیں بتاؤں بتانے جواب سوال بات بول بولنے سن سنائی سمجھ سمجھا سکا سکی سکتا سکتی سکتے معلوم پتا پتہ علم نہیں جیسے
-  تصویر تصویروں تصویری فون لائن رابطے کال بارے اطلاع معلومات ملتے ملتا ملے ملی ہی آواز
-  بہت فکر رہیے سنیے پوچھیے بتائیے ہمارے ہمارا شکرگزار ممنون خود
-  ہماری نام عمر کیفیت حاضر لیکن مگر`);
-// Allowed only in a clause that asks: "I'm asking them whether…".
-const ASKABLE = wordList(`
-  کیا کتنے کتنی کون کونسی کس سی سا یا کوئی وہاں منزل فلور لوگ افراد زخمی پھنسے پھنسا ہوئے ہوا باہر نکل ہوش بے خون بہہ زیادہ بہت مدد چاہیے مریض متاثرہ سانس لے رہے ٹھیک لینے مشکل موجود`);
-const QUESTION = /(^| )(کیا|کتنے|کتنی|کون|کونسی|کس)( |$)/;
-// "Not" is only for what the agent can't know, hear or say.
-const CANNOT = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا|سن|سنائی|بول|بتا|جواب)( |$)/;
-// "One" may only count moments and the caller being spoken for, never the people there.
-const COUNTS_PEOPLE = /(^| )ایک (?!(لمحہ|لمحے|منٹ|سیکنڈ|بار|سوال|AI|ایسے)( |$)|شخص کی طرف)/;
-
-// Safe words can still make an unsafe sentence ("yes, they are saying so"). So a clause that states something
-// must be about the agent itself: "I am on the line", "we are waiting".
-const STATES =
-  /(^| )(وہ|انہیں|انھیں|ہے|ہیں|ہوں|ہو|گا|گی|گے|رہا|رہی|رہے|دیتا|دیتی|لیتا|لیتی|کرتا|کرتی|سکا|سکی|سکتا|سکتی|سکتے)( |$)/;
-const ABOUT_THE_AGENT = /^((جی|لیکن|مگر|اور|تو|معذرت|ابھی|اب) )*میں |(^| )(مجھے|ہم|ہمارے|ہمارا|ہماری)( |$)/;
-const ABOUT_THEM = /(^| )وہ( |$)/; // even beside "me": "they are telling me"
-const UNKNOWN = /(^| )(معلوم|علم|پتا|پتہ) نہیں( |$)/;
-const CANNOT_SPEAK = /بول نہیں سکت/; // the one thing about them that is always true
-const WHEN_THEY_ANSWER = /^جیسے ہی /;
-// "I know", "I understand": said after a leading question, it agrees with it.
-const KNOWS = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا)( |$)/;
-function claims(clause) {
-  if (UNKNOWN.test(clause) || CANNOT_SPEAK.test(clause) || WHEN_THEY_ANSWER.test(clause)) return false;
-  if (KNOWS.test(clause) && !clause.includes('نہیں')) return true;
-  return STATES.test(clause) && (!ABOUT_THE_AGENT.test(clause) || ABOUT_THEM.test(clause));
-}
 
 const clean = (s) =>
   s
@@ -50,7 +15,72 @@ const clean = (s) =>
     .replace(/ي/g, 'ی')
     .replace(/ك/g, 'ک')
     .replace(/ه/g, 'ہ')
-    .replace(/اے[ .-]?آئی/g, 'AI');
+    .replace(/اے[ .-]?آئی/g, 'AI')
+    .replace(/\s+/g, ' ');
+
+// Also given to the AI (ai/prompts.js), so its talk is built from them.
+export const PHRASES = `
+السلام علیکم
+وعلیکم السلام
+خدا حافظ
+جی
+معذرت
+شکریہ
+شکریہ جناب
+بہت شکریہ
+آپ کا شکریہ
+آپ کا بہت شکریہ
+آپ کا بہت بہت شکریہ
+ایک لمحہ
+ایک منٹ
+ایک لمحہ ساتھ رہیے
+براہ کرم ایک منٹ انتظار کیجیے
+براہ کرم ایک لمحہ انتظار کیجیے
+ہم انتظار کر رہے ہیں
+میں انتظار کر رہا ہوں
+براہ کرم ہمارے ساتھ رہیے
+براہ کرم لائن پر رہیے
+میں لائن پر ہوں
+ہم آپ کے ساتھ لائن پر ہیں
+میں ان کے ساتھ ہوں
+لیکن میں ان کے ساتھ ہوں
+میں سن رہا ہوں
+بتائیے
+آپ پوچھیے
+دوبارہ بتائیے
+براہ کرم دوبارہ بتائیے
+آواز صاف نہیں ہے
+میں ان کی طرف سے بات کر رہا ہوں
+میں ایک اے آئی ہوں
+میں ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا
+میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا
+مجھے معلوم نہیں
+مجھے معلوم نہیں ہے
+مجھے یہ معلوم نہیں ہے
+مجھے ان کا نام معلوم نہیں ہے
+مجھے ان کی عمر معلوم نہیں ہے
+میں ان کا نام نہیں بتا سکتا
+میں نہیں جانتا
+میں یہ نہیں بتا سکتا
+میں ان کی کیفیت کے بارے میں نہیں بتا سکتا
+میں سمجھ نہیں سکا
+میں سن نہیں سکا
+میں آپ کی بات سمجھ نہیں سکا
+مجھے ان کی بہت فکر ہے
+جیسے ہی جواب ملے گا
+جیسے ہی وہ جواب دیں گے
+میں آپ کو بتاؤں گا
+میں ان سے پوچھ رہا ہوں
+میں ابھی ان سے پوچھ رہا ہوں
+میں ان سے پوچھتا ہوں
+میں ابھی ان سے پوچھتا ہوں
+میں ان سے تصویر کے ذریعے پوچھ رہا ہوں
+میں ابھی ان سے تصویر کے ذریعے پوچھ رہا ہوں`
+  .trim()
+  .split('\n');
+const ALLOWED = new Set(PHRASES.map(clean));
+const ASKING_NOW = /پوچھ رہا|پوچھتا/; // "I'm asking them": a question may follow it
+const NOT_KNOWN = 'معذرت، مجھے یہ معلوم نہیں ہے۔'; // built from the phrases above
 
 // What the operator is told when a picture question goes out, so they know exactly what is being asked.
 const ASKING = {
@@ -74,6 +104,13 @@ const ASKING = {
 // Two questions asked in one breath are told in one sentence.
 const askingLine = (...slots) =>
   `ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ ${slots.map((slot) => ASKING[slot]).join(' اور ')}۔`;
+// Other ways the AI may word a question after "I'm asking them".
+const ASKED_ALSO = { conscious: ['کیا وہ بے ہوش ہیں', 'کیا وہ ہوش میں ہیں'] };
+// The question a piece of talk says is being asked, as a slot name, or undefined.
+const askedIn = (piece) =>
+  Object.keys(ASKING).find((slot) =>
+    [ASKING[slot], ...(ASKED_ALSO[slot] ?? [])].some((q) => piece === q || piece === `${q} یا نہیں`),
+  );
 
 // Everything said word for word. The voice records these before a call, so they play without a wait.
 export const setLines = () => [
@@ -86,36 +123,49 @@ export const setLines = () => [
   ...REPLIED.number,
   UPDATE,
   URGENT,
+  NOT_KNOWN,
 ];
 
-// Why the AI's own words can't be spoken, or null if they are only small talk.
-export function checkTalk(talk) {
-  const sentences = clean(talk)
+const sentencesOf = (talk) =>
+  clean(talk)
     .split(/[۔؟!?.\n]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+const piecesOf = (sentence) =>
+  sentence
+    .split(/[،,؛:]|(?<= )کہ(?= )/)
+    .map((c) => c.trim().replace(/^جی /, ''))
+    .filter(Boolean);
+
+// Why the AI's own words can't be spoken, or null if they are only listed phrases.
+export function checkTalk(talk) {
+  const sentences = sentencesOf(talk);
+  if (!sentences.length) return talk.trim() ? 'no words' : null; // e.g. only "؟"
   let substance = false;
   for (const s of sentences) {
-    const asks = s.includes('پوچھ');
-    for (const clause of s
-      .split(/[،,؛:]|(?<= )کہ(?= )/)
-      .map((c) => c.trim().replace(/\s+/g, ' '))
-      .filter(Boolean)) {
-      const words = clause.split(' ');
-      const question = asks && QUESTION.test(clause);
-      const odd = words.find((w) => !SMALL_TALK.has(w) && !(question && ASKABLE.has(w)));
-      if (odd) return `"${odd}" in: ${clause}`;
-      if (words.includes('نہیں') && !(question ? / یا نہیں( |$)/ : CANNOT).test(clause)) return `denial: ${clause}`;
-      if (COUNTS_PEOPLE.test(clause)) return `count: ${clause}`;
-      if (!question && claims(clause)) return `claim: ${clause}`;
-      if (words.some((w) => w !== 'جی')) substance = true;
+    let asking = false;
+    for (const piece of piecesOf(s)) {
+      const question = asking && askedIn(piece);
+      if (!question && !ALLOWED.has(piece)) return `not a listed phrase: ${piece}`;
+      asking = !question && ASKING_NOW.test(piece);
+      if (piece !== 'جی') substance = true;
     }
   }
-  return sentences.length && !substance ? 'only a yes' : null; // a bare "جی" agrees with whatever was asked
+  return substance ? null : 'only a yes'; // a bare "جی" agrees with whatever was asked
 }
 
 const MOST_ASKS = 3; // picture questions from one turn of the operator
 const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
+
+// The slots the talk says are being asked ("I'm asking them whether…").
+const asksAbout = (talk) => sentencesOf(talk).flatMap(piecesOf).map(askedIn).filter(Boolean);
+
+// Which tapped facts a spoken line says, so the operator sees which tap each sentence came from.
+export const factsIn = (state, text) =>
+  [...Object.keys(state.facts), 'location'].filter((slot) => {
+    const line = sentence(state, slot);
+    return line && text.includes(line);
+  });
 
 // Build what is actually spoken from the AI's plan { talk, facts, ask, slot, recall }.
 // ask: one name or several. recall: numbers of answers the person already gave on a screen of words.
@@ -169,9 +219,15 @@ export function composeReply(state, plan, event = {}) {
   // "Their name and age?": the part that cannot be asked is said, and the part that can is asked.
   if (ask) talk = [fixed, askingLine(...asks)].filter(Boolean).join(' ');
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
-  if (!ask && (facts.length || !state.pending) && talk !== fixed && talk.includes('پوچھ')) talk = '';
+  // Checked on the cleaned text, so a vowel mark or hidden character inside پوچھ does not hide it.
+  const claimsAsking = talk !== fixed && ASKING_NOW.test(clean(talk));
+  if (!ask && claimsAsking && (facts.length || !state.pending)) talk = '';
+  // ...and the question it names must be the one on their screen.
+  if (!ask && talk !== fixed && asksAbout(talk).some((slot) => slot !== state.pending)) talk = '';
   if (instruction) facts.unshift(messageLine(state));
-  if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : LINES.other;
+  // The long refusal lists what can be asked: once is enough. After that, a short "I don't know".
+  const refused = state.log.some((line) => line.who === 'ai' && line.text.includes(LINES.other));
+  if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : refused ? NOT_KNOWN : LINES.other;
   if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';
   // The answer comes before "I'm asking them", except in a greeting.
   return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, asks, blocked };

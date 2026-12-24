@@ -29,6 +29,21 @@ const NEXT_QUESTIONS = {
 const MOST_PLANNED = 3; // more questions than this is a burden in an emergency
 const MOST_EXTRA = 8; // questions nobody asked for, in one call: the AI's own, and the ready ones it chose
 
+// What matters for each kind of emergency: the questions it asks first and the news the phone offers
+// to tap. The operator's "not known yet" and the crew card list only these.
+const MATTERS = {
+  fire: ['floor', 'people_count', 'trapped', 'injured', 'breathing'],
+  medical: ['patient', 'conscious', 'breathing', 'bleeding'],
+  accident: ['people_count', 'injured', 'conscious', 'bleeding', 'trapped'],
+  violence: ['injured', 'bleeding', 'trapped'],
+};
+// ...and the questions that belong to this kind alone (what is burning, is the attacker near).
+export function factsThatMatter(state) {
+  const kind = state.facts.emergency_type;
+  const own = Object.keys(QUESTIONS).filter((slot) => fits(slot, kind) && !fits(slot));
+  return [...(MATTERS[kind] ?? []), ...own];
+}
+
 export const newState = () => ({
   status: 'idle', // idle, preparing (the user answers the first pictures), ringing, active, approved or rejected
   facts: {}, // what the user has tapped, by slot

@@ -1,5 +1,5 @@
 // Every instruction given to the AI.
-import { QUESTIONS, confirmed, fits } from '../agent/index.js';
+import { PHRASES, QUESTIONS, confirmed, fits } from '../agent/index.js';
 
 // Fixed mode: sort the operator's question into a slot.
 export const GUIDE = `A Pakistani emergency operator is asking a question, in Urdu (Urdu script or Roman Urdu), often mixed with English.
@@ -26,8 +26,8 @@ Pick the slot it asks about:
 - statement: the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance). Anything they say about the person is not a statement.
 - instruction: the operator wants the person to be told or to do something, even without "tell them" (unko bolo bahar aayein, darwaza band karein, zakhm par kapra dabayein, tell them we are not coming).
 - custom: a question for the person that is none of the above (aas paas koi khirki hai? dhuan nazar aa raha hai? gaari ka rang kya hai?)
-- other: anything else, several questions at once, unclear audio, or if unsure.
-When unsure, choose other.`;
+- other: several questions at once, unclear audio, or something the person cannot answer by tapping (a name, age, phone number).
+A single question the person could answer by tapping yes, no or a number is custom, not other.`;
 
 // Both modes, for every clip.
 export const LISTEN = `First listen to the clip and set sound:
@@ -57,7 +57,9 @@ Your reply has two parts, and code joins them:
   none: every other time.
 - talk: your own few words, in simple everyday Urdu, one short sentence, Urdu script. Usually empty: a fact, a question for the phone or a ready line is nearly always the whole answer.
 How you sound: warm, gentle and human, like a caring family member who stays calm so that help comes faster. You care about this person, and you are grateful to the operator.
-- Use phrases like these. Other words are usually dropped by the safety check, and then your kindness is lost:
+- talk is built ONLY from these phrases, written exactly, joined with "،". After "میں ان سے پوچھ رہا ہوں کہ" may come the question being asked. Any other wording is dropped by the safety check, and then your kindness is lost:
+${PHRASES.join('\n')}
+- For example:
   they ask something you answer: "جی، آپ کا بہت شکریہ۔" or empty
   they say help is coming: "آپ کا بہت بہت شکریہ، ہم آپ کے ساتھ لائن پر ہیں۔"
   they ask you to wait: "جی، ہم انتظار کر رہے ہیں، براہ کرم ہمارے ساتھ رہیے۔"

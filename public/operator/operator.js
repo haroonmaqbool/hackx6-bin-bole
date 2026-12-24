@@ -253,9 +253,23 @@ const readable = (text) =>
     .replace(/^(\w+):/, (_, slot) => `${FACTS[slot]?.label ?? slot[0].toUpperCase() + slot.slice(1)}:`)
     .replace(/^location/, 'Location');
 
-function logLine({ who, text }) {
+// "Trapped – Yes": the tap a spoken sentence came from.
+function tapLabel(slot, facts) {
+  if (slot === 'location') return 'Location';
+  if (slot === 'emergency_type') return `Emergency – ${KINDS[facts[slot]] ?? facts[slot]}`;
+  const { label, words } = FACTS[slot] ?? { label: slot, words: {} };
+  return `${label} – ${words[facts[slot]] ?? facts[slot]}`;
+}
+
+function logLine({ who, text, from = [] }, facts) {
+  // What the safety check stopped: the operator sees it was never said, and why.
+  if (who === 'gate')
+    return `<li class="gate">${icon('shield')}<span><b>Stopped by the safety check.</b> The AI wanted to say <q lang="ur">${escapeHtml(text)}</q> The caller never tapped that, so it was not spoken.</span></li>`;
   const direction = who === 'ai' ? 'lang="ur"' : 'dir="auto"';
-  return `<li class="${who}">${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span></li>`;
+  const taps = from.length
+    ? `<span class="from" dir="ltr">${icon('tap')}From taps: ${from.map((slot) => escapeHtml(tapLabel(slot, facts))).join(' · ')}</span>`
+    : '';
+  return `<li class="${who}">${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
 }
 
 function factCell(call, slot) {
@@ -299,7 +313,9 @@ function renderIncident(call) {
   const before = new Set([...$('card').children].map((cell) => cell.textContent));
   if (put($('card'), cells.join('')))
     for (const cell of $('card').children) if (!before.has(cell.textContent)) glide(cell, { y: 6 });
-  const unknown = slots.filter((slot) => !showing(slot)).map((slot) => FACTS[slot].label);
+  // Only what matters for this emergency: a fire call is not asked about bleeding.
+  const matters = call.matters ?? slots;
+  const unknown = slots.filter((slot) => !showing(slot) && matters.includes(slot)).map((slot) => FACTS[slot].label);
   $('unknown').textContent = call.status !== 'idle' && unknown.length ? `Not known yet: ${unknown.join(', ')}` : '';
 }
 
@@ -374,12 +390,18 @@ function renderMap(call) {
 
 // Only new lines are added, so they can slide in while the rest stays still.
 let shownCall;
-function renderLog({ id, log }) {
+function renderLog({ id, log, facts }) {
   if (id !== shownCall || log.length < $('log').childElementCount) $('log').replaceChildren();
   shownCall = id;
   const from = $('log').childElementCount;
   if (log.length === from) return;
-  $('log').insertAdjacentHTML('beforeend', log.slice(from).map(logLine).join(''));
+  $('log').insertAdjacentHTML(
+    'beforeend',
+    log
+      .slice(from)
+      .map((line) => logLine(line, facts))
+      .join(''),
+  );
   [...$('log').children].slice(from).forEach((line, i) => glide(line, { y: 12, delay: i * 70 }));
   $('log').scrollTo({ top: $('log').scrollHeight, behavior: from && !calm.matches ? 'smooth' : 'auto' });
 }
@@ -397,6 +419,8 @@ function render(call) {
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
   $('endCall').hidden = call.status === 'idle';
+  $('crewCard').hidden = call.status === 'idle';
+  $('crewCard').classList.toggle('ready', call.status === 'approved'); // the moment to send it
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
   renderPhoto(call);

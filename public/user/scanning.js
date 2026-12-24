@@ -46,19 +46,19 @@ function light(button) {
 
 // Runs often, so a new question starts from its first answer at once; the light itself moves every SCAN_MS.
 // Returns false when the buttons have just changed, or just after a pick.
-function scan() {
+function scan(moveOn = true) {
   if (Date.now() < restUntil) return false;
   const buttons = scanTargets();
   const same = buttons.length === listed.length && buttons.every((button, index) => button === listed[index]);
   listed = buttons;
   if (!same) light(buttons[0]);
-  else if (Date.now() >= turnAt) light(buttons[(buttons.indexOf(lit) + 1) % buttons.length]);
+  else if (moveOn && Date.now() >= turnAt) light(buttons[(buttons.indexOf(lit) + 1) % buttons.length]);
   return same;
 }
 
 // The signal. If the buttons changed under the finger, nothing is picked: the user never saw them lit.
 function pick() {
-  if (!scan() || !lit) return;
+  if (!scanning.on || !scan(false) || !lit) return;
   const button = lit;
   light(null);
   listed = [];
@@ -130,8 +130,11 @@ async function watchBlinks(onBlink) {
       const now = performance.now();
       const face = landmarker.detectForVideo(video, now).faceBlendshapes[0]?.categories;
       const eye = (side) => face.find(({ categoryName }) => categoryName === `eyeBlink${side}`)?.score ?? 0;
+      const closed = face ? (eye('Left') + eye('Right')) / 2 : null;
       toggle.classList.toggle('seen', !!face); // shows the user that the camera sees them
-      if (!feed(face ? (eye('Left') + eye('Right')) / 2 : null, now)) return;
+      // The light waits while the eyes are closed, so a long blink picks the answer the user was looking at.
+      if (closed > SHUT) turnAt = Math.max(turnAt, Date.now() + 300);
+      if (!feed(closed, now)) return;
       toggle.classList.add('blinked');
       setTimeout(() => toggle.classList.remove('blinked'), 400);
       onBlink();

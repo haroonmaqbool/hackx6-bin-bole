@@ -87,9 +87,18 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'کیا وہ ٹھیک سے سانس لے رہے ہیں؟': 'breathing',
     'آپ کہاں ہیں؟': 'location',
     'kya hua hai?': 'emergency_type',
+    'kya woh saans le rahe hain?': 'breathing',
+    'کیا ہوا ہے؟': 'emergency_type',
+    'وہ کس منزل پر ہیں؟': 'floor',
   };
   for (const [said, slot] of Object.entries(quick)) assert.equal(quickSlot(said), slot, said);
+  // A keyword inside another question is a different question: these go to the AI.
   for (const said of [
+    'ambulance kahan pohanchay?',
+    'floor par paani hai?',
+    'khoon ka group kya hai?',
+    'darwaza kis floor par hai?',
+    'gas ka cylinder kahan hai?',
     'aas paas koi khirki hai?',
     'unko bolo saans lete rahein',
     'zakhm par kapra dabayein',

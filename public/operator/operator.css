@@ -39,6 +39,23 @@
   gap: 6px;
   align-items: center;
 }
+.desk .tools #crewCard {
+  background: var(--ink-2);
+  color: #fff;
+  border-radius: 40px;
+  padding: 9px 16px;
+  font-weight: 700;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  text-decoration: none;
+}
+.desk .tools #crewCard[hidden] {
+  display: none;
+}
+.desk .tools #crewCard.ready {
+  background: var(--go);
+}
 .desk .tools #endCall {
   background: var(--stop);
 }
@@ -216,14 +233,46 @@
   margin-top: 0.15em;
   font-size: 15px;
 }
+/* The safety check at work: what the AI wanted to say and nobody heard. */
 #log .gate {
   align-self: center;
-  color: var(--mute);
-  font-size: 13px;
-  padding: 0 14px;
+  max-width: 92%;
+  background: #fde8e4;
+  border: 1px dashed var(--stop);
+  color: #7a1f12;
+  font-size: 14px;
+  padding: 8px 14px;
 }
 #log .gate .icon {
-  font-size: 13px;
+  font-size: 15px;
+  margin-top: 0.2em;
+  color: var(--stop);
+}
+#log .gate q {
+  font-family: 'Noto Nastaliq Urdu', serif;
+  text-decoration: line-through;
+  text-decoration-color: var(--stop);
+}
+/* Under each sentence the AI spoke: the taps it came from. */
+#log li {
+  flex-wrap: wrap;
+}
+#log li > span:not(.from) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#log .from {
+  flex-basis: 100%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--go);
+}
+#log .from .icon {
+  font-size: 12px;
+  margin: 0;
 }
 
 /* What the caller is reading, so the operator knows they are not left in the dark. */

@@ -110,6 +110,6 @@ test('the crew card holds only taps: confirmed, could not answer, and never aske
   assert.deepEqual(card.confirmed[0], { label: 'Bleeding', value: 'Heavy', urgent: true });
   assert.deepEqual(card.confirmed[1], { label: 'People', value: '4 or more', urgent: false });
   assert.deepEqual(card.couldNotAnswer, ['Conscious']);
-  assert.ok(card.notAsked.includes('Floor') && !card.notAsked.includes('Conscious'));
+  assert.deepEqual(card.notAsked, ['Injured', 'Trapped', 'Accident']); // only what matters in an accident: no floor
   assert.equal(handover(callWith({ emergency_type: 'violence' }), 0).warnings.length, 1);
 });

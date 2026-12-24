@@ -214,8 +214,12 @@ function showSpeaking({ text, urgent }) {
   const now = Date.now();
   speakingUntil = (urgent ? now : Math.max(now, speakingUntil)) + text.length * MS_PER_LETTER;
   $('progress').classList.add('speaking');
+  $('talking').hidden = false;
   clearTimeout(quietAgain);
-  quietAgain = setTimeout(() => $('progress').classList.remove('speaking'), speakingUntil - now);
+  quietAgain = setTimeout(() => {
+    $('progress').classList.remove('speaking');
+    $('talking').hidden = true;
+  }, speakingUntil - now);
 }
 
 // A kind close instead of a sudden first screen. It only praises: it promises nothing.
@@ -246,6 +250,12 @@ function renderCall() {
   if (!editing && $('live').hidden) show('live');
   $('live').dataset.kind = kind;
   $('live').className = call.status;
+  // Once the place is confirmed the map shrinks and the call gets the room; the map re-measures itself.
+  const placed = String(!!call.location?.confirmed);
+  if ($('live').dataset.placed !== placed) {
+    $('live').dataset.placed = placed;
+    requestAnimationFrame(liveMap.resize);
+  }
   put($('liveIcon'), drawing(kind));
   put($('liveTitle'), titleOf(kind));
   // While talking there is nothing to do, so no picture: the line says enough.

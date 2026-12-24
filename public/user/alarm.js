@@ -4,7 +4,7 @@
 // classifier (MediaPipe audio / YAMNet) if other alarms matter, such as the 520 Hz ones made for bedrooms.
 
 const ALARM_FRAME_MS = 25; // how often it listens: a CO alarm's beeps and gaps are 0.1 s each, 50 ms would blur them
-const ALARM_WINDOW_MS = 6000; // a smoke alarm repeats every 4 s, so 6 s always holds four whole beeps
+const ALARM_WINDOW_MS = 6000; // a smoke alarm repeats every 4 s, so 6 s holds one round and the start of the next
 
 // A home alarm is one piezo note near 3100 Hz. These are the numbers to tune against a real phone and a real alarm.
 const TONE_LOW_HZ = 2500;
@@ -13,12 +13,12 @@ const ROOM_LOW_HZ = 300; // the note is compared with everything else a room hol
 const ROOM_HIGH_HZ = 8000;
 const TONE_SKIRT_HZ = 150; // the analyser smears one pure note over this much to each side
 const TONE_MIN_DB = -80; // fainter than this is the microphone's own hiss. An alarm in the next room is near -65
-const TONE_ABOVE_REST_DB = 20; // noise never puts one slice this far above its average, an alarm puts all it has there
+const TONE_ABOVE_REST_DB = 20; // noise never has one slice this far above its average. An alarm is all one slice
 const TONE_SHARP_DB = 15; // how far the sound must fall just beside the note: a hump of noise does not fall
 
 const BEEP_MIN_MS = 75; // a CO alarm's 0.1 s beep, less the frame at each edge
 const BEEP_MAX_MS = 1200; // longer is a kettle or a microphone squeal, not a beep
-const BEEP_DROP_DB = 10; // in an echoing room the note never quite stops, so a gap is where it drops this far
+const BEEP_DROP_DB = 6; // in an echoing room the note never quite stops, so a gap is where it falls to half
 const BEEPS_NEEDED = 4; // one T3 round is three beeps, so four means it came round again. CO alarms beep in fours
 const SAME_PITCH_HZ = 150;
 
