@@ -8,7 +8,7 @@ messageScreen.setAttribute('aria-label', 'message from the operator');
 messageScreen.hidden = true;
 document.body.append(messageScreen);
 
-const send = (path, body = {}) => fetch(path, { method: 'POST', body: JSON.stringify(body) });
+const send = (path, body = {}) => fetch(path, { method: 'POST', headers: asPhone(), body: JSON.stringify(body) });
 
 // The answer buttons for a question: [{ value, className, html }].
 function answerButtons({ answers, options }) {
@@ -20,7 +20,8 @@ function answerButtons({ answers, options }) {
   if (answers === 'number') return ['1', '2', '3', '4+'].map((n, value) => ({ value, html: `<b>${n}</b>` }));
   return options.map(({ icon: picture, label }, value) => ({
     value,
-    html: `<span class="picture">${escapeHtml(picture)}</span><small lang="ur">${escapeHtml(label)}</small>`,
+    className: 'pictured',
+    html: `<span class="picture">${drawPicture(picture)}</span><small lang="ur">${escapeHtml(label)}</small>`,
   }));
 }
 
@@ -35,7 +36,7 @@ function showMessage(message) {
   const { lines, icons = [], answers } = unread;
   const text = lines.join('\n');
   messageScreen.innerHTML = `${icon('headset')}<div class="pictures"></div><div class="words"></div><div class="answers"></div>`;
-  messageScreen.querySelector('.pictures').textContent = icons.join(' ');
+  messageScreen.querySelector('.pictures').innerHTML = icons.map(drawPicture).join('');
   const words = messageScreen.querySelector('.words');
   words.classList.toggle('long', text.length > 60);
   for (const line of lines) {

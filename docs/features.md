@@ -26,7 +26,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. When two models agree on what a box shows, the guide goes there without a tap. She plants the flag, salutes and walks away, and the flag stays with an outline around the marked area. If both models agree on several boxes, she goes to the one the second model is most sure of; a tap still moves the flag, and nothing is sent before the tick. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. When two models agree on what a box shows, the guide goes there without a tap. She plants the flag, salutes and walks away, and the flag stays with an outline around the marked area. If both models agree on several boxes, she goes to the one the second model is most sure of; a tap still moves the flag, and nothing is sent before the tick. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it. With reduced motion, the flag and outline appear at once.
 
 **What the operator sees:** the photo beside the map, with the marked area bright and the rest darker. Clicking it makes it larger. When both models see the same thing on that photo, it also shows what it looks like and a percentage, always with "Not confirmed". The percentage is how sure the second model is, not how often it is right.
 
@@ -57,7 +57,9 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | Caller and operator | `/dashboard/`           |
 | City overview       | `/dashboard/admin.html` |
 
-**One design:** "Open demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
+**The landing page** is one example call: tap the phone, hear the Urdu, approve the help, and the ambulance drives in along real Lahore roads. The roads are `lahore.js`, from OpenStreetMap. The `screen-*.webp` pictures are captures of the app: take new ones when a screen changes.
+
+**One design:** "Try the full demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
 
 **City overview:** for whoever runs the service. Each menu item is a screen of its own:
 
@@ -175,7 +177,7 @@ Each step sends the whole call to both pages again, so they always show the same
 
 ## 1. Pick the emergency
 
-**What the user sees:** four large signs: fire, medical, accident, danger.
+**What the user sees:** four road signs across the whole screen: fire, medical, accident, danger.
 
 **Why:** in a panic, or for someone who can't read, one picture must be enough. Each colour keeps its meaning through the whole call.
 
@@ -255,9 +257,9 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 ## 6. One-tap updates
 
-**What the user sees:** three buttons that fit the emergency, plus the location button. A white frame means it was sent.
+**What the user sees:** three buttons that fit the emergency, plus the location button. Each has its word under the picture. A white button with a tick means it was sent.
 
-**Why:** things get worse during a call, and the user can't interrupt by speaking.
+**Why:** things get worse during a call, and the user can't interrupt by speaking. The words are there because people misread emergency pictures that stand alone ([UC Berkeley tests](https://www.ischool.berkeley.edu/sites/default/files/sproject_attachments/final_report_56_0.pdf)).
 
 **How it works:** not breathing properly, unconscious and heavy bleeding are life-threatening. They cut in at once with "please listen now", even while the agent is talking.
 
@@ -266,6 +268,8 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 ## 7. Guidance and the call as text
 
 **What the user sees:** large pictures of what is happening or what to do, with a short line such as "we are with you", and the last things said on the call as text.
+
+Three named steps show how far the call is: calling, talking, help. After approval, the minutes until the simulated ambulance arrives are counted down.
 
 **Why:** the user can't hear the call. Without this they would not know if anyone answered.
 

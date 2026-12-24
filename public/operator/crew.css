@@ -42,16 +42,26 @@ html {
 .crew .band .icon {
   font-size: 44px;
 }
+.crew .band {
+  min-height: 124px;
+  gap: 18px;
+}
+.crew .band .drawing {
+  width: 116px;
+}
 .crew .band .title {
   margin: 0;
-  font-size: 26px;
+  font-size: 36px;
+  line-height: 1;
 }
 #status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  margin-top: 4px;
+  margin-top: 8px;
+  font-family: var(--latin);
+  line-height: 1.35;
   font-size: 16px;
   letter-spacing: 0;
 }
@@ -97,10 +107,9 @@ html {
 }
 .crew h2 {
   margin: 0 0 8px;
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mute);
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 700;
 }
 .crew section p {
   margin: 0 0 8px;
@@ -113,10 +122,10 @@ html {
 }
 #confirmed div {
   flex: 1 1 140px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 8px 14px 10px;
+  background: var(--card);
+  border: 1px solid var(--card);
+  border-radius: 16px;
+  padding: 10px 16px 12px;
 }
 #confirmed dt {
   font-size: 15px;
@@ -125,7 +134,8 @@ html {
 }
 #confirmed dd {
   margin: 0;
-  font-size: 28px;
+  font-family: var(--display);
+  font-size: 34px;
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;

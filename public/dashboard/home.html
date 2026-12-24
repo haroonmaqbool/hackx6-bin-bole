@@ -3,96 +3,85 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bin Bole — Emergency calls without speaking</title>
-  <meta name="description" content="Explore Bin Bole, a picture-based emergency call prototype that speaks to a demo operator in Urdu.">
+  <title>Bin Bole: you tap, it speaks</title>
+  <meta name="description" content="An emergency call for people who can't speak. Tap a picture and Bin Bole does the talking, in Urdu. A prototype from Lahore.">
+  <meta name="theme-color" content="#0b1530">
   <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
-  <link rel="preload" href="/brand/Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/brand/Gabarito.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/brand/NotoNastaliqUrdu.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/shared/shared.css">
   <link rel="stylesheet" href="/shared/motion.css">
   <link rel="stylesheet" href="/dashboard/home.css">
 </head>
-<body>
-<div class="intro" id="start">
-  <header class="frame">
+<body class="home">
+<!-- One whole call on the first screen: tap the phone, hear the voice, approve the help, watch it drive in. -->
+<div class="hero" id="start">
+  <svg class="city" id="city" viewBox="0 0 1200 900" aria-hidden="true"></svg>
+  <header>
     <a href="/home" class="wordmark"><img src="/brand/reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
-    <nav id="links"><a href="#steps">How it works</a><a href="#teams">For operators</a><a href="#answers">FAQ</a></nav>
-    <a href="/dashboard/" class="launch">Open demo <span>↗</span></a>
-    <button id="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
+    <nav><a href="#problems">Why it works</a><a href="#teams">For operators</a><a href="#answers">FAQ</a></nav>
   </header>
-  <main class="frame hero">
-    <section class="pitch">
-      <div class="eyebrow"><span class="wave"></span>Picture-based emergency calls</div>
-      <h1>Your voice,<br>even in<br><em>silence.</em></h1>
-      <p>Tap a picture. Bin Bole speaks to an operator in Urdu and brings their questions back to you as pictures.</p>
-      <div class="cta"><a href="/dashboard/" class="coral">Try the demo <i data-symbol="arrow"></i></a>
-      <button class="listen"><span class="play"></span><span class="listenLabel">Hear the voice</span></button></div>
-      <small>Prototype only · No emergency services are contacted.</small>
-    </section>
-    <div class="stage" aria-label="Interactive phone preview">
-      <div class="beacon"></div>
-      <svg id="contours" viewBox="0 0 700 700" aria-hidden="true"></svg>
-      <div class="phone">
-        <div class="screen">
-          <div class="system"><b>9:41</b><i></i><svg viewBox="0 0 48 15" width="43" aria-hidden="true"><path d="M1 12V9h2v3zm4 0V7h2v5zm4 0V5h2v7zm4 0V3h2v9zM18 6q6-6 12 0l-6 7zM33 4h13v8H33z"/></svg></div>
-          <div class="phoneHead"><img src="/brand/logo.svg" width="92" height="37" alt=""><b>Preview</b></div>
-          <div class="tapLine">What happened?<span lang="ur" dir="rtl">کیا ہوا؟</span></div>
-          <div id="preview"></div>
-          <div class="miniLocation"><i data-symbol="pin"></i>Location not shared</div>
-          <div class="swipe"></div>
-        </div>
-      </div>
-      <div class="sample">
-        <button class="listen" aria-label="Play Urdu voice preview"><span class="play"></span></button>
-        <div><div class="sampleTop">Urdu voice <span class="wave"></span></div><b id="spoken" lang="ur" dir="rtl" aria-live="polite"></b></div>
-      </div>
-      <div class="annotation">Tap a picture<svg viewBox="0 0 92 66"><path d="M83 5Q74 58 12 45m17-12L9 45l15 15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    </div>
+  <main>
+    <h1>You tap.<br>It speaks.</h1>
+    <p>For anyone who can’t speak on an emergency call. Tap a picture, and Bin Bole does the talking, in Urdu.</p>
+    <div class="cta"><a href="/dashboard/" class="big">Try the full demo</a><button class="listen" id="hear"><span class="play"></span>Hear a call</button></div>
   </main>
+  <div class="phone" id="phone" data-step="pick">
+    <div class="pick" id="pick" role="group" aria-label="The caller’s phone. Tap a picture to start an example call"><div class="top"><img src="/brand/reverse.svg" width="80" height="32" alt=""><span lang="ur">کیا ہوا؟</span></div></div>
+    <div class="live" id="live" hidden>
+      <div id="chosen"></div>
+      <div class="steps" aria-hidden="true"><span><i></i><b lang="ur">کال</b></span><span><i></i><b lang="ur">بات</b></span><span><i></i><b lang="ur">مدد</b></span></div>
+      <p id="status" lang="ur"></p><small id="statusEnglish"></small>
+      <div class="wave" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div class="desk" id="desk" data-step="pick">
+    <h2>The operator’s side</h2>
+    <div aria-live="polite"><p id="phrase" lang="ur"></p><p id="translation">Tap a picture on the phone.</p></div>
+    <div class="acts" id="acts" hidden><button class="approve" id="approve"><i data-icon="ambulance"></i>Approve help</button><button class="again" id="replay">Play again</button></div>
+    <button class="again" id="restart" hidden>Start over</button>
+  </div>
+  <small class="note">Prototype only. No emergency services are contacted. Map data © OpenStreetMap contributors</small>
 </div>
-<section id="steps" class="frame section">
-  <div class="eyebrow">How it works</div>
-  <h2>From a tap to a <em>conversation.</em></h2>
-  <div class="explain">
-    <div class="steps">
-      <button aria-pressed="true" data-step="0"><span>01</span><div><strong>Choose a picture</strong><div class="description"><p>Select fire, medical, accident or violence. Review your choice before you call.</p></div></div></button>
-      <button aria-pressed="false" data-step="1"><span>02</span><div><strong>Mark the location</strong><div class="description"><p>Tap the map or use GPS. You can start without a location and flag another person during the call.</p></div></div></button>
-      <button aria-pressed="false" data-step="2"><span>03</span><div><strong>Answer without speaking</strong><div class="description"><p>When the operator asks a question, tap an answer or choose “Not sure.” The voice assistant relays your response in Urdu.</p></div></div></button>
-    </div>
-    <div class="story">
-      <div class="scene" id="choiceScene"><div id="chosen"></div><div class="statement"><i data-icon="voice"></i><div><b id="translation"></b><span id="phrase" lang="ur" dir="rtl"></span></div></div></div>
-      <div class="scene" hidden id="locationScene">
-        <svg viewBox="0 0 550 320" role="img" aria-label="Illustration of the caller and a second person on a map">
-          <rect width="550" height="320" fill="#dbe6df"/>
-          <path d="M240 0H65l-30 85 159 59Zm258 320 52-110-157-51-30 94Z" fill="#b5d9c1"/>
-          <path d="M150-20 30 350m165 0L320-40m50 400L504-40M-10 20l580 190M-10 180l485 160M-10 110l570 190M340 0l-14 98 214 72" fill="none" stroke="#fdfcf5" stroke-width="10"/>
-          <path d="M-10 335Q290 72 560 15" stroke="#fff" stroke-width="22" fill="none"/>
-          <path d="M-10 335Q290 72 560 15" stroke="#ffcc95" stroke-width="11" fill="none"/>
-        </svg>
-        <b class="marker"><i data-icon="flag"></i>Caller</b><b class="marker other"><i data-icon="person"></i>Person 1</b>
-      </div>
-      <div class="scene" hidden id="questionScene">
-        <div><i data-icon="injured"></i><h3>Is anyone injured?</h3><p lang="ur">کیا کوئی زخمی ہے؟</p>
-        <div class="response"><b><i data-icon="cross"></i>No</b><b><i data-icon="check"></i>Yes</b></div></div>
-      </div>
-    </div>
+
+<section id="problems" class="problems">
+  <h2>A phone call assumes you can talk</h2>
+  <p class="lead">Each of these stops a call for help. Here is what Bin Bole does about it.</p>
+  <ol id="cases">
+    <li class="on"><button aria-pressed="true"><strong>You can’t hear the operator</strong><span>Their question arrives as a picture. Tap yes, no or “not sure”, and your answer is spoken for you.</span></button><img src="/dashboard/screen-asked.webp" width="780" height="1688" alt="The phone asks in Urdu whether the breathing is normal, with a large cross and tick" loading="lazy"></li>
+    <li><button aria-pressed="false"><strong>You don’t know if anyone answered</strong><span>Three named steps show where the call is: calling, talking, help. After approval you see the minutes left.</span></button><img src="/dashboard/screen-approved.webp" width="780" height="1688" alt="The phone is green: help is approved and two minutes away" loading="lazy"></li>
+    <li><button aria-pressed="false"><strong>You can’t say where you are</strong><span>GPS places a pin. If it is wrong, tap the right spot and confirm it.</span></button><img src="/dashboard/screen-place.webp" width="780" height="1688" alt="A map of Lahore with a pin, a cross and a tick" loading="lazy"></li>
+    <li><button aria-pressed="false"><strong>You are too panicked to read</strong><span>Four road signs fill the screen. One tap chooses, a second tap confirms.</span></button><img src="/dashboard/screen-pick.webp" width="780" height="1688" alt="Four full-width signs: fire, medical, accident and danger" loading="lazy"></li>
+    <li><button aria-pressed="false"><strong>Someone must not see you calling</strong><span>Danger turns the screen dark and silent from the first tap. One more tap hides it completely.</span></button><img src="/dashboard/screen-danger.webp" width="780" height="1688" alt="The dark, silent screen with pictures of kinds of danger" loading="lazy"></li>
+  </ol>
+  <p class="source">Tests at <a href="https://www.ischool.berkeley.edu/sites/default/files/sproject_attachments/final_report_56_0.pdf">UC Berkeley</a> showed that people misread emergency icons without words. So our one-tap updates always carry both.</p>
+</section>
+
+<section class="truth" id="truth">
+  <div><h2>It only says what you tapped</h2>
+  <p class="lead">Every sentence is checked against the caller’s taps before it is spoken. If a detail was never tapped, the operator never hears it.</p></div>
+  <div class="check" data-kind="fire" role="group" aria-label="Example of the check">
+    <div class="taps"><b><i data-icon="tap"></i>Emergency: fire</b><b><i data-icon="tap"></i>People: 1</b></div>
+    <div class="line said"><i data-icon="voice"></i><div><p lang="ur">یہاں آگ لگی ہے۔ وہاں صرف ایک شخص ہے۔</p><small>There’s a fire here. Only one person is there.</small><strong>Spoken. Both facts were tapped.</strong></div></div>
+    <div class="line stopped"><i data-icon="shield"></i><div><p lang="ur"><s>دو لوگ زخمی ہیں۔</s></p><small>Two people are injured.</small><strong>Stopped. Nobody tapped that.</strong></div></div>
   </div>
 </section>
-<section class="team" id="teams"><div class="frame section">
-  <div class="eyebrow">For operators</div>
-  <div class="teamRow"><h2>A person makes<br>the <em>decision.</em></h2><p>The operator sees the caller’s answers, location flags and conversation together. Only the operator can approve or decline simulated help.</p></div>
-  <div class="desks">
-    <a href="/operator.html"><i data-icon="headset"></i><span>Operator desk<small>Join the current demo call</small></span><b>↗</b></a>
-    <a href="/dashboard/admin.html"><i data-symbol="grid"></i><span>City dashboard<small>Explore reports and response times</small></span><b>↗</b></a>
-  </div>
-</div></section>
-<section id="answers" class="frame section faq"><h2>Before you <em>try it.</em></h2><div>
+
+<section class="team" id="teams">
+  <div><h2>A person makes the decision</h2>
+  <p class="lead">The operator talks as on any other call and sees each answer, the place and the conversation on one screen. Only the operator can approve help. The ambulance in this demo is simulated.</p>
+  <div class="cta"><a href="/operator.html" class="big">Open the operator desk</a><a href="/dashboard/admin.html" class="listen">See the city dashboard</a></div></div>
+  <img src="/dashboard/screen-desk.webp" width="1440" height="900" alt="The operator desk during a fire call: the conversation, the confirmed facts and the map" loading="lazy">
+</section>
+
+<section id="answers" class="faq"><h2>Before you try it</h2><div>
   <details open><summary>Does this call an emergency service?</summary><p>No. Bin Bole is a prototype. A second browser plays the operator. If you need immediate help, contact your local emergency service directly.</p></details>
-  <details><summary>Can I try it with a friend?</summary><p>Open the <a href="/dashboard/">caller view</a> and the <a href="/operator.html" target="_blank" rel="noopener">operator desk</a> in two tabs on this server. Start the call, then accept with the microphone or text. This demo supports one shared call at a time.</p></details>
-  <details><summary>Do I have to share my location?</summary><p>No. The preview never requests GPS. In the demo, you can call without sharing a location. If you choose to share, anyone viewing this shared session can see your pin. Use a sample location for testing.</p></details>
+  <details><summary>Can I try it with a friend?</summary><p>Open the <a href="/dashboard/">caller view</a> and the <a href="/operator.html" target="_blank" rel="noopener">operator desk</a> in two tabs on this server. Start the call, then accept with the microphone or text. Several people can call at once: the operator chooses whom to take, and the others wait.</p></details>
+  <details><summary>Do I have to share my location?</summary><p>No. The preview never requests GPS. In the demo, you can call without sharing a location. If you share it, the operator sees your pin; other callers do not. Use a sample location for testing.</p></details>
   <details><summary>What if I don’t know an answer?</summary><p>Choose “Not sure.” The assistant can tell the operator the answer is unknown. You can still send updates using pictures.</p></details>
 </div></section>
-<footer><div class="frame"><img src="/brand/reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore · HackX 2026</span><a href="#start">Back to top ↑</a></div></footer>
+<footer><img src="/brand/reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore for HackX 2026</span><a href="#start">Back to top</a><small class="credit">Question pictures by Sergio Palao for <a href="https://arasaac.org">ARASAAC</a>, property of the Government of Aragón, CC BY-NC-SA. Signs from Font Awesome Free, CC BY 4.0. Maps © OpenStreetMap contributors.</small></footer>
 <audio id="voice" preload="none"></audio>
 <div id="toast" role="status" hidden></div>
-  <script src="/shared/motion.js"></script>
-<script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="/dashboard/art.js"></script><script src="/dashboard/home.js"></script>
+<script src="/shared/motion.js"></script><script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="/dashboard/art.js"></script><script src="/dashboard/lahore.js"></script><script src="/dashboard/home.js"></script>
 </body></html>

@@ -25,6 +25,25 @@
 .silent [data-kind] {
   --on: var(--dim);
 }
+/* No flood of colour: the screen stays dark from the first tap. */
+.silent #confirm,
+.silent #live,
+.silent #live.approved,
+.silent #overlay {
+  background: var(--ink);
+  color: var(--dim);
+}
+.silent :is(.grid, .crowd, .tower, .bar) button,
+.silent .who > span > .icon:nth-child(2),
+.silent #said,
+.silent #talking,
+.silent #eta,
+.silent #fixPin {
+  background: var(--card);
+}
+.silent .bar .struck::after {
+  box-shadow: 0 0 0 3px var(--card);
+}
 .silent #overlay .unsure,
 .silent .tower button:last-child {
   background: var(--ink-2);
@@ -61,20 +80,17 @@
 .silent .progress .here,
 .silent .band .title [lang='ur'],
 .silent .band .title,
+.silent #eta,
 .silent #said {
   color: var(--dim);
 }
-.silent .progress .done,
-.silent .progress .here {
+.silent .progress .done i,
+.silent .progress .here i {
   background: #56626b;
 }
 .silent #operatorMessage {
   --message: var(--ink);
   --message-ink: var(--dim);
-}
-
-.silent .drawing {
-  filter: brightness(0.5) saturate(0.7);
 }
 
 /* A white map would light up a dark room. */
@@ -152,4 +168,10 @@
   60% {
     opacity: 1;
   }
+}
+
+/* A danger call ends on the first screen, still dark: its words must stay readable. */
+.silent .sign,
+.silent .sign .icon {
+  color: var(--dim);
 }

@@ -350,8 +350,8 @@ function markBox({ kind, x, y, w, h }) {
 function renderTheirScreen({ status, screen, message }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
-  const pictures = unread && message.icons?.length ? `${message.icons.join(' ')} ` : '';
-  put($('theirScreen'), escapeHtml(unread ? pictures + message.lines.join(' / ') : screen), { y: 4 });
+  const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
+  put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
   const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
   const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
   $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
@@ -401,7 +401,7 @@ $('incoming').onclick = ({ target }) => {
   if (row) pick(row.dataset.id);
 };
 
-// Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
+// What the camera seems to see in the marked area (photo.sees in agent/call.js).
 const SEEMS = {
   person: 'a person on the ground',
   blood: 'blood',
@@ -409,6 +409,7 @@ const SEEMS = {
   smoke: 'fire or smoke',
   vehicle: 'a crashed vehicle',
 };
+// Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
 let shownPhoto;
 function renderPhoto({ photo }) {
   if (photo?.id === shownPhoto) return;

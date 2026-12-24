@@ -7,7 +7,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | [`user/`](user) | The phone of the person who can't speak |
 | [`operator/`](operator) | The operator's desk |
 | [`shared/`](shared) | Used by both: map, pictures, colours, live updates |
-| [`brand/`](brand) | The logo and the font |
+| [`brand/`](brand) | The logo and the fonts (Gabarito, Manrope, Noto Nastaliq Urdu) |
 | [`dashboard/`](dashboard) | Landing page and city overview. See [their section](../docs/features.md#14-landing-page-and-city-overview) |
 | `demo.html` | Phone and operator side by side |
 
@@ -35,6 +35,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | `shared.js`, `shared.css` | Live updates, colours, type |
 | `motion.js`, `motion.css` | Shared timing, entrances and button feedback. Load before screen-specific scripts and styles. |
 | `map.js` | The map, the pin and the ambulance |
+| `pictures.js` | Draws a picture from the [picture library](pictures) by name, and fetches them all ahead |
 | `icons.js` | The pictograms (Font Awesome Free, CC BY 4.0) |
-| `drawings.js` | The four emergencies as illustrations |
+| `drawings.js` | The four emergencies as road signs, made from `icons.js` |
 | `rescuer.js`, `rescuer.css` | The character who plants the flag |

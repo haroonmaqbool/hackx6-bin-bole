@@ -28,11 +28,19 @@ function geminiPlan(state, event) {
         show: {
           type: 'OBJECT',
           properties: {
+            // Picture names are free text here: Gemini refuses a list this long. cleanShow drops unknown ones.
             icons: { type: 'ARRAY', items: { type: 'STRING' } },
             answers: { type: 'STRING', enum: ['none', 'yes_no', 'number', 'choice'] },
             options: {
               type: 'ARRAY',
-              items: { type: 'OBJECT', properties: { icon: { type: 'STRING' }, label: { type: 'STRING' } } },
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  icon: { type: 'STRING' },
+                  label: { type: 'STRING' },
+                },
+                required: ['icon', 'label'],
+              },
             },
           },
         },

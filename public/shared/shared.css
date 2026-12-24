@@ -1,33 +1,47 @@
-/* Bin Bole's look, shared with the landing page: night blue, warm paper, coral for the brand, and one
-   colour for each emergency. Green always means yes or help, red means no or danger to life. */
+/* Bin Bole's look: the colour is the call. Each emergency owns one strong colour, and that colour fills the
+   caller's phone, the operator's desk and the crew card. Green always means yes or help, red means no or
+   danger to life. The fonts are our own files, so Urdu looks right without the internet. */
 @font-face {
   font-family: Manrope;
   src: url('/brand/Manrope.ttf') format('truetype');
   font-weight: 200 800;
   font-display: swap;
 }
+@font-face {
+  font-family: Gabarito;
+  src: url('/brand/Gabarito.ttf') format('truetype');
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Nastaliq Urdu';
+  src: url('/brand/NotoNastaliqUrdu.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
 :root {
-  --ink: #10222e;
-  --ink-2: #1d3442;
-  --ink-3: #345061;
-  --paper: #faf8f2;
-  --desk: #f1efe6;
-  --line: #e0ddd1;
-  --mute: #55656e;
-  --coral: #ff785f;
-  --mint: #aeebd3;
-  --blue: #3f4ab0;
-  --fire: #ffb39c;
-  --medical: #a6e5cb;
-  --accident: #ffd873;
-  --violence: #c2c8ff;
-  --card: #f4f1e7;
-  --warn: #ffedbd;
-  --warn-ink: #654600;
-  --good: #dcf3e8;
-  --go: #0c7a59;
-  --stop: #c2331f;
+  --ink: #101d3a;
+  --ink-2: #1d2d52;
+  --ink-3: #3a4c78;
+  --paper: #ffffff;
+  --desk: #e9eef7;
+  --line: #d3dcea;
+  --mute: #51607d;
+  --coral: #ff6b2c;
+  --mint: #7df0c4;
+  --blue: #3340c4;
+  --fire: #ff6b2c;
+  --medical: #2fd39a;
+  --accident: #ffc629;
+  --violence: #9a8aff;
+  --card: #f1f5fb;
+  --warn: #ffe9a8;
+  --warn-ink: #5c4000;
+  --good: #d6f7e9;
+  --go: #08734f;
+  --stop: #c4231a;
   --latin: Manrope, 'Segoe UI', Arial, sans-serif;
+  --display: Gabarito, Manrope, 'Segoe UI', sans-serif;
   --urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
 }
 * {
@@ -54,8 +68,10 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 :focus-visible {
-  outline: 4px solid #e69b27;
-  outline-offset: 2px;
+  /* Two rings, so one of them shows on any colour. */
+  outline: 3px solid #fff;
+  outline-offset: 0;
+  box-shadow: 0 0 0 7px var(--blue);
 }
 .icon {
   height: 1em;
@@ -70,8 +86,8 @@ body [lang='ur'] {
   direction: rtl;
 }
 ::selection {
-  background: var(--coral);
-  color: var(--ink);
+  background: var(--ink);
+  color: #fff;
 }
 
 /* No connection to the server: say so at once, on either page. */
@@ -133,15 +149,17 @@ body [lang='ur'] {
   font-size: 44px;
 }
 .band .drawing {
-  width: 84px;
+  width: 64px;
+  margin: 0 8px;
   display: block;
 }
 .band .title {
   flex: 1;
-  font-size: 20px;
+  font-family: var(--display);
+  font-size: 22px;
   font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 .band .title [lang='ur'] {
   display: block;
@@ -152,17 +170,17 @@ body [lang='ur'] {
 .band .state {
   font-size: 32px;
 }
-/* A quiet night map, so that only the person, the road and the ambulance stand out. */
+/* A pale daylight map, so that only the person, the road and the ambulance stand out. Dark in silent mode. */
 .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) grayscale(0.82) brightness(0.82) contrast(0.92);
+  filter: grayscale(0.7) contrast(0.95) brightness(1.04);
 }
 .leaflet-container {
-  background: #17242c;
+  background: #e4e9f1;
   font-family: var(--latin);
 }
 .leaflet-container .leaflet-control-attribution {
-  background: #10222ecc;
-  color: #a9b8c0;
+  background: #ffffffd9;
+  color: var(--mute);
   font-size: 10px;
 }
 .leaflet-container .leaflet-control-attribution a {
@@ -173,9 +191,9 @@ body [lang='ur'] {
   margin: 12px;
 }
 .leaflet-container .leaflet-control-zoom a {
-  background: #10222e;
-  color: #e6edf0;
-  border-color: #345061;
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink-3);
 }
 .leaflet-overlay-pane .route {
   animation: appear var(--settle) ease-out;
@@ -218,4 +236,11 @@ body [lang='ur'] {
   transform: rotate(45deg);
   border-radius: 3px;
   box-shadow: 0 0 0 3px var(--stop);
+}
+
+/* A picture from the library (pictures.js). It has black outlines, so it always stands on something light. */
+.pic {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }

@@ -7,7 +7,7 @@ import { callWith, fire } from './helpers.js';
 
 test('only pictures and short labels get through from the AI', () => {
   const show = {
-    icons: ['🪟', '<b>', 'window', '🚪', '🏠', '🔥'],
+    icons: ['🪟', '<b>', 'windowsill', '🚪', '🏠', '🔥'],
     answers: 'choice',
     options: [{ icon: '🔴', label: 'سرخ' }],
   };

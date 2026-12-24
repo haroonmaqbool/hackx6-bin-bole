@@ -9,11 +9,11 @@ const KINDS = {
 
 // News worth one tap during the call.
 const UPDATES = {
-  breathing: { value: 'no', label: 'cannot breathe properly', picture: `<span class="struck">${icon('lungs')}</span>` },
-  conscious: { value: 'no', label: 'unconscious', picture: icon('unconscious') },
-  bleeding: { value: 'yes', label: 'heavy bleeding', picture: icon('bleeding') },
-  injured: { value: 'yes', label: 'someone is injured', picture: icon('injured') },
-  trapped: { value: 'yes', label: 'trapped', picture: icon('trapped') },
+  breathing: { value: 'no', urdu: 'سانس', label: 'cannot breathe properly', picture: `<span class="struck">${icon('lungs')}</span>` },
+  conscious: { value: 'no', urdu: 'بے ہوش', label: 'unconscious', picture: icon('unconscious') },
+  bleeding: { value: 'yes', urdu: 'خون', label: 'heavy bleeding', picture: icon('bleeding') },
+  injured: { value: 'yes', urdu: 'زخمی', label: 'someone is injured', picture: icon('injured') },
+  trapped: { value: 'yes', urdu: 'پھنس گئے', label: 'trapped', picture: icon('trapped') },
 };
 const UPDATES_FOR = {
   fire: ['breathing', 'injured', 'trapped'],
@@ -31,6 +31,7 @@ let editing = false; // correcting the pin during a call
 let watch; // the running GPS search
 let alarmEars; // a promise of how to stop listening for an alarm, or undefined
 
+const caption = (urdu) => `<small lang="ur">${urdu}</small>`;
 const inCall = () => call.status !== 'idle';
 const needsSilence = (kind) => kind === 'violence';
 
@@ -163,7 +164,7 @@ const sight = makeSight();
 const camera = makeCamera({
   // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
   find: (jpeg) =>
-    fetch('/look', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg })
+    fetch('/look', { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg })
       .then((response) => (response.ok ? response.json() : []))
       .catch(() => []),
   confirm: sight.confirm,
@@ -173,7 +174,7 @@ const camera = makeCamera({
     if (region) place.set('region', JSON.stringify(region));
     if (sees) place.set('sees', sees);
     if (sees) place.set('match', Math.min(99, Math.round(match * 100))); // never 100%: it is still a guess
-    fetch(`/photo?${place}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: jpeg });
+    fetch(`/photo?${place}`, { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg });
   },
 });
 
@@ -199,11 +200,12 @@ function renderUpdates(kind) {
   }
   for (const button of updates.children) {
     const { slot } = button.dataset;
-    const { value, picture } = UPDATES[slot];
+    const { value, picture, urdu } = UPDATES[slot];
     const sent = call.facts[slot] === value;
     button.classList.toggle('sent', sent);
     button.setAttribute('aria-pressed', sent);
-    put(button, picture + (sent ? `<span class="told">${icon('check')}</span>` : ''));
+    // Always with its word: in tests, people misread pictures that stood alone, "unconscious" most of all.
+    put(button, picture + caption(urdu) + (sent ? `<span class="told">${icon('check')}</span>` : ''));
   }
 }
 
@@ -221,6 +223,23 @@ function renderProgress() {
     if (index === STEP[call.status] - 1 && call.status !== 'approved') part.className = 'here';
   });
   $('progress').setAttribute('aria-label', `step ${STEP[call.status]} of 3`);
+}
+
+// How long until help, counted on the phone. The server says how far the simulated ambulance is.
+let etaTimer;
+let arrivesAt;
+function renderEta({ help }) {
+  clearInterval(etaTimer);
+  $('eta').hidden = !help;
+  if (!help) return;
+  arrivesAt = Date.now() + help.duration - help.elapsed;
+  const count = () => {
+    const minutes = Math.ceil((arrivesAt - Date.now()) / 60000);
+    const text = minutes > 0 ? `مدد ${minutes} منٹ دور ہے` : 'مدد پہنچنے والی ہے';
+    if ($('eta').lastElementChild.textContent !== text) $('eta').lastElementChild.textContent = text;
+  };
+  count();
+  etaTimer = setInterval(count, 1000);
 }
 
 // The current step glows while the AI speaks, for a user who can't hear it. The sound plays on the
@@ -259,7 +278,7 @@ function renderCamera() {
   else sight.load(); // only in a call that may use the camera, and never before help is called
   $('openCamera').hidden = !call.camera;
   $('openCamera').className = photo ? 'sent' : '';
-  put($('openCamera'), icon(photo ? 'check' : 'camera'));
+  put($('openCamera'), icon(photo ? 'check' : 'camera') + caption('تصویر'));
   $('openCamera').style.backgroundImage = photo ? `url(/photo/${photo.id}.jpg)` : '';
 }
 
@@ -267,7 +286,7 @@ function renderCall() {
   const kind = call.facts.emergency_type;
   silentMode.set(needsSilence(kind));
   if (!editing && $('live').hidden) show('live');
-  $('live').dataset.kind = kind;
+  $('live').dataset.kind = $('overlay').dataset.kind = kind;
   $('live').className = call.status;
   // Once the place is confirmed the map shrinks and the call gets the room; the map re-measures itself.
   const placed = String(!!call.location?.confirmed);
@@ -282,6 +301,7 @@ function renderCall() {
   put($('screen'), escapeHtml(call.screen), { y: 4 });
   put($('said'), lastLine(), { y: 5 });
   renderProgress();
+  renderEta(call);
   renderUpdates(kind);
   renderCamera();
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
@@ -298,10 +318,14 @@ function renderIdle(lastCall) {
     pin = null;
     editing = false;
     pinMap.show(null);
-    silentMode.set(false);
+    // After a danger call the screen stays dark: the person may still be hiding. Picking another emergency lights it.
     if (needsSilence(lastCall.facts.emergency_type)) show('pick');
-    else sayGoodbye(lastCall);
+    else {
+      silentMode.set(false);
+      sayGoodbye(lastCall);
+    }
   }
+  renderEta({});
   liveMap.show(null);
   liveMap.drive(null);
 }
@@ -327,6 +351,48 @@ function render(state) {
   else $('overlay').style.display = 'none';
 }
 
+// --- Still here ------------------------------------------------------------
+
+let events;
+const listen = () => {
+  events?.close();
+  events = connect({ state: render, say: showSpeaking }, 'user');
+};
+
+// Any touch during the call, on any part of the screen, tells the operator someone is there.
+const TOUCH_EVERY_MS = 1000;
+let touchedAt = 0;
+function noticeTouch() {
+  if (!inCall() || Date.now() - touchedAt < TOUCH_EVERY_MS) return;
+  touchedAt = Date.now();
+  post('/alive').catch(() => {});
+}
+for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, noticeTouch, true);
+
+// The phone checks in during the call. A frozen connection looks open from both ends: this is how the operator
+// learns that the phone is gone, and how the person learns that nobody can hear them.
+const CHECK_IN_MS = 4000;
+let cutOff = false;
+async function checkIn() {
+  if (!inCall()) return;
+  try {
+    const response = await fetch('/here', {
+      method: 'POST',
+      headers: asPhone(),
+      body: JSON.stringify({ hidden: document.hidden }),
+      signal: AbortSignal.timeout?.(6000),
+    });
+    if (!response.ok) throw new Error('no answer');
+    if (cutOff) listen(); // the old connection may be dead without knowing it
+    cutOff = false;
+  } catch {
+    cutOff = true;
+    document.body.classList.add('offline');
+  }
+}
+setInterval(checkIn, CHECK_IN_MS);
+document.addEventListener('visibilitychange', checkIn);
+
 async function start() {
   const config = await getConfig();
   questions = config.questions;
@@ -334,10 +400,10 @@ async function start() {
     const sign = document.createElement('button');
     sign.className = 'sign';
     sign.dataset.kind = kind;
-    sign.innerHTML = `<span lang="ur">${KINDS[kind].urdu}</span><small>${KINDS[kind].english}</small>${drawing(kind)}`;
+    sign.innerHTML = `${drawing(kind)}<span class="name"><span lang="ur">${KINDS[kind].urdu}</span><small>${KINDS[kind].english}</small></span>`;
     sign.onclick = () => choose(kind);
     $('signs').append(sign);
   }
-  connect({ state: render, say: showSpeaking }, 'user');
+  listen();
 }
 start();

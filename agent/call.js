@@ -15,6 +15,7 @@ import {
   fits,
   isUrgent,
 } from './facts.js';
+import { isPicture } from './pictures.js';
 import { BOOK } from './scenarios.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
@@ -66,6 +67,7 @@ export const newState = () => ({
   plannedWith: -1, // how much was known when the AI last planned (learned)
   extra: 0, // questions the AI has planned without being asked (MOST_EXTRA)
   log: [], // the call as text: { who, text }
+  seenAt: null, // when the phone last checked in (seen)
   contact: 'here', // here, quiet (questions go unanswered and the phone is not touched) or lost (the phone is gone)
   missed: 0, // questions in a row that ran out of time, with no touch in between
   goneAt: null, // when the phone's page went away
@@ -317,9 +319,8 @@ export function passOn(state, text, { icons = [], answers = null, options = [] }
   }
 }
 
-// What the AI wants beside the operator's words: pictures (emoji, which every phone can draw) and, for a
+// What the AI wants beside the operator's words: pictures (names from agent/pictures.js) and, for a
 // question, the answer buttons. Anything that isn't a picture or a short label is dropped.
-const isPicture = (s) => typeof s === 'string' && s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s);
 // A label names the picture in up to three words ("کئی دنوں سے", "کوئی نہیں"). It is spoken as the user's
 // choice, so it may not be a sentence that tells a story: no "is", "was", "went", "is doing".
 const TELLS = /(^| )(ہے|ہیں|ہو|تھا|تھی|تھے|گیا|گئی|گئے|رہا|رہی|رہے)( |$)/;
@@ -448,6 +449,7 @@ export const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a quest
 export const SCAN_WAIT_MS = 60000; // longer when the answers light up one by one
 export const answerWait = (state) => (state.scanning ? SCAN_WAIT_MS : ANSWER_WAIT_MS);
 const AWAY_MS = 12000; // a page that reconnects sooner was only a weak signal
+const HIDDEN_AWAY_MS = 75000; // behind another app, a browser may let the page check in only once a minute
 const MISSES_FOR_QUIET = 2;
 
 // The user did something on the phone.
@@ -459,9 +461,16 @@ export function missed(state) {
   state.missed += 1;
 }
 
+// The phone checks in every few seconds: a connection that freezes never says that it closed.
+export function seen(state, now, hidden = false) {
+  Object.assign(state, { seenAt: now, hiddenPage: hidden === true });
+}
+
 // Returns what to tell the operator when contact changes. Call it after a touch, a miss, and now and then.
 export function checkContact(state, now) {
-  const lost = state.goneAt != null && now - state.goneAt > AWAY_MS;
+  const closed = state.goneAt != null && now - state.goneAt > AWAY_MS;
+  const silent = state.seenAt != null && now - state.seenAt > (state.hiddenPage ? HIDDEN_AWAY_MS : AWAY_MS);
+  const lost = closed || silent;
   const next = lost ? 'lost' : state.missed >= MISSES_FOR_QUIET ? 'quiet' : 'here';
   const was = state.contact;
   if (next === was) return { say: [], urgent: false };
