@@ -8,10 +8,13 @@ import { TIMEOUT_MS, gemini } from './gemini.js';
 const { env } = process;
 
 // The services with a key, best voice first. Gemini is the last resort: about 10 clips a day.
-export const VOICE_PROVIDERS = [env.UPLIFTAI_API_KEY && 'uplift', env.AZURE_SPEECH_KEY && 'azure', 'gemini'].filter(
-  Boolean,
-);
-const SPEAK = { uplift, azure, gemini: geminiVoice };
+export const VOICE_PROVIDERS = [
+  env.UPLIFTAI_API_KEY && 'uplift',
+  env.AZURE_SPEECH_KEY && 'azure',
+  env.ELEVENLABS_API_KEY && 'elevenlabs',
+  'gemini',
+].filter(Boolean);
+const SPEAK = { uplift, azure, elevenlabs, gemini: geminiVoice };
 
 // The chosen voice first; if it fails (e.g. Uplift's free minutes run out), the next one speaks.
 // Returns null when none works, and the operator's browser then uses its own voice.
@@ -56,6 +59,23 @@ function uplift(text) {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
       'uplift',
+    ),
+  );
+}
+
+// --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
+// Urdu needs the eleven_v3 model. Free plan: 10,000 characters a month (about 1 credit a character).
+function elevenlabs(text) {
+  const voiceId = env.ELEVENLABS_VOICE_ID || '2pg8v7TIQjDTP7apefCe'; // Hassan, a Pakistani Urdu male voice
+  return clip(voiceId + text, async () =>
+    audioOf(
+      await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+        method: 'POST',
+        headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v3' }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }),
+      'elevenlabs',
     ),
   );
 }
