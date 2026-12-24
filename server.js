@@ -419,9 +419,14 @@ async function receivePhoto(call, jpeg, flag) {
     y: Number(flag.get('y') ?? NaN),
     marks: readMarks(flag.get('marks')),
     region: readMarks(flag.get('region')),
+    sees: flag.get('sees'),
+    match: Number(flag.get('match')),
   });
   photos.set(call, jpeg);
-  call.log.push({ who: 'user', text: 'photo: sent, with a flag' });
+  const seen = call.photo.sees
+    ? `, looks like: ${call.photo.sees}${call.photo.match ? ` ${call.photo.match}%` : ''} (not confirmed)`
+    : '';
+  call.log.push({ who: 'user', text: `photo: sent, with a flag${seen}` });
   publish();
   lookAt(jpeg)
     .then((slots) => {

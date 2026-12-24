@@ -388,6 +388,14 @@ $('incoming').onclick = ({ target }) => {
   if (row) pick(row.dataset.id);
 };
 
+// What the camera seems to see in the marked area (photo.sees in agent/call.js).
+const SEEMS = {
+  person: 'a person on the ground',
+  blood: 'blood',
+  fire: 'fire or smoke',
+  smoke: 'fire or smoke',
+  vehicle: 'a crashed vehicle',
+};
 // Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
 let shownPhoto;
 function renderPhoto({ photo }) {
@@ -420,10 +428,19 @@ function renderPhoto({ photo }) {
     const highlight = photoHighlight();
     placeHighlight(highlight, region, photo);
     highlight.classList.add('planted');
-    frame.querySelector('.marks').replaceChildren(...photo.marks.map(markBox), highlight);
+    if (photo.match) {
+      const match = document.createElement('b');
+      match.className = region.y < 0.08 ? 'match inside' : 'match';
+      match.textContent = `${photo.match}%`;
+      highlight.append(match);
+    }
+    // One place to look at: the other boxes show only when nothing is marked.
+    frame.querySelector('.marks').replaceChildren(...(photo.region ? [] : photo.marks.map(markBox)), highlight);
     const label = !photo.region ? 'Photo marker' : region.manual ? 'Caller marked this area' : 'Suggested area';
     $('photo').setAttribute('aria-label', `Enlarge photo. ${label} in mint.`);
-    caption.innerHTML = `<strong>${label}</strong>${photo.marks.length ? 'AI boxes unverified' : 'Tap to enlarge'}`;
+    const seems =
+      photo.sees && `Looks like ${SEEMS[photo.sees]}${photo.match ? `, ${photo.match}% match` : ''}. Not confirmed.`;
+    caption.innerHTML = `<strong>${label}</strong>${seems || (photo.marks.length && !photo.region ? 'AI boxes unverified' : 'Tap to enlarge')}`;
     image.alt = `Photo from the caller. ${label} in mint.`;
     frame.hidden = false;
     if (large.open) large.replaceChildren(frame.cloneNode(true));

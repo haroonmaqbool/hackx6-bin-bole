@@ -160,16 +160,20 @@ function tap(slot, value) {
   post('/tap', { slot, value });
 }
 
+const sight = makeSight();
 const camera = makeCamera({
   // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
   find: (jpeg) =>
     fetch('/look', { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg })
       .then((response) => (response.ok ? response.json() : []))
       .catch(() => []),
-  send(jpeg, { x, y, marks, region }) {
+  confirm: sight.confirm,
+  send(jpeg, { x, y, marks, region, sees, match }) {
     buzz(80);
     const place = new URLSearchParams({ x, y, marks: JSON.stringify(marks) });
     if (region) place.set('region', JSON.stringify(region));
+    if (sees) place.set('sees', sees);
+    if (sees) place.set('match', Math.min(99, Math.round(match * 100))); // never 100%: it is still a guess
     fetch(`/photo?${place}`, { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg });
   },
 });
@@ -271,6 +275,7 @@ $('again').onclick = () => show('pick');
 function renderCamera() {
   const { photo } = call;
   if (!call.camera) camera.close();
+  else sight.load(); // only in a call that may use the camera, and never before help is called
   $('openCamera').hidden = !call.camera;
   $('openCamera').className = photo ? 'sent' : '';
   put($('openCamera'), icon(photo ? 'check' : 'camera') + caption('تصویر'));

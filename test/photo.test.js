@@ -1,7 +1,20 @@
 // The photo from the user's camera: who may take one, and what it may change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINES, UPDATE, addPhoto, cleanMarks, askAboutPhoto, intro, mayPhotograph, skip, tap } from '../agent/index.js';
+import {
+  LINES,
+  PHOTO_PLACE,
+  PHOTO_SHOWS,
+  UPDATE,
+  addPhoto,
+  cleanMarks,
+  askAboutPhoto,
+  intro,
+  mayPhotograph,
+  situation,
+  skip,
+  tap,
+} from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
 
 // A medical call whose first questions are all answered.
@@ -51,6 +64,49 @@ test('the highlighted area travels with the photo and never changes the callerâ€
   for (const bad of [{ x: -0.1 }, { w: 0 }, { h: Infinity }, { y: '0.4' }, { w: 0.9 }, { h: 0.1 }]) {
     addPhoto(state, { ...photo, region: { ...region, ...bad } });
     assert.deepEqual(state.photo, { ...photo, marks: [] });
+  }
+});
+
+test('what both models see in the marked box is told as a guess, with its place, and is never a fact', () => {
+  const at = (x) => ({ x, y: 0.3, w: 0.3, h: 0.6, box: true, side: 1, manual: false });
+  const sent = (x, sees, status) => {
+    const state = callWith({ ...medical }, status);
+    return { state, say: addPhoto(state, { ...photo, x: x + 0.1, region: at(x), sees }) };
+  };
+  const { state, say } = sent(0.05, 'person');
+  assert.deepEqual(say, [UPDATE, PHOTO_PLACE.left, PHOTO_SHOWS.person, LINES.photoGuess]);
+  assert.deepEqual(state.facts, medical);
+  assert.ok(sent(0.35, 'fire').say.includes(PHOTO_PLACE.middle));
+  assert.ok(sent(0.65, 'vehicle').say.includes(PHOTO_PLACE.right));
+  assert.equal(PHOTO_SHOWS.fire, PHOTO_SHOWS.smoke); // the models mix them up, so neither is claimed
+  const early = sent(0.35, 'blood', 'ringing'); // nobody on the line yet: told in the opening
+  assert.deepEqual(early.say, []);
+  for (const line of [PHOTO_SHOWS.blood, LINES.photoGuess]) assert.ok(situation(early.state).includes(line));
+});
+
+test('the operator gets the percentage only with a guess, and never a full 100', () => {
+  const region = { x: 0.3, y: 0.4, w: 0.4, h: 0.5, box: true, side: 1, manual: false };
+  const match = (extra) => {
+    const state = callWith({ ...medical });
+    addPhoto(state, { ...photo, region, sees: 'fire', ...extra });
+    return state.photo.match;
+  };
+  assert.equal(match({ match: 92 }), 92);
+  for (const bad of [100, 0, -5, 61.5, NaN, '92']) assert.equal(match({ match: bad }), undefined);
+  assert.equal(match({ match: 92, sees: null }), undefined);
+});
+
+test('without two models in agreement, or without a box, only the photo is announced', () => {
+  const region = { x: 0.3, y: 0.4, w: 0.4, h: 0.5, box: true, side: 1, manual: true };
+  for (const extra of [
+    { region },
+    { region, sees: 'dragon' },
+    { region: { ...region, box: false }, sees: 'fire' },
+    { sees: 'fire' },
+  ]) {
+    const state = callWith({ ...medical });
+    assert.deepEqual(addPhoto(state, { ...photo, ...extra }), [UPDATE, LINES.photo]);
+    assert.equal(state.photo.sees, undefined);
   }
 });
 

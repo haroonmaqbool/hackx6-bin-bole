@@ -71,6 +71,7 @@ export const LINES = {
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
   asked: 'جی، ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
+  photoGuess: 'یہ کیمرے کا اندازہ ہے، تصدیق نہیں ہوئی۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
   // What the phone itself measured. Never what the AI thinks it means.
@@ -80,6 +81,22 @@ export const LINES = {
   phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',
   alarm: 'ان کے فون کو الارم جیسی آواز سنائی دے رہی ہے۔ اس کی تصدیق نہیں ہوئی۔',
   scanning: 'وہ اب آنکھ جھپک کر یا اسکرین کو ایک بار چھو کر جواب دے رہے ہیں۔ جواب میں زیادہ وقت لگ سکتا ہے۔',
+};
+// What the marked place in the photo looks like, when two models both see it. A guess, never a fact, so each
+// sentence says "looks like", and LINES.photoGuess always follows. The models often take smoke for fire.
+const FIRE_OR_SMOKE = 'وہاں آگ یا دھویں جیسی چیز نظر آ رہی ہے۔';
+export const PHOTO_SHOWS = {
+  person: 'وہاں کوئی شخص زمین پر پڑا ہوا لگتا ہے۔',
+  blood: 'وہاں خون جیسی چیز نظر آ رہی ہے۔',
+  fire: FIRE_OR_SMOKE,
+  smoke: FIRE_OR_SMOKE,
+  vehicle: 'وہاں کوئی گاڑی حادثے کا شکار لگتی ہے۔',
+};
+// Said first, so the operator is already looking there. Short: someone is waiting for help.
+export const PHOTO_PLACE = {
+  left: 'ان کی تصویر میں بائیں طرف دیکھیے۔',
+  middle: 'ان کی تصویر کے درمیان میں دیکھیے۔',
+  right: 'ان کی تصویر میں دائیں طرف دیکھیے۔',
 };
 // The answer to a question the AI drew pictures for. The operator hears which button was pressed,
 // never the AI's reading of it.
@@ -104,7 +121,8 @@ export const SAY = {
   real: 'جی نہیں، یہ مذاق نہیں ہے۔ ایک شخص نے ابھی اپنے فون سے مدد مانگی ہے۔ براہ کرم ان کی مدد کیجیے۔',
   cannot_speak:
     'وہ بول نہیں سکتے، اسی لیے میں ان کی طرف سے بات کر رہا ہوں۔ آپ جو پوچھیں گے، میں ان کے فون پر دکھا کر ان کا جواب آپ کو بتاؤں گا۔',
-  source: 'میں نے خود کچھ نہیں دیکھا۔ میں وہی بتا رہا ہوں جو انہوں نے ابھی اپنے فون پر خود چن کر بتایا ہے۔',
+  source:
+    'میں نے خود کچھ نہیں دیکھا۔ میں وہی بتا رہا ہوں جو انہوں نے ابھی اپنے فون پر خود چن کر بتایا ہے۔ جو بات فون کا اندازہ ہو، اسے میں اندازہ ہی کہتا ہوں۔',
   listening: 'جی، میں سن رہا ہوں۔ آپ پوچھیے۔',
   holding: 'جی، میں لائن پر ہی ہوں۔',
   grateful: 'آپ کا بہت شکریہ۔ براہ کرم جلدی کیجیے۔',

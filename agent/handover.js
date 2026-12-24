@@ -1,5 +1,6 @@
 // The call on one screen for the crew that is sent: what the user confirmed, what they could not answer,
-// and what nobody asked. Built by code from the taps, so it holds nothing the AI said.
+// and what nobody asked. Built by code from the taps, so it holds nothing the AI said;
+// what the phone only guesses is a warning, marked as not confirmed.
 import { fits, isUrgent } from './facts.js';
 import { factsThatMatter } from './call.js';
 
@@ -73,6 +74,15 @@ const CONTACT = {
   lost: "The caller's phone is disconnected.",
 };
 
+// What the phone's camera seems to see (photo.sees in call.js).
+const SEEMS = {
+  person: 'a person on the ground',
+  blood: 'blood',
+  fire: 'fire or smoke',
+  smoke: 'fire or smoke',
+  vehicle: 'a crashed vehicle',
+};
+
 export function handover(state, now) {
   const kind = state.facts.emergency_type;
   const slots = Object.keys(FACTS).filter((slot) => fits(slot, kind)); // a fire has no attacker to ask about
@@ -105,6 +115,7 @@ export function handover(state, now) {
       ...(CONTACT[state.contact] ? [CONTACT[state.contact]] : []),
       ...(state.status === 'approved' && !state.location ? ['Help is approved, but there is no location yet.'] : []),
       ...(state.alarm ? ["The caller's phone hears an alarm. Not confirmed."] : []),
+      ...(state.photo?.sees ? [`The photo seems to show: ${SEEMS[state.photo.sees]}. Not confirmed.`] : []),
       ...(state.scanning ? ['The caller answers by blinking or with one touch: slow, but they are answering.'] : []),
     ],
   };

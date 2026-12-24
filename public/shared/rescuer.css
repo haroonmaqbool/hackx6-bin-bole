@@ -3,7 +3,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  height: min(28cqh, 45cqw, var(--headroom, 100cqh));
+  height: min(36cqh, 68cqw, var(--headroom, 100cqh));
   aspect-ratio: 2 / 3;
   transform: translate(-14.2578125%, -96.35416667%) scaleX(var(--side, 1));
   transform-origin: 14.2578125% 96.35416667%;
@@ -100,7 +100,21 @@
   width: 48%;
   height: 52%;
 }
-.photoHighlight:not(.planted) .flagBadge {
+/* The same place and size as the flag in her hand, so nobody sees the moment she lets go. Then it gets smaller. */
+.photoHighlight .standingFlag {
+  position: absolute;
+  left: var(--badge-x);
+  top: var(--badge-y);
+  height: min(36cqh, 68cqw, var(--headroom, 100cqh));
+  aspect-ratio: 2 / 3;
+  transform: translate(-14.2578125%, -96.35416667%) scaleX(var(--side, 1)) scale(0.75);
+  transform-origin: 14.2578125% 96.35416667%;
+  filter: drop-shadow(0 2px 2px #07142150);
+}
+.photoHighlight .standingFlag.held {
+  transform: translate(-14.2578125%, -96.35416667%) scaleX(var(--side, 1));
+}
+.photoHighlight:not(.planted) :is(.flagBadge, .standingFlag) {
   visibility: hidden;
 }
 .photoHighlight:not(.planted) rect {
@@ -113,7 +127,7 @@
     opacity: 1;
   }
   .guide.planted {
-    animation: stepAside 1250ms ease-in-out both;
+    opacity: 1;
   }
   .guide.planted .bb-upper {
     animation: plant 320ms ease-out;
@@ -128,6 +142,9 @@
     stroke-dasharray: 1;
     animation: traceArea 480ms var(--soft);
   }
+  .photoHighlight .standingFlag {
+    transition: transform 600ms var(--soft);
+  }
   .photoHighlight.planted .flagBadge {
     animation: raiseFlag 360ms var(--soft);
   }
@@ -139,15 +156,6 @@
     border-radius: inherit;
     opacity: 0;
     animation: markRipple 720ms ease-out;
-  }
-}
-@keyframes stepAside {
-  0%,
-  65% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
   }
 }
 @keyframes plant {
