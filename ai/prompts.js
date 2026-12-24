@@ -80,8 +80,8 @@ function whatJustHappened({ intro, tapped, answersQuestion, audio, text }) {
   return `The operator just said: "${text}". Copy it into heard, then reply.`;
 }
 
-// The full prompt for one turn of the call.
-export function turnPrompt(state, event) {
+// What changes every turn: the facts, the conversation, and what just happened.
+export function turnContext(state, event) {
   const history = state.log
     .filter((line) => WHO[line.who])
     .slice(-HISTORY_LINES)
@@ -90,9 +90,7 @@ export function turnPrompt(state, event) {
   const waiting = state.asks.length
     ? `You are still waiting for the person to answer about: ${state.asks.join(', ')}.`
     : '';
-  return `${ROLE}
-
-Confirmed facts (name: the sentence code will speak):
+  return `Confirmed facts (name: the sentence code will speak):
 ${confirmed(state)
   .map((fact) => `- ${fact}`)
   .join('\n')}
@@ -104,6 +102,10 @@ ${history || '(call just started)'}
 
 Now: ${whatJustHappened(event)}`;
 }
+
+// The full prompt for one turn of the call. ROLE never changes, so a model can keep it cached.
+export { ROLE };
+export const turnPrompt = (state, event) => `${ROLE}\n\n${turnContext(state, event)}`;
 
 // For ai/photo.js: the boxes on the live camera.
 export const FIND_PROMPT = `Someone in an emergency is pointing a phone camera at the scene.

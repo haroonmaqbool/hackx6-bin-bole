@@ -1,14 +1,14 @@
 // Live mode: the AI hears the operator, remembers the call, and plans the reply, in one request.
 // It never writes a fact: it names them, and composeReply (agent/safety-gate.js) speaks the sentences.
 import { QUESTIONS, SLOTS, toSlot } from '../agent/index.js';
+import { claudePlan, claudeReady } from './claude.js';
 import { SOUNDS, audioPart, fastest } from './gemini.js';
 import { turnPrompt } from './prompts.js';
 
-// event: { intro: true } | { audio, mime } | { text } | { slot, tapped: 'Urdu fact sentence', answersQuestion }
-export async function think(state, event) {
-  const started = Date.now();
+// Gemini's plan. It also hears: a clip from the microphone is transcribed and answered in one request.
+function geminiPlan(state, event) {
   const prompt = turnPrompt(state, event);
-  const out = await fastest(event.audio ? [audioPart(event), { text: prompt }] : [{ text: prompt }], {
+  return fastest(event.audio ? [audioPart(event), { text: prompt }] : [{ text: prompt }], {
     responseMimeType: 'application/json',
     thinkingConfig: { thinkingLevel: 'low' },
     responseSchema: {
@@ -36,6 +36,30 @@ export async function think(state, event) {
       ...(event.audio && { propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'show'] }),
     },
   });
+}
+
+// With a Claude key, the operator's words as text go to Claude first. Gemini is asked too if Claude
+// fails or is slow, and the first plan wins.
+const HEDGE_MS = 2500;
+function plan(state, event) {
+  if (event.audio || !claudeReady()) return geminiPlan(state, event);
+  let answered = false;
+  const first = claudePlan(state, event).then((out) => ((answered = true), out));
+  first.catch((e) => console.error('  claude:', e.message));
+  const backup = new Promise((start) => {
+    first.catch(start);
+    setTimeout(start, HEDGE_MS);
+  }).then(() => {
+    if (answered) throw new Error('not needed');
+    return geminiPlan(state, event);
+  });
+  return Promise.any([first, backup]);
+}
+
+// event: { intro: true } | { audio, mime } | { text } | { slot, tapped: 'Urdu fact sentence', answersQuestion }
+export async function think(state, event) {
+  const started = Date.now();
+  const out = await plan(state, event);
   console.log(
     `think ${Date.now() - started}ms: ${out.sound ?? 'text'} "${out.heard}" -> ${out.slot}, facts [${out.facts}] "${out.talk}" (ask ${out.ask})${out.show ? ` show ${JSON.stringify(out.show)}` : ''}`,
   );
