@@ -26,22 +26,22 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. When two models agree on what a box shows, the guide goes there without a tap. She plants the flag, salutes and walks away, and the flag stays with an outline around the marked area. If both models agree on several boxes, she goes to the one the second model is most sure of; a tap still moves the flag, and nothing is sent before the tick. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it. With reduced motion, the flag and outline appear at once.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. A small guide in green and white comes to the most serious box by herself: she appears beside it, takes two calm steps, and stays there with her flag, leaning towards the place. She does not wave or bounce: someone may be hurt. Nobody has to tap. A tap on any box or spot moves the flag, and the user's own place always wins. If the camera finds nothing, it asks for a tap, and a photo can also go without a flag. The AI's own questions wait while the camera is open; only what the operator asks may cover it. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it; nothing is sent before the tick. With reduced motion, the flag and outline appear at once.
 
 **What the operator sees:** the photo beside the map, with the marked area bright and the rest darker. Clicking it makes it larger. When both models see the same thing on that photo, it also shows what it looks like and a percentage, always with "Not confirmed". The percentage is how sure the second model is, not how often it is right.
 
-**What the operator hears:** "They sent a photo, it is on your screen. The flag shows where help is needed." When both models agree: "Look at the left of their photo" (or middle, or right), what it looks like there, and "This is the camera's guess, not confirmed."
+**What the operator hears:** "They sent a photo, it is on your screen. The flag shows where help is needed." If the camera placed the flag and the second model did not confirm it: "The camera marked a place in it. This is the camera's guess, not confirmed." Without a flag: "They did not mark a place in it." When both models agree: "Look at the left of their photo" (or middle, or right), what it looks like there, and "This is the camera's guess, not confirmed."
 
 **Why:** some things are quicker to show than to answer. HackX's own example, Mamdani, uses a phone camera and a small character in the same way.
 
 **How it works:**
 
 - The boxes are a hint for the eye. What the camera seems to see is told like the smoke alarm: in fixed sentences (`PHOTO_SHOWS` in `agent/facts.js`), always as a guess, and only if both models saw it on the photo that was sent. It never becomes a fact and never fills in the incident card.
-- **Two models must agree before the flag plants itself.** Gemini draws the boxes. A ready-made vision transformer (CLIP ViT-B/32, not trained by us) then looks closely at each box, on the phone. It must see the same kind of thing and be at least 60% sure. Fire and smoke count as the same, and their scores are added. If it is unsure, slow or not loaded, the user taps as before.
+- **Two models must agree before the operator hears what a box shows.** Gemini draws the boxes, and the guide goes to the first one at once. A ready-made vision transformer (CLIP ViT-B/32, not trained by us) then looks closely at each box, on the phone. It must see the same kind of thing and be at least 60% sure. Fire and smoke count as the same, and their scores are added. If it is surer of another box, the guide moves there. If it is unsure, slow or not loaded, the operator hears only that the camera marked a place, as a guess.
 - The vision transformer is about 90 MB. It loads only in a call that may use the camera, and not when the browser reports a data-saving connection or one under 1.5 megabits a second (an iPhone reports neither). If it is still loading when the boxes appear, it looks again once it is ready.
 - **Measured on a laptop:** we set 139 photos small into a phone-shaped picture of another scene and gave the second model the exact box. It was right on 48 of 49 emergencies, with a wrong flag on 0 of 90 ordinary scenes. That is not 100% in real life: the way of looking was chosen on these same photos, real boxes are less exact, the people lying down look computer-made, and blood was only 6 photos. Not measured on an iPhone yet.
 - Once the photo is sent, the AI also picks which picture questions to ask next, two at most.
-- It stops looking as soon as it finds something, and looks at most five times each time the camera opens. The models that draw the boxes are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
+- It stops looking as soon as it finds something, looks again when the marked place has left the picture, and looks at most eight times each time the camera opens. The models that draw the boxes are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
 - The button is hidden for Danger, and for Fire unless the person is trapped. Nobody should stop to take photos while escaping or hiding.
 - **Privacy:** while the camera is open, a few small pictures go to Google's free Gemini service to find the boxes. They are not kept, and the operator sees nothing before the tick. The sent photo stays in memory for that call only. Use only staged scenes in the demo.
 - Without a camera or permission, it opens the phone's own camera app.
@@ -53,13 +53,18 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | Page                | Address                 |
 | ------------------- | ----------------------- |
 | Landing page        | `/` or `/home`          |
+| Start of the demo   | `/launch.html`          |
 | Caller's phone      | `/user.html`            |
 | Caller and operator | `/dashboard/`           |
 | City overview       | `/dashboard/admin.html` |
 
 **The landing page** is one example call: tap the phone, hear the Urdu, approve the help, and the ambulance drives in along real Lahore roads. The roads are `lahore.js`, from OpenStreetMap. The `screen-*.webp` pictures are captures of the app: take new ones when a screen changes.
 
-**One design:** "Try the full demo" on the landing page opens the same phone and operator pages as everywhere else, side by side.
+**The start of the demo:** "Try the full demo" asks for the PIN on the same phone, which then opens out into a code to scan. When a real phone has opened the caller's app, the ambulance drives in and the operator desk opens. The page is `launch.html`, `launch.css` and `launch.js`.
+
+**The PIN** (`pin.js`, set with `DEMO_PIN`) is checked by the server on every request, so nothing that costs credits works without it. The browser that typed it may open everything, without the operator's sign-in. A phone that scanned the code gets the caller's app only, for 3 hours. Each code works for 10 minutes at most. After five wrong PINs there is a wait, which doubles with each further mistake.
+
+**One design:** the demo uses the same phone and operator pages as everywhere else.
 
 **City overview:** for whoever runs the service. Each menu item is a screen of its own:
 
@@ -108,7 +113,7 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 
 **What the operator sees:** a sign-in page before the desk, the crew card and the city dashboard. **Settings → Sign out** on the desk.
 
-**Why:** only staff should hear a call or decide on help. The person calling never signs in.
+**Why:** only staff should hear a call or decide on help. The person calling never signs in. In a demo, the [PIN](#14-landing-page-and-city-overview) opens the same pages without an account.
 
 **How it works:** Supabase checks the email and password once; then the server's own signed cookie keeps the operator signed in for 12 hours, also across a deploy. Sign-ups are off: an operator is invited by email from Supabase (**Authentication → Users → Invite user**) and chooses a password from the link, on the same page. When the operator ends a call it is saved to the `calls` table: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and who accepted it. The city dashboard's history comes back from there after a restart. Only the server reads or writes the table.
 

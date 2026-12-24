@@ -1,7 +1,9 @@
 // The picture questions, full screen on the user's phone. The server decides which one to show.
 
-const yes = { value: 'yes', className: 'yes', label: 'yes', picture: icon('check') };
-const no = { value: 'no', className: 'no', label: 'no', picture: icon('cross') };
+// Every answer has its word: a tick or a face alone can mean more than one thing.
+const word = (urdu) => `<small lang="ur">${urdu}</small>`;
+const yes = { value: 'yes', className: 'yes', label: 'yes', picture: icon('check') + word('ہاں') };
+const no = { value: 'no', className: 'no', label: 'no', picture: icon('cross') + word('نہیں') };
 const yesOrNo = () => ({ layout: 'pair', answers: [no, yes] });
 
 // The person holding the phone, and someone beside them. The one who needs help is solid.
@@ -30,19 +32,19 @@ const PICTURE_QUESTIONS = {
     choices: () => ({
       layout: 'crowd two',
       answers: [
-        { value: 'me', label: 'me', picture: twoPeople(true) },
-        { value: 'other', label: 'someone else', picture: twoPeople(false) },
+        { value: 'me', label: 'me', picture: twoPeople(true) + word('مجھے') },
+        { value: 'other', label: 'someone else', picture: twoPeople(false) + word('کسی اور کو') },
       ],
     }),
   },
   conscious: {
     text: 'کیا ہوش میں ہے؟',
-    picture: 'lying',
+    scene: 'eye',
     choices: () => ({
       layout: 'pair',
       answers: [
-        { ...no, label: 'unconscious', className: 'pictured', picture: drawPicture('faint') },
-        { ...yes, label: 'awake', className: 'pictured', picture: drawPicture('face_awake') },
+        { ...no, label: 'unconscious', className: 'pictured', picture: drawPicture('faint') + word('بے ہوش') },
+        { ...yes, label: 'awake', className: 'pictured', picture: drawPicture('face_awake') + word('ہوش میں') },
       ],
     }),
   },
@@ -67,7 +69,7 @@ const PICTURE_QUESTIONS = {
     }),
   },
   injured: { text: 'کیا کوئی زخمی ہے؟', scene: 'wound', choices: yesOrNo },
-  trapped: { text: 'کیا آپ پھنسے ہوئے ہیں؟', picture: 'trapped', choices: yesOrNo },
+  trapped: { text: 'کیا آپ پھنسے ہوئے ہیں؟', scene: 'door_locked', choices: yesOrNo },
   breathing: { text: 'کیا سانس ٹھیک ہے؟', scene: 'breathing', choices: yesOrNo },
   age_group: {
     text: 'مریض کون ہے؟',
@@ -124,7 +126,7 @@ const PICTURE_QUESTIONS = {
   attacker_near: { text: 'کیا وہ شخص ابھی قریب ہے؟', scene: 'attacker_close', choices: yesOrNo },
   weapon: {
     text: 'کیا اس کے پاس ہتھیار ہے؟',
-    picture: 'shield',
+    picture: 'warning',
     choices: pictures({
       none: ['no_weapon', 'نہیں'],
       knife: ['knife', 'چاقو'],
@@ -132,7 +134,7 @@ const PICTURE_QUESTIONS = {
       other: ['stick', 'کچھ اور'],
     }),
   },
-  safe_place: { text: 'کیا آپ محفوظ جگہ پر ہیں؟', picture: 'door', choices: yesOrNo },
+  safe_place: { text: 'کیا آپ محفوظ جگہ پر ہیں؟', scene: 'hiding', choices: yesOrNo },
 };
 
 function button({ className = '', label, html, onClick }) {

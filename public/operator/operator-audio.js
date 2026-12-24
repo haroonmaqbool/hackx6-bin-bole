@@ -1,32 +1,71 @@
 // The operator's sound: the AI's voice out, and hands-free listening in.
 
-// --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing.
+// --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing, and what it cut off
+// follows if it is still true. A sound in the room only pauses the voice: the operator must not miss a fact
+// because a door slammed.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
 // the pitch stays the same. 1 is the voice as recorded.
 const PACE = 1.12;
 const speaker = {
   queue: [],
   playing: null,
+  line: null, // what is playing: { text, audio, urgent, facts }
+  held: false, // paused, because someone may be speaking
+  endedAt: -Infinity,
+  stillTrue: () => true, // set by operator.js: does the call still say what this line says?
 
   say(line) {
-    if (line.urgent) this.stop();
-    this.queue.push(line);
+    if (line.urgent) {
+      const cutOff = [this.line, ...this.queue].filter(Boolean);
+      this.stop();
+      this.queue = cutOff.map((old) => ({ ...old, again: true }));
+      this.queue.unshift(line);
+    } else this.queue.push(line);
     this.playNext();
   },
 
   stop() {
     this.queue = [];
     this.playing?.pause();
-    this.playing = null;
+    speechSynthesis.cancel();
+    this.playing = this.line = null;
+    this.held = false;
+  },
+
+  sounding() {
+    return !!this.playing && !this.held;
+  },
+  hold() {
+    if (!this.sounding()) return;
+    this.held = true;
+    this.playing.pause();
+  },
+  release() {
+    if (!this.held) return;
+    this.held = false;
+    this.playing.play()?.catch(() => {});
+  },
+  // The operator really spoke: the rest of this line is dropped, like on a real call, and the next one follows.
+  // Not an urgent one: that is heard to its end.
+  interrupted() {
+    if (!this.held || this.line.urgent) return this.release();
+    speechSynthesis.cancel();
+    this.playing = this.line = null;
+    this.held = false;
+    this.playNext();
   },
 
   playNext() {
-    if (this.playing || !this.queue.length) return;
-    const { text, audio } = this.queue.shift();
+    if (this.playing) return;
+    while (this.queue[0]?.again && !this.stillTrue(this.queue[0])) this.queue.shift();
+    if (!this.queue.length) return;
+    this.line = this.queue.shift();
+    const { text, audio } = this.line;
     let clip;
     const done = () => {
-      if (this.playing !== clip) return; // already cut off by an urgent line
-      this.playing = null;
+      if (this.playing !== clip || this.held) return; // already cut off by an urgent line
+      this.playing = this.line = null;
+      this.endedAt = performance.now();
       this.playNext();
     };
     if (audio) {
@@ -39,11 +78,24 @@ const speaker = {
       const speech = new SpeechSynthesisUtterance(text);
       speech.lang = 'ur-PK';
       speech.onend = speech.onerror = done;
-      clip = this.playing = { pause: () => speechSynthesis.cancel() };
+      clip = this.playing = { pause: () => speechSynthesis.pause(), play: () => speechSynthesis.resume() };
       speechSynthesis.speak(speech);
     }
   },
 };
+
+// Is this the AI's own voice, heard back from the speaker? Then four words in a row are its own. Only asked about
+// words that began while it was speaking (operator.js), so repeating a fact back to it is still a question.
+const wordsOf = (text) =>
+  text
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .split(/\s+/)
+    .filter(Boolean);
+function isEcho(heard, said) {
+  const own = ` ${wordsOf(said).join(' ')} `;
+  const words = wordsOf(heard);
+  return words.some((_, i) => i + 4 <= words.length && own.includes(` ${words.slice(i, i + 4).join(' ')} `));
+}
 
 // --- Voice in: the microphone stays on, and a pause ends the operator's turn.
 const SILENCE_MS = 900;
@@ -86,8 +138,12 @@ function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTur
   const checking = setInterval(() => {
     analyser.getFloatTimeDomainData(samples);
     const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
-    onLevel(level);
-    if (isMuted()) return;
+    onLevel(isMuted() ? 0 : level);
+    if (isMuted()) {
+      if (!recorder) return;
+      recorder.onstop = null; // half a sentence is not a turn
+      return endTurn();
+    }
     const now = performance.now();
     if (level > threshold()) {
       lastLoud = now;

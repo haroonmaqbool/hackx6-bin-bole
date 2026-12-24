@@ -27,6 +27,7 @@ function geminiPlan(state, event) {
         show: {
           type: 'OBJECT',
           properties: {
+            // Picture names are free text here: Gemini refuses a list this long. cleanShow drops unknown ones.
             icons: { type: 'ARRAY', items: { type: 'STRING' } },
             answers: { type: 'STRING', enum: ['none', 'yes_no', 'number', 'choice'] },
             options: {
@@ -76,7 +77,7 @@ export async function think(state, event) {
     return { sound: out.sound === 'noise' ? 'noise' : 'unclear' };
   return {
     sound: 'speech',
-    heard: out.heard || event.text || '',
+    heard: event.text || out.heard || '', // typed words are shown as typed, never as a model copied them
     slot: toSlot(out.slot),
     facts: out.facts ?? [],
     talk: out.talk?.trim() ?? '',

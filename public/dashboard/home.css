@@ -165,6 +165,7 @@ footer { background: var(--night); color: #fff; display: flex; flex-wrap: wrap; 
 
 @media screen and (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth }
+  .phone { view-transition-name: phone }
   /* On opening, the lights of the city come on, main roads first. Nothing else moves by itself. */
   .city .main { animation: lights 900ms ease-out backwards }
   .city .mid { animation: lights 900ms 250ms ease-out backwards }

@@ -10,6 +10,5 @@ export const PICTURES = Object.keys(
 export const COLOURS = ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪'];
 
 const known = new Set(PICTURES);
-// Emoji still pass: a model without a fixed list may send one, and it beats an empty answer.
-export const isPicture = (s) =>
-  typeof s === 'string' && (known.has(s) || (s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s)));
+// Nothing else passes, emoji included: someone who cannot read answers by the picture alone.
+export const isPicture = (s) => known.has(s) || COLOURS.includes(s);

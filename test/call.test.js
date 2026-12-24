@@ -169,7 +169,7 @@ test('the phone shows help only after approval, and never tells a trapped person
   for (const status of ['ringing', 'active', 'rejected'])
     assert.ok(!shows(callWith(fire, status), 'ambulance'), status);
   assert.ok(shows(callWith(fire, 'approved'), 'ambulance'));
-  assert.ok(shows(callWith(fire), 'door'));
+  assert.ok(shows(callWith(fire), 'escape'));
   assert.ok(!shows(callWith({ ...fire, trapped: 'yes' }), 'door'));
 });
 
@@ -248,15 +248,15 @@ test("the AI's own questions: asked once, told with the question, and never in t
   nextQuestion(s);
   assert.equal(wantsPlan(s), true); // the screen is free and something is known
   const own = [
-    { question: 'کتنے ڈاکو ہیں', icons: ['🦹'], answers: 'number', options: [] },
+    { question: 'کتنے ڈاکو ہیں', icons: ['thief'], answers: 'number', options: [] },
     { question: 'وہ بھاگ جائیں۔ دروازہ بند کریں', icons: [], answers: 'yes_no', options: [] }, // advice: dropped
     {
       question: 'وہ کس طرف گئے؟',
-      icons: ['🧭'],
+      icons: ['street'],
       answers: 'choice',
       options: [
-        { icon: '⬅️', label: 'بائیں' },
-        { icon: '➡️', label: 'دائیں' },
+        { icon: 'left', label: 'بائیں' },
+        { icon: 'right', label: 'دائیں' },
       ],
     },
   ];
@@ -319,11 +319,11 @@ test('what was answered while the phone rang is told when the operator picks up,
     [
       {
         question: 'کیا چیز نگلی؟',
-        icons: ['☠️'],
+        icons: ['poison'],
         answers: 'choice',
         options: [
-          { icon: '💊', label: 'دوا' },
-          { icon: '🧪', label: 'کیمیکل' },
+          { icon: 'pills', label: 'دوا' },
+          { icon: 'bleach', label: 'کیمیکل' },
         ],
       },
     ],

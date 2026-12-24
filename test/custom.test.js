@@ -7,11 +7,11 @@ import { callWith, fire } from './helpers.js';
 
 test('only pictures and short labels get through from the AI', () => {
   const show = {
-    icons: ['🪟', '<b>', 'windowsill', '🚪', '🏠', '🔥'],
+    icons: ['window', '<b>', 'windowsill', '🪟', 'door', 'house', 'fire'],
     answers: 'choice',
     options: [{ icon: '🔴', label: 'سرخ' }],
   };
-  assert.deepEqual(cleanShow(show, true), { icons: ['🪟', '🚪', '🏠'], answers: 'yes_no', options: [] }); // one option is no choice
+  assert.deepEqual(cleanShow(show, true), { icons: ['window', 'door', 'house'], answers: 'yes_no', options: [] }); // one option is no choice
   const colours = {
     answers: 'choice',
     options: [
@@ -19,25 +19,25 @@ test('only pictures and short labels get through from the AI', () => {
       { icon: '⚪', label: 'سفید' },
       { icon: 'x', label: 'کالا' },
       { icon: '⚫', label: 'وہ بے ہوش ہے۔' },
-      { icon: '🏃', label: 'وہ بھاگ گیا' }, // a story, not a name
-      { icon: '🚫', label: 'کوئی نہیں' },
-      { icon: '📅', label: 'کئی دنوں سے' },
-      { icon: '🕒', label: 'ایک گھنٹے سے بھی زیادہ' }, // too long
+      { icon: 'run', label: 'وہ بھاگ گیا' }, // a story, not a name
+      { icon: 'none', label: 'کوئی نہیں' },
+      { icon: 'days_ago', label: 'کئی دنوں سے' },
+      { icon: 'hour', label: 'ایک گھنٹے سے بھی زیادہ' }, // too long
     ],
   };
   assert.deepEqual(cleanShow(colours, true).options, [
     { icon: '🔴', label: 'سرخ' },
     { icon: '⚪', label: 'سفید' },
-    { icon: '🚫', label: 'کوئی نہیں' },
-    { icon: '📅', label: 'کئی دنوں سے' },
+    { icon: 'none', label: 'کوئی نہیں' },
+    { icon: 'days_ago', label: 'کئی دنوں سے' },
   ]);
   assert.deepEqual(cleanShow(null, true), { icons: [], answers: 'yes_no', options: [] });
-  assert.deepEqual(cleanShow({ icons: ['🚪'], answers: 'yes_no' }, false), { icons: ['🚪'] }); // an instruction has no answers
+  assert.deepEqual(cleanShow({ icons: ['door'], answers: 'yes_no' }, false), { icons: ['door'] }); // an instruction has no answers
 });
 
 test('the operator hears which button was pressed, once, and nothing before it', () => {
   const state = callWith(fire);
-  passOn(state, 'aas paas koi khirki hai?', cleanShow({ icons: ['🪟'], answers: 'yes_no' }, true));
+  passOn(state, 'aas paas koi khirki hai?', cleanShow({ icons: ['window'], answers: 'yes_no' }, true));
   assert.equal(
     composeReply(state, { talk: 'جی ہاں، کھڑکی ہے۔', facts: [], ask: null, slot: 'custom' }).say,
     LINES.asked,
@@ -136,10 +136,10 @@ test('an answer picture is named, never described: no sentence of the AI is spok
     {
       answers: 'choice',
       options: [
-        { icon: '🔫', label: 'پستول سے گولی ماری' },
-        { icon: '🩸', label: 'خون ہے' },
-        { icon: '🔫', label: 'پستول' },
-        { icon: '🔪', label: 'بڑا چاقو' },
+        { icon: 'gunshot', label: 'پستول سے گولی ماری' },
+        { icon: 'bleeding', label: 'خون ہے' },
+        { icon: 'pistol', label: 'پستول' },
+        { icon: 'knife', label: 'بڑا چاقو' },
       ],
     },
     true,

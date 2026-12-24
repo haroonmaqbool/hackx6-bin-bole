@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bin Bole: start the demo</title>
+  <meta name="theme-color" content="#0b1530">
+  <!-- From the landing page to the PIN and back, the phone stays where it is while the page around it changes. -->
+  <style>@view-transition { navigation: auto } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none } }</style>
+  <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/brand/Gabarito.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/shared/shared.css">
+  <link rel="stylesheet" href="/shared/motion.css">
+  <link rel="stylesheet" href="/dashboard/home.css">
+  <link rel="stylesheet" href="/dashboard/launch.css">
+</head>
+<!-- The way into the demo. The landing page's phone takes the PIN, opens out into the code a real phone scans, and
+     turns green when that phone is there. The ambulance's road lights up as each step is done. -->
+<body class="home launching" data-step="wait">
+<div class="hero">
+  <svg class="city" id="city" viewBox="0 0 1200 900" aria-hidden="true"></svg>
+  <header>
+    <a href="/home" class="wordmark"><img src="/brand/reverse.svg" width="141" height="56" alt="Bin Bole · بن بولے"></a>
+  </header>
+  <main aria-live="polite">
+    <div class="says" data-for="pin">
+      <h1>Enter the PIN</h1>
+      <p id="why">The full demo makes real AI calls, so the team opens it. On a phone? Scan the code on the demo screen instead.</p>
+    </div>
+    <div class="says" data-for="code">
+      <h1>Scan to call</h1>
+      <p>Point a phone’s camera at the code. The caller’s app opens on the phone, and the operator desk opens here.</p>
+      <nav class="ways" aria-label="Open on this screen">
+        <a href="/operator.html"><i data-icon="headset"></i>Operator desk</a>
+        <a href="/dashboard/admin.html"><i data-icon="map"></i>City dashboard</a>
+        <a href="/dashboard/" class="wide"><i data-icon="phoneInHand"></i>Phone and desk on this screen</a>
+        <a href="/user.html" class="narrow"><i data-icon="phoneInHand"></i>Caller’s app on this phone</a>
+      </nav>
+    </div>
+    <div class="says" data-for="joined">
+      <h1>Phone connected</h1>
+      <p>Opening the operator desk.</p>
+    </div>
+  </main>
+  <div class="phone" id="phone">
+    <div class="pad" data-for="pin">
+      <img src="/brand/reverse.svg" width="96" height="38" alt="">
+      <div class="dots" id="dots" role="img"></div>
+      <p id="wrong" role="alert"></p>
+      <div class="keys" id="keys"></div>
+    </div>
+    <div class="code" data-for="code">
+      <svg id="qr" role="img" aria-label="Code to scan with a phone" hidden></svg>
+      <div id="noLink" hidden><strong>Phones can’t reach this laptop yet</strong><span>Open a second terminal in the project and run <b>npm run phone</b>. The code appears here by itself.</span></div>
+      <a id="address" hidden></a>
+      <small id="warning" hidden>The phone warns that the connection is not private, because this laptop made its own certificate. Choose “Show details”, then visit the website.</small>
+    </div>
+    <div class="there" data-for="joined"><i data-icon="check"></i></div>
+  </div>
+  <small class="note">Prototype only. No emergency services are contacted. Map data © OpenStreetMap contributors</small>
+</div>
+<script src="/shared/icons.js"></script><script src="/dashboard/lahore.js"></script><script src="/dashboard/launch.js"></script>
+</body></html>

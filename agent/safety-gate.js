@@ -6,6 +6,7 @@
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
 import { FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
+import { mannerLines } from './manner.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const clean = (s) =>
@@ -114,7 +115,7 @@ const askedIn = (piece) =>
 
 // Everything said word for word. The voice records these before a call, so they play without a wait.
 export const setLines = () => [
-  ...Object.values(LINES),
+  ...new Set([...Object.values(LINES), ...mannerLines()]),
   ...new Set(Object.values(PHOTO_SHOWS)),
   ...Object.values(PHOTO_PLACE),
   ...Object.values(SAY),
@@ -219,7 +220,9 @@ export function composeReply(state, plan, event = {}) {
   if (fixed) talk = fixed;
   if (facts.length && !event.intro && talk !== LINES.ai && talk !== fixed) talk = '';
   // "Their name and age?": the part that cannot be asked is said, and the part that can is asked.
-  if (ask) talk = [fixed, askingLine(...asks)].filter(Boolean).join(' ');
+  // A phone that is disconnected shows nothing, so it is not said that they are being asked.
+  const asking = state.contact === 'lost' ? LINES.offline : askingLine(...asks);
+  if (ask) talk = [fixed, instruction && asking === LINES.offline ? null : asking].filter(Boolean).join(' ');
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
   // Checked on the cleaned text, so a vowel mark or hidden character inside پوچھ does not hide it.
   const claimsAsking = talk !== fixed && ASKING_NOW.test(clean(talk));

@@ -20,10 +20,11 @@ const SPEAK = { uplift, azure, elevenlabs, gemini: geminiVoice };
 
 // Only the chosen voice speaks: no other service steps in when it fails.
 // Returns null then, and the operator's browser uses its own voice so the line is not lost.
-export async function tts(text, provider = VOICE_PROVIDERS[0]) {
+// moodOf: the feeling of a sentence (agent/manner.js), for a voice that can act it.
+export async function tts(text, provider = VOICE_PROVIDERS[0], moodOf = () => null) {
   const name = SPEAK[provider] ? provider : VOICE_PROVIDERS[0]; // 'retell' with no Retell call connected
   try {
-    return await SPEAK[name](text);
+    return await SPEAK[name](text, moodOf);
   } catch (e) {
     console.error(`${name}:`, problem(e));
     return null;
@@ -191,7 +192,23 @@ const AZURE_VOICE = env.AZURE_VOICE || 'ur-PK-AsadNeural';
 const AZURE_TRIES = 3; // the free tier allows about 20 sentences a minute
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const askAzure = (text) =>
+// Azure's Urdu voice has no acted styles, so the feeling is in the pace, pitch and loudness of each sentence.
+// All in one request, so the reply is still one even clip.
+const PROSODY = {
+  urgent: 'rate="+10%" pitch="+7%" volume="+15%"',
+  worried: 'rate="+4%" pitch="+4%"',
+  warm: 'rate="-3%" pitch="+2%"',
+};
+// A set line may be more than one sentence, so the longest run with a feeling of its own is taken first.
+const acted = (text, moodOf) =>
+  pieces(text, moodOf)
+    .map((words) => {
+      const style = PROSODY[moodOf(words)];
+      return style ? `<prosody ${style}>${xml(words)}</prosody>` : xml(words);
+    })
+    .join(' ');
+
+const askAzure = (ssml) =>
   fetch(`https://${env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
     method: 'POST',
     headers: {
@@ -200,16 +217,17 @@ const askAzure = (text) =>
       'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
       'User-Agent': 'bin-bole',
     },
-    body: `<speak version="1.0" xml:lang="ur-PK"><voice name="${AZURE_VOICE}">${xml(text)}</voice></speak>`,
+    body: `<speak version="1.0" xml:lang="ur-PK"><voice name="${AZURE_VOICE}">${ssml}</voice></speak>`,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
-function azure(text) {
-  return clip(AZURE_VOICE + text, async () => {
-    let response = await askAzure(text);
+function azure(text, moodOf) {
+  const ssml = acted(text, moodOf);
+  return clip(AZURE_VOICE + ssml, async () => {
+    let response = await askAzure(ssml);
     for (let tries = 1; response.status === 429 && tries < AZURE_TRIES; tries++) {
       await sleep(1000);
-      response = await askAzure(text);
+      response = await askAzure(ssml);
     }
     return audioOf(response, 'azure');
   });

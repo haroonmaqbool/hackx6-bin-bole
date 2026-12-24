@@ -56,7 +56,12 @@
   font-weight: 700;
   white-space: nowrap;
 }
-#camera:is([data-mode='starting'], [data-mode='file']) .say {
+/* Show it. If the camera finds nothing by itself: tap the place. Once a place is marked there is nothing left to say. */
+#camera:not([data-mode='live']) .say.toShow,
+#camera.nothing .say.toShow,
+#camera:not([data-mode='still'], .nothing) .say.toTap,
+#camera:is([data-mode='starting'], [data-mode='file']) .say.toTap,
+#camera.flagged .say {
   display: none;
 }
 #cameraClose {

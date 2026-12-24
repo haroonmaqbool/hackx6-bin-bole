@@ -3,27 +3,14 @@
 // The certificate is made fresh each time and never kept, so there is no key to leak.
 
 import { execFileSync } from 'node:child_process';
-import { createSocket } from 'node:dgram';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PHONE_PORT, wifiAddress } from '../phone-address.js';
 
 const APP_PORT = process.env.PORT || 3000;
-const PHONE_PORT = process.env.PHONE_PORT || 3443;
-
-// This laptop's address on the Wi-Fi: the one it would use to reach the internet. Nothing is sent.
-function wifiAddress() {
-  return new Promise((resolve, reject) => {
-    const socket = createSocket('udp4');
-    socket.on('error', () => reject(Error('This laptop is not connected to a network.')));
-    socket.connect(53, '1.1.1.1', () => {
-      resolve(socket.address().address);
-      socket.close();
-    });
-  });
-}
 
 function makeCertificate(address) {
   const folder = mkdtempSync(join(tmpdir(), 'bin-bole-'));
@@ -48,7 +35,8 @@ function makeCertificate(address) {
 }
 
 function passToApp(req, res) {
-  const { url: path, method, headers } = req;
+  const { url: path, method } = req;
+  const headers = { ...req.headers, 'x-forwarded-proto': 'https' }; // so the app knows how the phone got here
   const onward = request({ host: '127.0.0.1', port: APP_PORT, path, method, headers }, (answer) => {
     res.writeHead(answer.statusCode, answer.headers);
     res.flushHeaders(); // live updates must arrive at once
@@ -68,6 +56,7 @@ try {
     .on('error', (e) => console.error(e.code === 'EADDRINUSE' ? 'The phone link is already running.' : e.message))
     .listen(PHONE_PORT, () => {
       console.log(`On a phone on the same Wi-Fi, open: https://${address}:${PHONE_PORT}/user.html`);
+      console.log(`Or scan the code on http://localhost:${APP_PORT}/launch.html`);
       console.log('The phone warns that the connection is not private, because this laptop made the certificate.');
       console.log('For this address only, that is expected: show details, then visit the website.');
     });

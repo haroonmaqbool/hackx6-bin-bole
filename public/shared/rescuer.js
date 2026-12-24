@@ -10,7 +10,6 @@ function bbGuide(id) {
     <clipPath id="${id}-right"><path d="M489 1319H696V1536H481L482 1400 487 1368Z"/></clipPath>
     <clipPath id="${id}-body"><path d="M0 0H780V620L806 653Q837 696 882 668L906 673H1024V1536H730V1262Q512 1351 262 1262V1536H0Z"/></clipPath>
     <clipPath id="${id}-hand"><path d="M782 430H1024V673L904 673 877 685Q831 685 802 652L782 627Z"/></clipPath>
-    <clipPath id="${id}-empty"><path d="M310 0V530L200 536V690H60V816H156V930H186V1536H1024V0Z"/></clipPath>
   </defs>
   <g class="bb-step-l"><path fill="#fff" stroke="white" stroke-width="38" d="M316 1212L323 1331H483L483 1220Z"/><path fill="#fff" stroke="#082717" stroke-width="8" d="M315 1212L324 1331H484L484 1220Z"/>${part('left', 'bb-shoe-l')}</g>
   <g class="bb-step-r"><path fill="#fff" stroke="white" stroke-width="38" d="M494 1220V1330H662L679 1212Z"/><path fill="#fff" stroke="#082717" stroke-width="8" d="M494 1220V1330H662L679 1212Z"/>${part('right', 'bb-shoe-r')}</g>
@@ -21,7 +20,7 @@ function bbGuide(id) {
   </g></svg>`;
 }
 const RESCUER = bbGuide('bb-map');
-// Her flag alone, exactly where she holds it, so that it can stay behind when she leaves (the "empty" cut-out).
+// Her flag alone, for a phone where she does not walk (reduced motion, or a silent call).
 // The pole is drawn whole underneath, because her hand covers a part of it in the picture.
 const BB_FLAG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536">
   <defs><clipPath id="bb-flag-only"><path d="M0 0H310V530H200V690H0ZM60 830H156V930H186V1536H60Z"/></clipPath></defs>
@@ -32,8 +31,9 @@ const BB_FLAG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536"
 addEventListener('load', () => (new Image().src = BB_ART));
 
 function showFarewellPortrait(host) {
-  host.innerHTML = bbGuide('bb-end') + '<small class="bb-portrait-note">AI illustration · Unofficial demo</small>';
-  host.classList.add('planted');
+  // Head and shoulders only: a quiet face at the end of a hard call, not a waving cartoon.
+  host.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="portrait" viewBox="235 80 570 570" aria-hidden="true"><image style="clip-path: inset(0 0 0 306px)" width="1024" height="1536" href="${BB_ART}"/></svg>
+    <small class="bb-portrait-note">AI illustration · Unofficial demo</small>`;
   const art = host.querySelector('image');
   if (art)
     art.onerror = () => {

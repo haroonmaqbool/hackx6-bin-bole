@@ -15,8 +15,8 @@ const MESSAGE_SETTLE_MS = 400;
 function answerButtons({ answers, options }) {
   if (answers === 'yes_no')
     return [
-      { value: 'no', className: 'no', html: icon('cross') },
-      { value: 'yes', className: 'yes', html: icon('check') },
+      { value: 'no', className: 'no', html: `${icon('cross')}<small lang="ur">نہیں</small>` },
+      { value: 'yes', className: 'yes', html: `${icon('check')}<small lang="ur">ہاں</small>` },
     ];
   if (answers === 'number') return ['1', '2', '3', '4+'].map((n, value) => ({ value, html: `<b>${n}</b>` }));
   return options.map(({ icon: picture, label }, value) => ({
@@ -29,7 +29,7 @@ function answerButtons({ answers, options }) {
 let messageShown = '';
 function showMessage(message) {
   const unread = message && !message.read ? message : null;
-  const key = unread ? JSON.stringify([unread.lines, unread.icons, unread.answers]) : '';
+  const key = unread ? JSON.stringify([unread.lines, unread.icons, unread.answers, unread.options]) : '';
   if (key === messageShown) return false;
   messageShown = key;
   messageScreen.hidden = !unread;
@@ -69,8 +69,10 @@ function showMessage(message) {
     return true;
   }
   const question = lines.at(-1); // sent along, so the answer can only count for the question they saw
-  for (const { value, className, html } of answerButtons(unread))
-    add({ className, html, onClick: () => deliver('/reply', { value, question }) });
+  for (const { value, className, html } of answerButtons(unread)) {
+    const label = unread.options?.[value]?.label; // and only for the button they saw
+    add({ className, html, onClick: () => deliver('/reply', { value, question, label }) });
+  }
   const dontKnow = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
   add({ className: 'unsure', html: dontKnow, onClick: () => deliver('/reply', { value: null, question }) });
   return true;

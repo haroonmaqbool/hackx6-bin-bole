@@ -9,11 +9,16 @@ const KINDS = {
 
 // News worth one tap during the call.
 const UPDATES = {
-  breathing: { value: 'no', urdu: 'سانس', label: 'cannot breathe properly', picture: `<span class="struck">${icon('lungs')}</span>` },
-  conscious: { value: 'no', urdu: 'بے ہوش', label: 'unconscious', picture: icon('unconscious') },
-  bleeding: { value: 'yes', urdu: 'خون', label: 'heavy bleeding', picture: icon('bleeding') },
-  injured: { value: 'yes', urdu: 'زخمی', label: 'someone is injured', picture: icon('injured') },
-  trapped: { value: 'yes', urdu: 'پھنس گئے', label: 'trapped', picture: icon('trapped') },
+  breathing: {
+    value: 'no',
+    urdu: 'سانس',
+    label: 'cannot breathe properly',
+    picture: drawPicture('choking'),
+  },
+  conscious: { value: 'no', urdu: 'بے ہوش', label: 'unconscious', picture: drawPicture('faint') },
+  bleeding: { value: 'yes', urdu: 'خون', label: 'heavy bleeding', picture: drawPicture('bleeding') },
+  injured: { value: 'yes', urdu: 'زخمی', label: 'someone is injured', picture: drawPicture('wound') },
+  trapped: { value: 'yes', urdu: 'پھنس گئے', label: 'trapped', picture: drawPicture('door_locked') },
 };
 const UPDATES_FOR = {
   fire: ['breathing', 'injured', 'trapped'],
@@ -169,9 +174,15 @@ const camera = makeCamera({
       .then((response) => (response.ok ? response.json() : []))
       .catch(() => []),
   confirm: sight.confirm,
+  // Later, not now: it may close in the middle of drawing the call.
+  onToggle: () =>
+    setTimeout(() => {
+      renderQuestions();
+      checkIn(); // the server stops the clock of the questions held back
+    }),
   send(jpeg, { x, y, marks, region, sees, match }) {
     buzz(80);
-    const place = new URLSearchParams({ x, y, marks: JSON.stringify(marks) });
+    const place = new URLSearchParams({ ...(x !== undefined && { x, y }), marks: JSON.stringify(marks) });
     if (region) place.set('region', JSON.stringify(region));
     if (sees) place.set('sees', sees);
     if (sees) place.set('match', Math.min(99, Math.round(match * 100))); // never 100%: it is still a guess
@@ -263,7 +274,7 @@ function showSpeaking({ text, urgent }) {
 // A kind close instead of a sudden first screen. It only praises: it promises nothing.
 const FAREWELL = {
   approved: 'آپ نے بہت ہمت سے کام لیا۔ آپ اکیلے نہیں ہیں۔',
-  other: 'کال ختم ہو گئی ہے۔ دوبارہ مدد چاہیے تو نیچے دبائیں۔',
+  other: 'دوبارہ مدد چاہیے تو نیچے دبائیں۔',
 };
 function sayGoodbye({ status }) {
   showFarewellPortrait($('farewell'));
@@ -298,7 +309,13 @@ function renderCall() {
   put($('liveIcon'), drawing(kind));
   put($('liveTitle'), titleOf(kind));
   // While talking there is nothing to do, so no picture: the line says enough.
-  put($('todoIcons'), call.screenIcons[0] === 'call' ? '' : call.screenIcons.map(icon).join(''), { y: 6 });
+  put(
+    $('todoIcons'),
+    call.screenIcons[0] === 'call'
+      ? ''
+      : call.screenIcons.map((name) => (name === 'escape' ? drawPicture(name) : icon(name))).join(''),
+    { y: 6 },
+  );
   put($('screen'), escapeHtml(call.screen), { y: 4 });
   put($('said'), lastLine(), { y: 5 });
   renderProgress();
@@ -346,9 +363,16 @@ function render(state) {
   if (inCall()) renderCall();
   else renderIdle(before);
 
-  if (showMessage(call.message)) buzz([120, 90, 120]);
-  if (call.pending === shownQuestion) return;
-  shownQuestion = call.pending;
+  renderQuestions();
+}
+
+// While the user points the camera, only what the operator asked may cover it. The AI's own questions wait.
+function renderQuestions() {
+  const aiming = camera.isOpen();
+  if (showMessage(aiming && call.message?.from === 'ai' ? null : call.message)) buzz([120, 90, 120]);
+  const pending = aiming && !call.asks?.includes(call.pending) ? null : call.pending;
+  if (pending === shownQuestion) return;
+  shownQuestion = pending;
   if (shownQuestion) ask(shownQuestion);
   else $('overlay').style.display = 'none';
 }
@@ -383,7 +407,7 @@ async function checkIn() {
     const response = await fetch('/here', {
       method: 'POST',
       headers: asPhone(),
-      body: JSON.stringify({ hidden: document.hidden }),
+      body: JSON.stringify({ hidden: document.hidden, camera: camera.isOpen() }),
       signal: AbortSignal.timeout?.(6000),
     });
     if (!response.ok) throw new Error('no answer');

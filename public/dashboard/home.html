@@ -6,6 +6,8 @@
   <title>Bin Bole: you tap, it speaks</title>
   <meta name="description" content="An emergency call for people who can't speak. Tap a picture and Bin Bole does the talking, in Urdu. A prototype from Lahore.">
   <meta name="theme-color" content="#0b1530">
+  <!-- From the landing page to the PIN and back, the phone stays where it is while the page around it changes. -->
+  <style>@view-transition { navigation: auto } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none } }</style>
   <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
   <link rel="preload" href="/brand/Gabarito.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="/brand/NotoNastaliqUrdu.ttf" as="font" type="font/ttf" crossorigin>
@@ -24,7 +26,7 @@
   <main>
     <h1>You tap.<br>It speaks.</h1>
     <p>For anyone who can’t speak on an emergency call. Tap a picture, and Bin Bole does the talking, in Urdu.</p>
-    <div class="cta"><a href="/dashboard/" class="big">Try the full demo</a><button class="listen" id="hear"><span class="play"></span>Hear a call</button></div>
+    <div class="cta"><a href="/launch.html" class="big">Try the full demo</a><button class="listen" id="hear"><span class="play"></span>Hear a call</button></div>
   </main>
   <div class="phone" id="phone" data-step="pick">
     <div class="pick" id="pick" role="group" aria-label="The caller’s phone. Tap a picture to start an example call"><div class="top"><img src="/brand/reverse.svg" width="80" height="32" alt=""><span lang="ur">کیا ہوا؟</span></div></div>
@@ -76,7 +78,7 @@
 
 <section id="answers" class="faq"><h2>Before you try it</h2><div>
   <details open><summary>Does this call an emergency service?</summary><p>No. Bin Bole is a prototype. A second browser plays the operator. If you need immediate help, contact your local emergency service directly.</p></details>
-  <details><summary>Can I try it with a friend?</summary><p>Open the <a href="/dashboard/">caller view</a> and the <a href="/operator.html" target="_blank" rel="noopener">operator desk</a> in two tabs on this server. Start the call, then accept with the microphone or text. Several people can call at once: the operator chooses whom to take, and the others wait.</p></details>
+  <details><summary>Can I try it with a friend?</summary><p><a href="/launch.html">Start the full demo</a> with the team’s PIN and scan the code with a phone: that phone is the caller, and this screen becomes the operator desk. Start the call, then accept with the microphone or text. Several people can call at once: the operator chooses whom to take, and the others wait.</p></details>
   <details><summary>Do I have to share my location?</summary><p>No. The preview never requests GPS. In the demo, you can call without sharing a location. If you share it, the operator sees your pin; other callers do not. Use a sample location for testing.</p></details>
   <details><summary>What if I don’t know an answer?</summary><p>Choose “Not sure.” The assistant can tell the operator the answer is unknown. You can still send updates using pictures.</p></details>
 </div></section>

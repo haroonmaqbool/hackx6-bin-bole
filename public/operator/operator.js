@@ -111,6 +111,7 @@ async function accept() {
       // The call ended while the browser asked for permission, or a second press got here first.
       if (current.id !== id || microphone) return release(opened);
       [microphone, micCall] = [opened, id];
+      setMuted(false); // a new call always starts with a microphone that is on
       stopListening = listen();
       renderMicrophone();
     }
@@ -127,13 +128,14 @@ function closeMicrophone() {
   stopListening();
   release(microphone);
   microphone = null;
-  $('mic').classList.remove('on', 'rec');
+  $('mic').classList.remove('on', 'rec', 'muted');
   $('meter').style.transform = 'scaleX(0)';
   $('micState').textContent = 'Microphone turns on when you accept';
 }
 
 function renderMicrophone() {
   $('micOn').hidden = !onTheLine() || !!microphone || !!retellCall;
+  $('mute').hidden = !microphone && !retellCall;
 }
 
 // Retell hears the operator and speaks the AI's Urdu; picking up its call answers ours (server.js).
@@ -158,10 +160,19 @@ function acceptWithRetell(retell) {
 
 // Returns how to stop.
 function listen() {
+  // Talking over the AI pauses it. Words make it an interruption (sendSpoken); without any it was only a noise,
+  // and the AI goes on where it was.
+  const NO_WORDS_MS = 2500;
+  let quietSince = 0;
+  let words = null; // the operator's words so far: { overAi, said }, what the AI was saying when they began
+  const goOn = setInterval(() => {
+    if (speaker.held && performance.now() - quietSince > NO_WORDS_MS) speaker.release();
+  }, 250);
   const onHearing = (hearing) => {
-    if (hearing) speaker.stop(); // talking over the AI stops it, like on a real call
+    if (hearing) speaker.hold();
+    quietSince = performance.now();
     $('mic').classList.toggle('rec', hearing);
-    $('micState').textContent = hearing ? 'Hearing you' : 'Listening, just speak';
+    if (!muted) $('micState').textContent = hearing ? 'Hearing you' : 'Listening, just speak';
   };
   $('mic').classList.add('on');
   onHearing(false);
@@ -171,7 +182,7 @@ function listen() {
   const ears = listenHandsFree(microphone, {
     isMuted: () => muted,
     // Higher while the AI is speaking, so its own voice from the speaker doesn't start a turn.
-    threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.playing ? 3 : 1),
+    threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.sounding() ? 3 : 1),
     onLevel: (level) => {
       $('meter').style.transform = `scaleX(${Math.min(1, level * 10)})`;
     },
@@ -179,10 +190,30 @@ function listen() {
     onTurn: (blob) => live || !onTheLine() || sendTurn(blob),
   });
   // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
-  const mine = () => onTheLine() && !muted && (!speaker.playing || ears.heardVoice());
+  const mine = () => onTheLine() && !muted && (!speaker.sounding() || ears.heardVoice());
+  const began = () => {
+    const justNow = performance.now() - speaker.endedAt < 800; // words come a moment after they are spoken
+    if (speaker.line) lastSaid = speaker.line.text;
+    return { overAi: !!speaker.line || justNow, said: lastSaid };
+  };
+  let lastSaid = '';
+  const ownVoice = (heard) => words?.overAi && isEcho(heard, words.said);
   listenLive(microphone, {
-    onWords: (words) => mine() && hint(`Hearing: ${words}`),
-    onTurn: (words) => mine() && sendSpoken(words),
+    onWords: (heard) => {
+      words ??= began();
+      if (!mine() || ownVoice(heard)) return;
+      quietSince = performance.now();
+      hint(`Hearing: ${heard}`);
+    },
+    onTurn: (heard) => {
+      words ??= began();
+      const echo = ownVoice(heard);
+      words = null;
+      if (echo) return hint("Heard the AI's own voice from the speaker, so nothing was sent.");
+      if (!mine()) return;
+      speaker.interrupted();
+      sendSpoken(heard);
+    },
     onStop: () => (live = false),
   }).then((stop) => {
     if (stopped) return stop && stop(); // the call ended while it was starting
@@ -191,26 +222,30 @@ function listen() {
   });
   return () => {
     stopped = true;
+    clearInterval(goOn);
     ears.stop();
     if (stopLive) stopLive();
   };
 }
 
+const NOT_CLEAR = 'Could not make that out, so nothing was sent to the caller. Say it again, or type it.';
+
 async function sendSpoken(text) {
   const started = Date.now();
   hint(`Heard "${text}"`);
-  const { error } = await post('/ask', { text });
-  hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
+  const { error, unclear } = await post('/ask', { text, spoken: true });
+  hint(error ?? (unclear ? NOT_CLEAR : `Heard "${text}" (${Date.now() - started} ms)`));
 }
 
 async function sendTurn(blob) {
   const started = Date.now();
   hint('Thinking');
   const response = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
-  const { error, text = '', sound } = await response.json();
+  const { error, text = '', sound, unclear } = await response.json();
   if (sound === 'noise')
     return hint('Only noise, no voice. If this keeps happening, lower the microphone sensitivity in Settings.');
-  hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
+  if (!error && !unclear) speaker.interrupted();
+  hint(error ?? (unclear ? NOT_CLEAR : `Heard "${text}" (${Date.now() - started} ms)`));
 }
 
 async function sendTyped(event) {
@@ -225,11 +260,26 @@ async function sendTyped(event) {
 
 $('accept').onclick = $('micOn').onclick = accept;
 $('typed').onsubmit = sendTyped;
-$('mute').onclick = () => {
-  muted = !muted;
+// Muted means that nothing leaves this room: the microphone's own track is switched off, so the listening service
+// hears silence too.
+function setMuted(on) {
+  muted = on;
   if (retellCall) muted ? retellCall.mute() : retellCall.unmute();
-  $('mute').textContent = muted ? 'Unmute' : 'Mute';
-};
+  microphone?.getAudioTracks().forEach((track) => (track.enabled = !muted));
+  $('mic').classList.toggle('muted', muted);
+  $('mic').querySelector('.icon').outerHTML = icon(muted ? 'micOff' : 'mic');
+  $('micState').textContent = muted ? 'Muted: the AI cannot hear you' : 'Listening, just speak';
+  $('mute').innerHTML = `${icon(muted ? 'mic' : 'micOff')}${muted ? 'Unmute' : 'Mute'}`;
+  $('mute').setAttribute('aria-pressed', muted);
+  if (muted) speaker.release();
+  hint('');
+}
+$('mute').onclick = () => setMuted(!muted);
+// M, as in every calling app, but not while typing.
+addEventListener('keydown', ({ key, target, repeat, ctrlKey, metaKey, altKey }) => {
+  if (key.toLowerCase() !== 'm' || repeat || ctrlKey || metaKey || altKey) return;
+  if (!$('mute').hidden && !target.closest('input, textarea, select')) setMuted(!muted);
+});
 // Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
 // Someone who waited is on the desk at once, so a double click must not hang up on them too.
 const hangUp =
@@ -341,8 +391,11 @@ function renderTheirScreen({ status, screen, message }) {
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
   const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
   const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
-  const unanswered = message?.expired ? 'No answer in time' : "They don't know";
-  const done = !message?.answers ? 'Message seen' : message.answer == null ? unanswered : 'Answered';
+  const unanswered = message?.expired ? 'no answer in time' : "they don't know";
+  // The strip shows their screen now, which has moved on: this is about the message before it.
+  const done = message?.answers
+    ? `Last question: ${message.answer == null ? unanswered : 'answered'}`
+    : 'Last message: seen';
   $('messageRead').textContent = unread ? waiting : message ? done : '';
   $('theySee').classList.toggle('unread', unread);
 }
@@ -426,11 +479,14 @@ function renderPhoto({ photo }) {
     if (shownPhoto !== photo.id) return;
     const aspect = image.naturalWidth / image.naturalHeight;
     frame.style.setProperty('--aspect', aspect);
-    const region = photo.region ?? focusRegion(photo, null, aspect, photo.x < 0.5 ? 1 : -1, false);
-    const highlight = photoHighlight();
-    placeHighlight(highlight, region, photo);
-    highlight.classList.add('planted');
-    if (photo.match) {
+    const flagged = photo.x !== undefined; // the caller need not show a place
+    const region = !flagged ? null : (photo.region ?? focusRegion(photo, null, aspect, photo.x < 0.5 ? 1 : -1, false));
+    const highlight = flagged ? photoHighlight() : '';
+    if (flagged) {
+      placeHighlight(highlight, region, photo);
+      highlight.classList.add('planted');
+    }
+    if (flagged && photo.match) {
       const match = document.createElement('b');
       match.className = region.y < 0.08 ? 'match inside' : 'match';
       match.textContent = `${photo.match}%`;
@@ -438,12 +494,19 @@ function renderPhoto({ photo }) {
     }
     // One place to look at: the other boxes show only when nothing is marked.
     frame.querySelector('.marks').replaceChildren(...(photo.region ? [] : photo.marks.map(markBox)), highlight);
-    const label = !photo.region ? 'Photo marker' : region.manual ? 'Caller marked this area' : 'Suggested area';
-    $('photo').setAttribute('aria-label', `Enlarge photo. ${label} in mint.`);
+    const label = !flagged
+      ? 'No place marked'
+      : !photo.region
+        ? 'Photo marker'
+        : region.manual
+          ? 'Caller marked this area'
+          : 'Suggested area';
+    $('photo').setAttribute('aria-label', `Enlarge photo. ${label}${flagged ? ' in mint' : ''}.`);
+    const guessed = region && !region.manual && !photo.sees && "Camera's guess. Not confirmed.";
     const seems =
       photo.sees && `Looks like ${SEEMS[photo.sees]}${photo.match ? `, ${photo.match}% match` : ''}. Not confirmed.`;
-    caption.innerHTML = `<strong>${label}</strong>${seems || (photo.marks.length && !photo.region ? 'AI boxes unverified' : 'Tap to enlarge')}`;
-    image.alt = `Photo from the caller. ${label} in mint.`;
+    caption.innerHTML = `<strong>${label}</strong>${seems || guessed || (photo.marks.length && !photo.region ? 'AI boxes unverified' : 'Tap to enlarge')}`;
+    image.alt = `Photo from the caller. ${label}${flagged ? ' in mint' : ''}.`;
     frame.hidden = false;
     if (large.open) large.replaceChildren(frame.cloneNode(true));
     map.map.invalidateSize();
@@ -529,4 +592,5 @@ const applyAiVoice = () => {
   if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
 };
 $('aiVoice').onchange = applyAiVoice;
+speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([slot, value]) => current.facts?.[slot] === value);
 connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });

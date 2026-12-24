@@ -139,33 +139,40 @@ html:has(.phone) {
 
 .phone #ended {
   align-items: center;
-  justify-content: center;
-  gap: 26px;
+  gap: 18px;
   padding: 24px;
   text-align: center;
-  background: var(--go);
+  background: var(--ink);
+  color: #fff;
 }
-#ended .friend {
-  width: min(230px, 30dvh);
-  height: min(288px, 38dvh);
+#ended h1 {
+  margin: 14px 0 0;
+  font-size: 30px;
+  line-height: 1.9;
 }
 #ended p {
   margin: 0;
   max-width: 320px;
-  font-size: 28px;
-  font-weight: 700;
-}
-#ended .bb-portrait-note {
-  color: #fff !important;
+  font-size: 21px;
+  line-height: 2;
+  color: #d5dee5;
 }
 #ended button {
   width: 100%;
-  height: 96px;
-  display: grid;
-  place-items: center;
-  font-size: 48px;
+  min-height: 72px;
+  margin-top: 22px;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 24px;
   background: #fff;
-  color: var(--go);
+  color: var(--ink);
+}
+#ended button [lang='ur'] {
+  font-size: 21px;
+  font-weight: 700;
 }
 .hello,
 .ease,
@@ -834,12 +841,55 @@ html:has(.phone) {
 }
 #overlay .pair .pictured .pic {
   position: absolute;
-  inset: 8px;
+  inset: 8px 8px 52px;
   width: calc(100% - 16px);
-  height: calc(100% - 16px);
+  height: calc(100% - 60px);
+  object-fit: contain;
+}
+/* The word under a tick, a cross or a picture. */
+#overlay .pair button {
+  align-content: center;
+}
+#overlay .pair button small,
+.who + small {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+#overlay .pair .pictured small {
+  position: absolute;
+  inset: auto 0 12px;
+  color: var(--ink);
+}
+#overlay .pair button .icon {
+  font-size: 84px;
+}
+/* The two people and the word under them, together in the middle. */
+#overlay .crowd.two button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+/* News in one tap, and the way out of a fire: the same drawings as in the questions. */
+#updates .pic {
+  height: 46px;
+  width: 58px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+}
+#todoIcons .pic {
+  height: min(130px, 17dvh);
+  width: auto;
+  padding: 8px;
+  border-radius: 22px;
+  background: #fff;
 }
 /* The same pictures, without a bright tile in a dark room. */
 .silent #overlay .asked > .pic,
+.silent #updates .pic,
 .silent #overlay .pictured,
 .silent .grid button:has(.pic),
 .silent #operatorMessage .pictured,

@@ -1,15 +1,20 @@
 // The user's camera. The AI looks at the live picture and draws a box around what looks wrong. The user
-// taps a box, or any spot, and the rescuer walks there and plants a flag. When a second model on the phone is sure
-// of a box too, the rescuer goes there by itself, and a tap still moves the flag.
+// need not do anything: the guide goes to the most serious box by herself and stands by it with her flag. If a second
+// model on the phone is surer of another box, she goes there. A tap on any spot moves the flag and always wins.
 // Boxes and flag stay on their spot as the phone moves. The operator sees nothing before the tick.
 
 const LONGEST_SIDE = 1280; // pixels: clear enough for the operator, small enough for a weak signal
 const LOOK_SIDE = 768; // the AI needs less
-const FIRST_LOOK_MS = 700; // the picture needs a moment to become sharp
-const NEXT_LOOK_MS = 2500;
+const FIRST_LOOK_MS = 500; // the picture needs a moment to become sharp
+const NEXT_LOOK_MS = 1800;
 const LAST_CHECK_MS = 1200;
-const SALUTE_MS = 900; // she stands by her flag this long, then walks away
-const MOST_LOOKS = 5; // each time the camera is opened
+// She appears a little to the side and takes two calm steps. A foot on the ground stays where it is on the picture:
+// in one stride the body moves four times the reach of a foot.
+const WALK = { ms: 1400, strides: 2, distance: 0.42 }; // distance in widths of her picture, 1024 units
+const REACH = (WALK.distance * 1024) / (4 * WALK.strides);
+const ARM_DOWN = 130; // degrees from the raised hand in the drawing, which looks like a cheerful wave
+const MOST_LOOKS = 8; // each time the camera is opened
+const SMOOTH = 0.35; // how much of the way to its new place a mark moves in one frame
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const MARKS = {
@@ -102,8 +107,8 @@ function makeTracker({ x, y }, first) {
 }
 
 // find(jpeg): asks the AI for boxes. confirm(picture, boxes): { looked, box, score }, the box a second model is most sure of. It
-// has not looked while it is still loading. send(jpeg, { x, y, marks, region, sees, match }): only after confirmation.
-function makeCamera({ find, confirm, send }) {
+// has not looked while it is still loading. onToggle(): opened or closed. send(jpeg, { x, y, marks, region, sees, match }): only after confirmation.
+function makeCamera({ find, confirm, send, onToggle }) {
   const [screen, video, still, guide, layer] = [
     'camera',
     'cameraVideo',
@@ -116,13 +121,11 @@ function makeCamera({ find, confirm, send }) {
   let frame;
   let opening = 0; // tells slow work that the user has already left
   let walk;
-  let leaving; // her way out: { side, at, from, to, cycles, start, duration }, at: when she turns to go
   let region;
   let selected;
   let highlight;
   let flag; // where help is needed, from 0 to 1, or null until the user shows it
   let followFlag;
-  let drawn; // where the rescuer is on screen
   let marks = []; // the AI's boxes: { kind, x, y, w, h, element, follow, lostFor }
   let checked = false; // the second model has looked at these boxes
   let sure = null; // { box, score } once the second model sees the same thing on the photo that is sent
@@ -132,7 +135,6 @@ function makeCamera({ find, confirm, send }) {
   const upper = guide.querySelector('.bb-upper');
   const legs = [guide.querySelector('.bb-step-l'), guide.querySelector('.bb-step-r')];
   const hand = guide.querySelector('.bb-greeting');
-  const body = guide.querySelector('.bb-body');
   const ratio = () => screen.clientWidth / screen.clientHeight;
   const mode = (name) => (screen.dataset.mode = name); // starting, live, still or file
   const isLive = () => screen.dataset.mode === 'live';
@@ -170,31 +172,42 @@ function makeCamera({ find, confirm, send }) {
   function follow(mark, now, ...reach) {
     const place = mark.follow(now, ...reach);
     mark.lostFor = place.found ? 0 : mark.lostFor + 1;
-    Object.assign(mark, { x: place.x - mark.w / 2, y: place.y - mark.h / 2 });
+    // Smoothly, once it is on screen: the small picture it is followed on moves in visible jumps.
+    const part = reach.length ? 1 : SMOOTH;
+    mark.x += (place.x - mark.w / 2 - mark.x) * part;
+    mark.y += (place.y - mark.h / 2 - mark.y) * part;
   }
 
   const livePicture = () =>
     drawVisible(video, video.videoWidth, video.videoHeight, ratio(), LOOK_SIDE, document.createElement('canvas'));
 
-  // Look every few seconds until something is found or the user has shown the place. The boxes then follow the
-  // picture by themselves. Without an answer the camera still works.
+  // The camera chose this place, and it has left the picture. A place the user showed is never dropped.
+  const lost = () => selected && !region.manual && !marks.includes(selected);
+
+  // Look every few seconds until something is found or the user has shown the place, and again when it has left the
+  // picture. The boxes then follow the picture by themselves. Without an answer the camera still works.
   async function lookAround(mine) {
-    for (let i = 0; i < MOST_LOOKS;) {
-      await wait(i ? NEXT_LOOK_MS : FIRST_LOOK_MS);
-      if (mine !== opening || !isLive() || flag) return;
+    const over = () => mine !== opening || !isLive() || region?.manual; // the user's own place counts
+    for (let looks = 0; looks < MOST_LOOKS;) {
+      await wait(looks ? NEXT_LOOK_MS : FIRST_LOOK_MS);
+      if (over()) return;
+      if (lost()) forget();
       if (!marks.length) {
-        i += 1;
+        looks += 1;
         const seen = see(ratio());
         const found = await find(await toJpeg(livePicture(), 0.7));
-        if (mine !== opening || !isLive() || flag) return;
+        if (over()) return;
         showMarks(found, seen);
+        screen.classList.toggle('nothing', !marks.length);
+        // At once, the most serious first. The second model may still be loading, and nobody should wait for it.
+        if (marks.length) walkTo(middleOf(marks[0]), marks[0], false);
       }
       // Once for each set of boxes, but again later if the model was still loading.
       if (!marks.length || checked) continue;
       const { looked, box } = await confirm(livePicture(), marks);
-      if (mine !== opening || !isLive() || flag) return; // the user was faster: their place counts
+      if (over()) return;
       checked = looked;
-      if (marks.includes(box)) walkTo(middleOf(box), box, false); // unless it has left the picture meanwhile
+      if (box !== selected && marks.includes(box)) walkTo(middleOf(box), box, false);
     }
   }
 
@@ -208,52 +221,17 @@ function makeCamera({ find, confirm, send }) {
   }
 
   function positionGuide(point) {
-    drawn = point;
     guide.style.translate = `${point.x * 100}cqw ${point.y * 100}cqh`;
   }
 
+  // She stays beside the place, leaning towards it (rescuer.css), until the photo is sent.
   function plant(at) {
     walk = null;
     positionGuide(at);
     for (const part of [upper, hand, ...legs]) part.style.transform = '';
     highlight.classList.add('planted');
-    if (!canWalk()) return hideGuide();
-    guide.className = 'guide planted';
-    leaving = { side: region.side, at: performance.now() + SALUTE_MS };
-    scheduleFrame();
-  }
-
-  function hideGuide() {
-    leaving = null;
-    guide.className = 'guide';
-    body.removeAttribute('clip-path');
-    highlight?.querySelector('.standingFlag').classList.remove('held');
-  }
-
-  // The flag is the point she stands on, so when she turns round, that point moves to her other side.
-  const turned = ({ x, y }, side) => ({
-    x: x + (side * 0.715 * guide.offsetWidth) / guide.parentElement.clientWidth,
-    y,
-  });
-
-  // She lets go of the flag, turns, and walks out the way she came. The flag stays.
-  function turnAway(now) {
-    const { side } = leaving;
-    const from = turned(drawn, side);
-    const wide = (0.87 * guide.offsetWidth) / guide.parentElement.clientWidth;
-    const to = { x: side === 1 ? 1 + wide : -wide, y: from.y };
-    const distance = Math.abs(to.x - from.x);
-    Object.assign(leaving, {
-      from,
-      to,
-      cycles: Math.min(4, Math.max(1, Math.round(distance * 5))),
-      start: now,
-      duration: Math.min(1600, 380 + distance * 1250),
-    });
-    body.setAttribute('clip-path', 'url(#bb-map-empty)');
-    guide.style.setProperty('--side', -side);
-    guide.className = 'guide walking';
-    highlight.querySelector('.standingFlag').classList.remove('held');
+    guide.className = canWalk() ? 'guide planted' : 'guide';
+    highlight.querySelector('.standingFlag').classList.toggle('held', canWalk());
   }
 
   // Look once more at what is marked, on the photo itself: only what is on that photo may be told to the operator.
@@ -265,16 +243,12 @@ function makeCamera({ find, confirm, send }) {
     if (mine === opening && selected === mark && box) sure = { box, score };
   }
 
-  // Enter from the side with room to stand. Retarget a moving guide from its current position.
+  // She stands on the side with more room.
   function walkTo(point, mark, manual) {
     selected = mark;
     flag = mark ? middleOf(mark) : point;
     if (isLive() && !mark) followFlag = makeTracker(flag, see(ratio()));
-    const moving = walk || leaving;
-    if (leaving?.from) drawn = turned(drawn, -leaving.side); // called back on her way out
-    leaving = null;
-    body.removeAttribute('clip-path');
-    const side = moving && flag.x > 0.35 && flag.x < 0.65 ? region.side : flag.x < 0.5 ? 1 : -1;
+    const side = flag.x < 0.5 ? 1 : -1;
     const aspect = isLive() ? ratio() : still.width / still.height;
     region = focusRegion(flag, mark, aspect, side, manual);
     highlight?.remove();
@@ -284,38 +258,36 @@ function makeCamera({ find, confirm, send }) {
     const target = placeHighlight(highlight, region, flag);
     screen.classList.add('flagged');
     for (const part of [guide, highlight]) part.style.setProperty('--headroom', `${target.y * 100}cqh`);
-    const from = moving ? drawn : { x: side === 1 ? 1.08 : -0.08, y: target.y };
-    const distance = Math.hypot(target.x - from.x, (target.y - from.y) / aspect);
-    if (!canWalk() || distance < 0.035) plant(target);
-    else {
-      const cycles = Math.min(4, Math.max(1, Math.round(distance * 5)));
-      walk = { from, cycles, start: performance.now(), duration: Math.min(1450, 380 + distance * 1250) };
-      guide.style.setProperty('--side', side);
+    guide.style.setProperty('--side', side);
+    guide.className = 'guide';
+    const wide = guide.offsetWidth / guide.parentElement.clientWidth; // reading it also restarts her fade-in
+    if (canWalk()) {
+      walk = { away: side * WALK.distance * wide, start: performance.now() };
       guide.className = 'guide walking';
-      positionGuide(from);
-    }
+      positionGuide({ x: target.x + walk.away, y: target.y });
+    } else plant(target);
     if (walk || isLive()) scheduleFrame();
     if (!isLive()) verifying = verify();
   }
 
-  // Drive feet, weight transfer and the carrying arm from one stride clock. Ease into the
-  // first and last steps, keeping an even pace in between. Finish with both feet on the ground.
-  function stride(now, { from, start, duration, cycles }, target, arrive) {
-    const t = Math.max(0, (now - start) / duration);
-    if (!canWalk() || t >= 1) return arrive(target);
-    const ease = (v) => (v * v) / 0.32;
-    const p = (t < 0.16 ? ease(t) : t > 0.84 ? 0.84 - ease(1 - t) : t - 0.08) / 0.84;
-    positionGuide({ x: from.x + (target.x - from.x) * p, y: from.y + (target.y - from.y) * p });
-    const phase = 2 * Math.PI * cycles * p;
-    const swing = Math.sin(phase);
-    const weight = Math.min(1, t * 8, (1 - t) * 8);
+  // One clock for the feet, the body and the arm. In the drawing she always walks to the left (--side mirrors it).
+  // Each foot stands still for half a stride and is lifted forward in the other half.
+  function stride(now, target) {
+    const t = Math.max(0, (now - walk.start) / WALK.ms);
+    if (!canWalk() || t >= 1) return plant(target);
+    const p = t + Math.sin(2 * Math.PI * t) / -14; // starts and stops gently
+    positionGuide({ x: target.x + walk.away * (1 - p), y: target.y });
+    const weight = Math.min(1, p * 6, (1 - p) * 6); // begins and ends with both feet together
     legs.forEach((leg, i) => {
-      const direction = i ? -1 : 1;
-      const lift = Math.max(0, direction * Math.cos(phase)) ** 2 * weight;
-      leg.style.transform = `translate(${direction * swing * 49}px, ${-48 * lift}px) rotate(${direction * swing * 10}deg)`;
+      const u = (WALK.strides * p + i / 2) % 1;
+      const v = Math.max(0, 2 * u - 1); // how far through the air
+      const x = u < 0.5 ? -REACH + 4 * REACH * u : REACH * Math.cos(Math.PI * v);
+      const lift = Math.sin(Math.PI * v);
+      leg.style.transform = `translate(${x * weight}px, ${-26 * lift * weight}px) rotate(${5 * lift * weight}deg)`;
     });
-    upper.style.transform = `translateY(${-32 - 22 * swing ** 2}px) rotate(${swing * 1.6}deg)`;
-    hand.style.transform = `rotate(${-7 * swing}deg)`;
+    const phase = 2 * Math.PI * WALK.strides * p;
+    upper.style.transform = `translateY(${-9 * Math.sin(phase) ** 2 * weight}px) rotate(${-1.5 * weight}deg)`;
+    hand.style.transform = `rotate(${ARM_DOWN + 4 * Math.sin(phase) * weight}deg)`;
   }
 
   let lastTracked = -Infinity;
@@ -328,7 +300,9 @@ function makeCamera({ find, confirm, send }) {
       const picture = see(ratio());
       for (const mark of marks) follow(mark, picture);
       if (flag) {
-        flag = selected ? middleOf(selected) : followFlag(picture);
+        const place = selected ? middleOf(selected) : followFlag(picture);
+        const part = selected ? 1 : SMOOTH; // a box is smooth already
+        flag = { x: flag.x + (place.x - flag.x) * part, y: flag.y + (place.y - flag.y) * part };
         region = focusRegion(flag, selected, ratio(), region.side, region.manual);
       }
       const gone = marks.filter((mark) => mark.lostFor > 45);
@@ -338,23 +312,24 @@ function makeCamera({ find, confirm, send }) {
     }
     if (region && (walk || track)) {
       const target = placeHighlight(highlight, region, flag);
-      if (walk) stride(now, walk, target, plant);
-      else if (!leaving?.from) positionGuide(target);
+      if (walk) stride(now, target);
+      else positionGuide(target);
     }
-    if (leaving && !leaving.from && now >= leaving.at) turnAway(now);
-    if (leaving?.from) stride(now, leaving, leaving.to, hideGuide);
-    if (walk || leaving || (isLive() && (flag || marks.length))) scheduleFrame();
+    if (walk || (isLive() && (flag || marks.length))) scheduleFrame();
+  }
+
+  function forget() {
+    flag = walk = region = selected = sure = verifying = null;
+    highlight?.remove();
+    guide.className = 'guide';
+    screen.classList.remove('flagged');
   }
 
   function begin() {
     lastTracked = -Infinity;
-    flag = walk = leaving = region = selected = sure = null;
-    body.removeAttribute('clip-path');
-    verifying = null;
-    highlight?.remove();
+    forget();
     showMarks([]);
-    guide.className = 'guide';
-    screen.classList.remove('flagged');
+    screen.classList.remove('nothing');
     cancelAnimationFrame(frame);
     frame = null;
   }
@@ -370,6 +345,7 @@ function makeCamera({ find, confirm, send }) {
   async function open() {
     const mine = ++opening;
     screen.hidden = false;
+    onToggle();
     mode('starting');
     begin();
     try {
@@ -391,16 +367,19 @@ function makeCamera({ find, confirm, send }) {
     cancelAnimationFrame(frame);
     frame = null;
     stopVideo();
+    if (screen.hidden) return;
     screen.hidden = true;
+    onToggle();
   }
 
   // Keep exactly what is on the screen, so the flag is in the same place for the operator.
-  // If nobody showed a place, the flag goes to the AI's first box, or the middle. A tap moves it.
+  // Whether the user or the camera marked the place goes with the photo (region.manual), and the operator is told.
   async function freeze(source, width, height) {
     const mine = opening;
     drawVisible(source, width, height, ratio(), LONGEST_SIDE, still);
     screen.style.setProperty('--aspect', still.width / still.height);
     mode('still');
+    if (lost()) forget();
     if (!marks.length) {
       const picture = document.createElement('canvas');
       drawVisible(still, still.width, still.height, ratio(), LOOK_SIDE, picture);
@@ -408,8 +387,13 @@ function makeCamera({ find, confirm, send }) {
       if (mine !== opening || screen.dataset.mode !== 'still') return;
       showMarks(found);
     }
-    if (!flag) walkTo({ x: 0.5, y: 0.66 }, marks[0], false);
-    else verifying ??= verify();
+    if (flag) return void (verifying ??= verify());
+    if (!marks.length) return;
+    walkTo(middleOf(marks[0]), marks[0], false);
+    if (marks.length < 2) return;
+    const { box } = await confirm(still, marks);
+    if (mine !== opening || screen.dataset.mode !== 'still' || region.manual) return;
+    if (box && box !== selected) walkTo(middleOf(box), box, false);
   }
 
   $('cameraStage').onclick = ({ clientX, clientY }) => {
@@ -441,14 +425,14 @@ function makeCamera({ find, confirm, send }) {
     const mine = opening;
     const chosen = region;
     const within = (n) => Math.max(0, Math.min(1, n));
-    const { x, y } = flag ?? { x: 0.5, y: 0.66 };
+    const place = flag && { x: within(flag.x), y: within(flag.y) };
     const boxes = marks.map(({ kind, x, y, w, h }) => ({ kind, x: within(x), y: within(y), w, h }));
     const jpeg = await toJpeg(still, 0.82);
     await Promise.race([verifying, wait(LAST_CHECK_MS)]); // the photo itself never waits long for a second opinion
     if (mine !== opening || !jpeg) return;
     const seen = sure && sure.box === selected ? sure : null;
     close();
-    send(jpeg, { x: within(x), y: within(y), marks: boxes, region: chosen, sees: seen?.box.kind, match: seen?.score });
+    send(jpeg, { ...place, marks: boxes, region: place && chosen, sees: seen?.box.kind, match: seen?.score });
   };
-  return { open, close };
+  return { open, close, isOpen: () => !screen.hidden };
 }
