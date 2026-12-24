@@ -22,29 +22,29 @@ The eleven items we promised to show:
 
 ## What is live
 
-Everything in the call is live. Nothing is pre-recorded.
+The call is a real conversation, not a script: what is said depends on what the person tapped and what the operator asks.
 
-| Part                                         | How                                                                                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hearing the operator                         | Azure turns the speech into text as it is spoken; a recorded clip is the backup. With the Retell voice, Retell does it                                        |
-| What the agent says                          | Planned fresh by the AI each turn; the facts in it are fixed sentences. The opening is fixed sentences only                                                   |
-| The agent's voice                            | Each reply is spoken fresh when it is said: by Retell on a Retell call, otherwise by the chosen voice as one clip. A sentence already made is kept and reused |
-| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                                                                     |
-| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text                                                              |
-| Urgent interruption, incident card, approval | Live                                                                                                                                                          |
+| Part                                         | How                                                                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hearing the operator                         | Azure turns the speech into text as it is spoken; a recorded clip is the backup. With the Retell voice, Retell does it                                       |
+| What the agent says                          | The facts are fixed sentences. Common questions are recognised by their words; for anything else the AI plans the reply. The opening is fixed sentences only |
+| The agent's voice                            | Retell on a Retell call, otherwise the chosen voice: ElevenLabs on the hosted app. A reply is one clip                                                       |
+| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                                                                    |
+| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text                                                             |
+| Urgent interruption, incident card, approval | Live                                                                                                                                                         |
 
 ## Known limits
 
-- **The free tier is sometimes slow.** A turn normally takes 1–3 s to write plus about 1.5 s to speak. We saw spikes to 33 s and "model overloaded" errors. Racing two models and the 8 s cutoff (then the fixed sentences) hide most of this.
+- **The AI is sometimes slow.** A reply to a common question starts in under a second. A question that needs the AI takes 1–3 s, and new words take the voice a few seconds more. On the free tier we saw spikes to 33 s and "model overloaded" errors. A backup model and the 8 s cutoff (then the fixed sentences) hide most of this.
 - **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
-- **Voice quota.** Uplift's free plan is 10 minutes in total and ElevenLabs' is 10,000 characters a month; Azure is the automatic backup.
+- **Voice quota.** ElevenLabs bills per character and Uplift's free plan is 10 minutes in total. If the chosen voice fails, the operator's browser reads the line in its own voice.
 - **Retell costs per minute.** The free credits cover roughly an hour or two of calls, so testing uses Azure. It needs a tunnel (a new address each start) or a hosted server, and only one server can take its calls at a time.
 - **Retell's Urdu is not tested with a Lahori speaker yet.** Its only Urdu code is `ur-IN`.
-- **Speech detection is a simple level check.** In a loud room, raise the threshold (sensitivity slider) or use headphones.
+- **A loud room.** Azure may pick up other people's speech as the operator's. Use headphones, and set the sensitivity slider so the AI does not hear itself.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
 - **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
 - **One call at a time.** The server keeps a single call in memory (fine for the demo).
-- **Privacy.** Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Fine for a demo with fake emergencies, not for real calls.
+- **Privacy.** The operator's speech goes to Microsoft (Azure), their words to Anthropic, camera pictures to Google and the sentences to speak to ElevenLabs. Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Fine for a demo with fake emergencies, not for real calls.
 
 ## Next steps
 
@@ -59,8 +59,8 @@ Everything in the call is live. Nothing is pre-recorded.
 
 **Open decisions**
 
-- **Which voice for the demo?** Retell (`openai-Monika` in our `.env`) is the plan, with Azure as the backup. Still to do: a blind listening test with a Lahori listener, against Uplift, Azure Asad and Azure Uzma.
-- **Live or fixed for the judges?** Live by default. Keep `fixed` ready in case the free tier is slow on the day.
+- **Which voice for the demo?** ElevenLabs (Faraz) on the hosted app is the plan; `azure` is the free voice for rehearsals. Still to do: a blind listening test with a Lahori listener, against Uplift, Azure Asad and Azure Uzma.
+- **Live or fixed for the judges?** Live by default. Keep `fixed` ready in case the AI is slow on the day.
 
 **Ownership** (from the team brief)
 
