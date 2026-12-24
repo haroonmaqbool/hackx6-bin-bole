@@ -201,8 +201,10 @@ function markBox({ kind, x, y, w, h }) {
 function renderTheirScreen({ status, screen, message }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
-  put($('theirScreen'), escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
-  $('messageRead').textContent = unread ? 'Not seen yet' : message ? 'Message seen' : '';
+  const pictures = unread && message.icons?.length ? `${message.icons.join(' ')} ` : '';
+  put($('theirScreen'), escapeHtml(unread ? pictures + message.lines.join(' / ') : screen), { y: 4 });
+  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
+  $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
   $('theySee').classList.toggle('unread', unread);
 }
 

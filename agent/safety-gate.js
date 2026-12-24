@@ -81,7 +81,7 @@ export function composeReply(state, plan, event = {}) {
   if (blocked) talk = '';
 
   // An instruction for the user needs no words from the AI: they are on the user's screen.
-  const instruction = !event.intro && !event.slot && plan.slot === 'instruction';
+  const instruction = !event.intro && !event.slot && ['instruction', 'custom'].includes(plan.slot);
   if (instruction) talk = '';
 
   // What the operator asked about (or the user tapped) is said even if the AI left it out.

@@ -1,7 +1,7 @@
 // Urdu sentence in, audio URL out. Every service returns the same thing, so they can replace each other.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TIMEOUT_MS, gemini } from './gemini.js';
 
@@ -35,10 +35,22 @@ export async function tts(text, provider = VOICE_PROVIDERS[0]) {
 export const CLIPS = new Map();
 const clipId = (key) => createHash('sha1').update(key).digest('hex');
 
-// The URL of a clip, asking the service only the first time this voice says this sentence.
+// The URL of a clip. The service is asked only the first time this voice says this sentence, ever:
+// clips are kept in .voice-cache/, so the set sentences play at once and cost nothing after a restart.
+const SAVED = new URL('../.voice-cache/', import.meta.url);
 async function clip(key, synthesise) {
   const id = clipId(key);
-  if (!CLIPS.has(id)) CLIPS.set(id, await synthesise());
+  if (!CLIPS.has(id)) {
+    const file = new URL(`${id}.mp3`, SAVED);
+    let audio = await readFile(file).catch(() => null);
+    if (!audio) {
+      audio = await synthesise();
+      mkdir(SAVED, { recursive: true })
+        .then(() => writeFile(file, audio))
+        .catch(() => {}); // a host without a disk still speaks
+    }
+    CLIPS.set(id, audio);
+  }
   return `/audio/${id}.mp3`;
 }
 

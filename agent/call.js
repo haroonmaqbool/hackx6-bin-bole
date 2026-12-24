@@ -1,6 +1,6 @@
 // One emergency call: what is known, what is being asked, and what to tell the operator next.
 // Plain functions over one state object, with no AI and no network.
-import { EMERGENCIES, LINES, QUESTIONS, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
+import { EMERGENCIES, LINES, QUESTIONS, REPLIED, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
@@ -127,28 +127,62 @@ export const readyToCall = (state, waited) =>
 // The operator wants the user to know or do something: "tell them to come outside". The user reads the
 // operator's own words, never the AI's version of them. Lines not read yet stay on the screen.
 const MOST_LINES = 3;
-export function passOn(state, text) {
+export function passOn(state, text, { icons = [], answers = null, options = [] } = {}) {
   const line = text.trim();
   if (!line) return;
-  const unread = state.message && !state.message.read ? state.message.lines : [];
-  state.message = { lines: [...unread, line].slice(-MOST_LINES), read: false };
+  // A question stands alone on the screen, with its answer buttons.
+  if (answers) return void (state.message = { lines: [line], read: false, icons, answers, options });
+  const unread = state.message && !state.message.read && !state.message.answers ? state.message.lines : [];
+  state.message = { lines: [...unread, line].slice(-MOST_LINES), read: false, ...(icons.length && { icons }) };
+}
+
+// What the AI wants beside the operator's words: pictures (emoji, which every phone can draw) and, for a
+// question, the answer buttons. Anything that isn't a picture or a short label is dropped.
+const isPicture = (s) => typeof s === 'string' && s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s);
+const isLabel = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 24 && !/[۔؟!?.\n]/.test(s);
+export function cleanShow(show, isQuestion) {
+  const icons = (Array.isArray(show?.icons) ? show.icons : []).filter(isPicture).slice(0, 3);
+  if (!isQuestion) return { icons };
+  const options = (Array.isArray(show?.options) ? show.options : [])
+    .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
+    .slice(0, 4)
+    .map(({ icon, label }) => ({ icon, label: label.trim() }));
+  if (show?.answers === 'choice' && options.length > 1) return { icons, answers: 'choice', options };
+  return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
+}
+
+// The user tapped an answer under the operator's question (null: they don't know).
+// Returns what to tell the operator: which button was pressed.
+export function reply(state, value) {
+  const message = state.message;
+  if (!message?.answers || message.read) return [];
+  let line = LINES.noAnswer;
+  if (value != null) {
+    if (message.answers === 'yes_no') line = { yes: REPLIED.yes, no: REPLIED.no }[value];
+    else if (message.answers === 'number') line = REPLIED.number[value];
+    else line = message.options[value] && REPLIED.choice(message.options[value].label);
+    if (!line) throw new Error('bad reply');
+  }
+  Object.assign(message, { read: true, answer: value });
+  return onTheLine(state) ? [line] : [];
 }
 
 // The user tapped the tick under the message. Returns what to tell the operator.
 export function readMessage(state) {
-  if (!state.message || state.message.read) return [];
+  if (!state.message || state.message.read || state.message.answers) return [];
   state.message.read = true;
   return onTheLine(state) ? [LINES.messageRead] : [];
 }
 
 // Said only when the words really are on the user's screen.
-export const messageLine = ({ message }) => (message && !message.read ? LINES.onScreen : LINES.repeat);
+export const messageLine = ({ message }) =>
+  message && !message.read ? (message.answers ? LINES.asked : LINES.onScreen) : LINES.repeat;
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
   if (slot === 'statement') return { say: [LINES.thanks] };
-  if (slot === 'instruction') return { say: [messageLine(state)] };
+  if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {

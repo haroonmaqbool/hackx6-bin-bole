@@ -20,13 +20,24 @@ export async function think(state, event) {
         facts: { type: 'ARRAY', items: { type: 'STRING', enum: [...Object.keys(state.facts), 'location'] } },
         talk: { type: 'STRING' },
         ask: { type: 'STRING', enum: ['none', ...Object.keys(QUESTIONS)] },
+        show: {
+          type: 'OBJECT',
+          properties: {
+            icons: { type: 'ARRAY', items: { type: 'STRING' } },
+            answers: { type: 'STRING', enum: ['none', 'yes_no', 'number', 'choice'] },
+            options: {
+              type: 'ARRAY',
+              items: { type: 'OBJECT', properties: { icon: { type: 'STRING' }, label: { type: 'STRING' } } },
+            },
+          },
+        },
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
-      ...(event.audio && { propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask'] }),
+      ...(event.audio && { propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'show'] }),
     },
   });
   console.log(
-    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} "${out.heard}" -> facts [${out.facts}] "${out.talk}" (ask ${out.ask})`,
+    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} "${out.heard}" -> ${out.slot}, facts [${out.facts}] "${out.talk}" (ask ${out.ask})${out.show ? ` show ${JSON.stringify(out.show)}` : ''}`,
   );
   if (event.audio && (out.sound !== 'speech' || !out.heard?.trim()))
     return { sound: out.sound === 'noise' ? 'noise' : 'unclear' };
@@ -37,5 +48,6 @@ export async function think(state, event) {
     facts: out.facts ?? [],
     talk: out.talk?.trim() ?? '',
     ask: out.ask === 'none' ? null : out.ask,
+    show: out.show,
   };
 }

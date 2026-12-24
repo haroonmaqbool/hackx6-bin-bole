@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
+import { quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -129,8 +130,8 @@ async function live(event, fallback) {
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
-    if (r.slot === 'instruction' && !event.intro && !event.slot) {
-      agent.passOn(state, r.heard);
+    if (['instruction', 'custom'].includes(r.slot) && !event.intro && !event.slot) {
+      agent.passOn(state, r.heard, agent.cleanShow(r.show, r.slot === 'custom'));
       publish(); // the user reads it at once; the voice follows
     }
     const { say, ask, blocked } = agent.composeReply(state, r, event);
@@ -139,6 +140,8 @@ async function live(event, fallback) {
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
     if (ask) agent.askUser(state, ask);
+    armWaitTimer();
+    publish(); // the picture reaches the phone now; the voice follows when its clip is ready
     await speak([say]);
     return r;
   } catch (e) {
@@ -149,6 +152,18 @@ async function live(event, fallback) {
 }
 
 async function handleQuestion(input) {
+  // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
+  const quick = input.text && quickSlot(input.text);
+  if (quick) {
+    console.log(`quick: "${input.text}" -> ${quick}`);
+    state.log.push({ who: 'operator', text: input.text });
+    const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
+    if (ask) agent.askUser(state, ask);
+    armWaitTimer();
+    publish();
+    await speak([say]);
+    return { text: input.text, slot: quick };
+  }
   if (mode === 'live') {
     const r = await live(input, () => [agent.LINES.repeat]);
     armWaitTimer();
@@ -158,6 +173,7 @@ async function handleQuestion(input) {
   if (sound === 'noise') return { sound };
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);
+  if (slot === 'custom') agent.passOn(state, transcript, agent.cleanShow(null, true)); // no AI pictures here: yes or no
   publish();
   // No answer in time, or nothing heard: ask to repeat rather than guess.
   await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
@@ -340,6 +356,19 @@ const routes = {
     publish();
     if (say.length) await speak(say);
   },
+  // The user tapped an answer under the operator's own question (null: they don't know).
+  'POST /reply': async ({ value }) => {
+    const { message } = state;
+    const say = agent.reply(state, value ?? null);
+    if (!message?.read) return;
+    const tapped =
+      value == null
+        ? "don't know"
+        : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
+    state.log.push({ who: 'user', text: `answer: ${tapped}` });
+    publish();
+    if (say.length) await speak(say);
+  },
   'POST /voice': ({ provider }) => {
     if (VOICES.includes(provider)) voice = provider;
     return { voice };
@@ -475,10 +504,8 @@ const server = createServer(async (req, res) => {
 
 // Retell connects when the operator starts a Retell call. Picking up answers the ringing call.
 attachRetell(server, {
-  onOpen: (line) =>
-    retellTurn(line, 0, () => (state.status === 'ringing' ? answerCall() : undefined)),
-  onTurn: (said, line, id) =>
-    retellTurn(line, id, () => (said ? handleQuestion({ text: said }) : undefined)),
+  onOpen: (line) => retellTurn(line, 0, () => (state.status === 'ringing' ? answerCall() : undefined)),
+  onTurn: (said, line, id) => retellTurn(line, id, () => (said ? handleQuestion({ text: said }) : undefined)),
   onClose: (line) => {
     if (retell?.line === line) retell = null;
   },

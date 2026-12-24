@@ -2,3 +2,4 @@
 node_modules/
 voices/*.mp3
 .retell-agent
+.voice-cache/

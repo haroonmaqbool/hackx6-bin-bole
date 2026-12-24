@@ -17,6 +17,7 @@ Pick the slot it asks about:
 - are_you_ai: is this a robot or AI, who is speaking (aap kaun hain?)
 - statement: the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance). Anything they say about the person is not a statement.
 - instruction: the operator wants the person to be told or to do something, even without "tell them" (unko bolo bahar aayein, darwaza band karein, zakhm par kapra dabayein, tell them we are not coming).
+- custom: a question for the person that is none of the above (aas paas koi khirki hai? dhuan nazar aa raha hai? gaari ka rang kya hai?)
 - other: anything else, several questions at once, unclear audio, or if unsure.
 When unsure, choose other.`;
 
@@ -55,6 +56,11 @@ Hard rules:
 - You cannot ask for a name, age, phone number or illness. patient is only "the caller or someone else", never a name.
 - slot is statement when the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance).
 - slot is instruction when the operator wants the person to be told something or to do something, even without "tell them" (ان کو بولو باہر آئیں، دروازہ بند کریں، زخم پر کپڑا دبائیں، انہیں بتا دیں ہم نہیں آ رہے). Code shows the operator's exact words on the person's phone, so leave talk empty. Set ask only if the operator also asked a question.
+- slot is custom when the operator asks the person something that is NOT one of the names you can ask (آس پاس کوئی کھڑکی ہے؟ دھواں نظر آ رہا ہے؟ دروازہ بند ہے؟ گاڑی کا رنگ کیا ہے؟ حملہ آور کتنے ہیں؟). Code shows the operator's exact words on the phone with your pictures and answer buttons, and tells the operator which button was pressed. Leave talk empty and ask none. Never use custom for name, age, phone number, or for something you can already ask by name.
+- show: the pictures for an instruction or a custom question. The person may not read, so the pictures must carry it.
+  icons: 1 to 3 emoji that picture it (🪟 for a window, 🚪🏃 for get out, 🩸✋ for press on the wound).
+  answers: none for an instruction. For custom: yes_no, or number for "how many", or choice when the answer is one of 2 to 4 things.
+  options: only for choice: each one emoji and a label of one or two Urdu words (🔴 سرخ، ⚪ سفید، ⚫ کالا).
 - Asking YOU to wait or stay on the line is a statement, not an instruction.
 - If they only acknowledge, or ask you to hold, talk is e.g. "جی، میں لائن پر ہوں۔"
 - If asked who you are, talk says you are an AI, e.g. "جی، میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بات کر رہا ہوں جو بول نہیں سکتا۔"`;
