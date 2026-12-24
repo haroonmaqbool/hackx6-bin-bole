@@ -1,200 +1,161 @@
-/* The rescuer and the flag (rescuer.js). The box around them needs: position, container-type: size. */
+/* The guide and the flag (rescuer.js). The box around them needs: position, container-type: size. */
+/* The exact pole anchor in the 1024 by 1536 drawing is (146, 1480). */
 .guide {
-  --height: calc(30cqh * var(--near, 1));
+  --height: calc(33cqh * var(--near, 1));
   position: absolute;
+  width: calc(var(--height) * 2 / 3);
   height: var(--height);
-  width: calc(var(--height) * 0.8);
-  transform: translate(-25%, -94%) scaleX(var(--side, 1)); /* 25%, 94%: the foot of the flag, in the drawing */
-  transform-origin: 25% 94%;
+  transform: translate(-14.2578125%, -96.35416667%) scaleX(var(--side, 1));
+  transform-origin: 14.2578125% 96.35416667%;
   pointer-events: none;
 }
 .rescuer {
+  display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 0.7px 0.65px #07142166);
+  filter: drop-shadow(0 1.1px 1.2px #07142150);
 }
-.rescuer .shade {
-  fill: #08182750;
-  filter: blur(2.4px);
-}
-.rescuer .bootleg,
-.rescuer .swing,
-.rescuer .fore,
-.rescuer .coat,
-.rescuer .staff,
-.rescuer .reach,
-.rescuer .cloth {
+.bb-step-l,
+.bb-step-r,
+.bb-upper,
+.bb-greeting {
   transform-box: view-box;
 }
-.rescuer .left {
-  transform-origin: 65px 103px;
+.bb-step-l {
+  transform-origin: 402px 1280px;
 }
-.rescuer .right {
-  transform-origin: 81px 103px;
+.bb-step-r {
+  transform-origin: 580px 1280px;
 }
-.rescuer .swing {
-  transform-origin: 91px 74px;
+.bb-upper {
+  transform-origin: 486px 1280px;
 }
-.rescuer .fore {
-  transform-origin: 99px 91px;
+.bb-greeting {
+  transform-origin: 837px 671px;
 }
-.rescuer .staff {
-  transform-origin: 30px 77px;
-}
-.rescuer .reach {
-  transform-origin: 63px 73px;
-}
-.rescuer .cloth {
-  transform-origin: 30px 20px;
-}
-.rescuer .coat {
-  transform-origin: 75px 104px;
-}
-
-/* The still photo and reduced-motion version both use the planted drawing. */
 @media (prefers-reduced-motion: no-preference) {
-  .walking .rescuer .left,
-  .walking .rescuer .right {
-    animation: bbStep 0.55s linear infinite;
+  .walking .bb-upper {
+    animation: bbTravel 0.275s ease-in-out infinite;
   }
-  .walking .rescuer .right {
+  .walking .bb-step-l,
+  .walking .bb-step-r {
+    animation: bbStride 0.55s linear infinite;
+  }
+  .walking .bb-step-r {
     animation-delay: -0.275s;
   }
-  .walking .rescuer .coat {
-    animation: bbRise 0.275s ease-in-out infinite;
+  .walking .bb-greeting {
+    animation: bbCarry 0.55s ease-in-out infinite;
   }
-  .walking .rescuer .swing {
-    animation: bbSwing 0.55s ease-in-out infinite;
+  .planted .bb-greeting {
+    animation: bbSalam 2.25s ease-in-out 0.24s;
   }
-  .walking .rescuer .fore {
-    transform: rotate(-22deg);
-  }
-  .walking .rescuer .reach {
-    transform: rotate(16deg);
-  }
-  .walking .rescuer .staff {
-    animation: bbCarry 0.275s ease-in-out infinite;
-  }
-  .walking .rescuer .cloth,
-  .planted .rescuer .cloth {
-    animation: bbBreeze 1.65s ease-in-out infinite alternate;
-  }
-  .planted .rescuer .staff {
-    animation: bbPlant 0.54s ease-in-out;
-  }
-  .planted .rescuer .reach {
-    animation: bbPress 0.54s ease-in-out;
-  }
-  .planted .rescuer .coat {
-    animation: bbSettle 0.62s ease-in-out;
-  }
-  .planted .rescuer .swing {
-    animation: bbRaise 2.1s ease-in-out 0.5s;
-  }
-  .planted .rescuer .fore {
-    animation: bbWave 2.1s ease-in-out 0.5s;
+  .guide.planted .bb-upper {
+    animation: bbArrival 0.38s ease-out;
   }
 }
-@keyframes bbStep {
+@keyframes bbTravel {
   0%,
   100% {
-    transform: rotate(-19deg);
-  }
-  24% {
-    transform: translateY(1px) rotate(0);
+    transform: translateY(-15px);
   }
   50% {
-    transform: rotate(19deg);
-  }
-  65% {
-    transform: translateY(-4px) rotate(14deg);
-  }
-  80% {
-    transform: translateY(-5px) rotate(-5deg);
+    transform: translateY(-29px);
   }
 }
-@keyframes bbSwing {
+@keyframes bbStride {
   0%,
   100% {
-    transform: rotate(-18deg);
+    transform: rotate(-11deg);
+  }
+  25% {
+    transform: translateY(2px) rotate(0deg);
   }
   50% {
-    transform: rotate(30deg);
+    transform: rotate(11deg);
   }
-}
-@keyframes bbRise {
-  50% {
-    transform: translateY(-2.6px);
+  75% {
+    transform: translateY(-27px) rotate(0deg);
   }
 }
 @keyframes bbCarry {
   0%,
   100% {
-    transform: translateY(-9px) rotate(-5deg);
+    transform: rotate(1deg);
   }
   50% {
-    transform: translateY(-11.6px) rotate(-4deg);
+    transform: rotate(7deg);
   }
 }
-@keyframes bbPlant {
+@keyframes bbArrival {
   0% {
-    transform: translateY(-9px) rotate(-5deg);
+    transform: translateY(-15px);
   }
-  43% {
-    transform: translateY(-19px) rotate(-2deg);
+  35% {
+    transform: translateY(-36px);
   }
-  82%,
+  76%,
   100% {
     transform: none;
   }
 }
-@keyframes bbPress {
-  0% {
-    transform: rotate(16deg);
-  }
-  43% {
-    transform: rotate(30deg);
-  }
-  82% {
-    transform: rotate(6deg);
-  }
+@keyframes bbSalam {
+  0%,
   100% {
     transform: none;
   }
-}
-@keyframes bbSettle {
-  36% {
-    transform: translateY(-2px);
-  }
+  14%,
+  43%,
   72% {
-    transform: translateY(3px) rotate(-3deg);
+    transform: rotate(-11deg);
+  }
+  28%,
+  57%,
+  86% {
+    transform: rotate(10deg);
   }
 }
-@keyframes bbRaise {
-  15%,
-  85% {
-    transform: rotate(-26deg);
-  }
+
+#ended .friend#farewell {
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 8px;
+  width: min(100%, 300px);
+  height: clamp(140px, 40dvh, 334px);
 }
-@keyframes bbWave {
-  15%,
-  38%,
-  61%,
-  84% {
-    transform: rotate(-129deg);
-  }
-  26.5%,
-  49.5%,
-  72.5% {
-    transform: rotate(-164deg);
-  }
+#farewell .rescuer {
+  width: 100%;
+  height: calc(100% - 26px);
+  min-height: 0;
+  object-fit: contain;
 }
-@keyframes bbBreeze {
-  from {
-    transform: skewY(-2deg) scaleX(0.96);
+#farewell .bb-portrait-note {
+  color: #cbd7db;
+  font:
+    600 12px/18px system-ui,
+    sans-serif;
+}
+.phone #ended {
+  overflow: auto;
+  justify-content: safe center;
+}
+.phone #ended > button {
+  flex-shrink: 0;
+}
+@media (max-height: 620px) {
+  .phone section#ended {
+    gap: 12px;
+    padding-block: 12px;
   }
-  to {
-    transform: skewY(2deg);
+  .phone #ended > button {
+    height: 64px;
+  }
+  .phone #ended > p {
+    font-size: 20px;
+    line-height: 1.85;
   }
 }
