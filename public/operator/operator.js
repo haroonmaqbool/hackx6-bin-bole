@@ -60,7 +60,10 @@ function acceptWithRetell(retell) {
   $('mic').classList.add('on');
   $('micState').textContent = 'Retell call: just speak';
   retellCall = window.startRetellCall(retell, {
-    onStatus: (status) => hint(status === 'live' ? 'Call connected. Just speak.' : `Call ${status}`),
+    onStatus: (status) => {
+      hint(status === 'live' ? 'Call connected. Just speak.' : `Call ${status}`);
+      if (status === 'live') applyAiVoice();
+    },
     onEnd: () => {
       retellCall = null;
       $('micState').textContent = 'Call ended';
@@ -116,7 +119,9 @@ $('mute').onclick = () => {
   if (retellCall) muted ? retellCall.mute() : retellCall.unmute();
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
-$('newCall').onclick = () => {
+// Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
+$('newCall').onclick = $('endCall').onclick = () => {
+  speaker.stop();
   retellCall?.end();
   post('/reset');
 };
@@ -258,6 +263,7 @@ function render(call) {
   renderTheirScreen(call);
   renderLog(call);
   $('approve').disabled = $('reject').disabled = call.status === 'idle';
+  $('endCall').hidden = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);
   renderPhoto(call);
@@ -271,4 +277,12 @@ async function fillChoices() {
 }
 
 fillChoices();
-connect({ state: render, say: (line) => speaker.say(line) });
+// A quiet desk: the AI's words still appear in the log, only the sound is skipped.
+// ponytail: transport.audioEl is the Retell SDK's own <audio>, not public API; recheck if the SDK updates.
+const applyAiVoice = () => {
+  if (!$('aiVoice').checked) speaker.stop();
+  const retellAudio = retellCall?.transport?.audioEl;
+  if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
+};
+$('aiVoice').onchange = applyAiVoice;
+connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });
