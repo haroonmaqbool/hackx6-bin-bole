@@ -77,7 +77,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 It opens on the real calls, the latest 100. "Sample data" shows made-up ones, labelled as such. Opening a session shows what the caller told and what was said. Places are rounded to about 1 km.
 
-The demo PIN opens this page, but not the operator accounts, the operators' names or what was said in a call: those need an operator's own sign-in.
+It shows every call, so the demo PIN does not open it: it needs an operator's own sign-in. Where no accounts are set up, such as on a laptop, the PIN is enough.
 
 **Change it:** `public/dashboard/admin.js` and `admin.css`.
 

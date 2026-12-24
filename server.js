@@ -919,8 +919,15 @@ const STAFF_CALLS = new Set([
   '/dashboard/operators',
   '/dashboard/operators/remove',
 ]);
-// The demo PIN opens the desk and the city view, but not these: they need an operator's own account, where accounts exist.
-const ACCOUNT_CALLS = new Set(['/dashboard/call', '/dashboard/operators', '/dashboard/operators/remove']);
+// The demo PIN opens the desk, but not the city view, which shows every call: that needs an operator's own account,
+// where accounts exist.
+const ACCOUNT_ONLY = new Set([
+  '/dashboard/admin.html',
+  '/dashboard/activity',
+  '/dashboard/call',
+  '/dashboard/operators',
+  '/dashboard/operators/remove',
+]);
 const forStaff = (pathname, searchParams) =>
   STAFF_PAGES.has(pathname) ||
   STAFF_CALLS.has(pathname) ||
@@ -967,7 +974,7 @@ const server = createServer(async (req, res) => {
       }
       return res.writeHead(302, { location: '/user.html', 'cache-control': 'no-store' }).end();
     }
-    const allowed = operator || (role === 'host' && !ACCOUNT_CALLS.has(pathname));
+    const allowed = operator || (role === 'host' && !ACCOUNT_ONLY.has(pathname));
     if (auth.required && !allowed && forStaff(pathname, searchParams)) {
       if (STAFF_PAGES.has(pathname))
         return res.writeHead(302, { location: `/login.html?next=${encodeURIComponent(pathname)}` }).end();
@@ -997,9 +1004,7 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
-      const rows = [...[...calls.values()].reverse().map(detail), ...history].map(summary);
-      // With only the PIN, nobody learns the operators' email addresses.
-      return json(200, auth.required && !operator ? rows.map((row) => ({ ...row, operator: null })) : rows);
+      return json(200, [...[...calls.values()].reverse().map(detail), ...history].map(summary));
     }
     // One call, still going or ended, with what the caller told and what was said.
     if (pathname === '/dashboard/call') {

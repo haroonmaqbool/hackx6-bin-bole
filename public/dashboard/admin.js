@@ -296,7 +296,7 @@ function showSession(r) {
   else glide($('record'));
 }
 
-// The demo PIN opens this page; accounts and what was said in a call need an operator's own sign-in.
+// The server asks for an operator's sign-in before this page. It may end while the page is open.
 const SIGN_IN = '<a href="/login.html?next=/dashboard/admin.html">Sign in as an operator</a>';
 
 // What the caller told, and every line of the call: the AI's, the operator's and the phone's.
@@ -504,6 +504,7 @@ let previous = '[]';
 async function refresh() {
   try {
     const response = await fetch('/dashboard/activity', { cache: 'no-store' });
+    if (response.status === 401) return location.reload(); // signed out: the server shows the sign-in instead
     if (!response.ok) throw Error('no activity');
     const text = await response.text();
     if (text === previous) return;

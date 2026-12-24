@@ -1,4 +1,4 @@
-// The demo PIN where operators have accounts: it opens the desk, but never the accounts or what was said in a call.
+// The demo PIN where operators have accounts: it opens the desk, but never the city view, the accounts or what was said in a call.
 // The keys are made up and the address cannot exist, so nothing reaches Supabase.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -44,10 +44,19 @@ const ask = (path, cookie, body) =>
   });
 const host = async () => (await ask('/pin', '', { pin: '0000' })).headers.get('set-cookie').split(';')[0];
 
-test('the PIN opens the desk and the city view without an account', async () => {
+test('the PIN opens the desk without an account', async () => {
   const cookie = await host();
-  for (const path of ['/operator.html', '/dashboard/admin.html', '/dashboard/activity', '/handover'])
-    assert.equal((await ask(path, cookie)).status, 200, path);
+  for (const path of ['/operator.html', '/handover']) assert.equal((await ask(path, cookie)).status, 200, path);
+});
+
+test('the PIN alone never opens the city view: it asks for an operator to sign in', async () => {
+  const cookie = await host();
+  const page = await ask('/dashboard/admin.html', cookie);
+  assert.equal(page.status, 302);
+  assert.equal(page.headers.get('location'), '/login.html?next=%2Fdashboard%2Fadmin.html');
+  assert.equal((await ask('/dashboard/activity', cookie)).status, 401);
+  const stranger = await ask('/dashboard/admin.html', '');
+  assert.equal(stranger.headers.get('location'), '/launch.html?next=%2Fdashboard%2Fadmin.html');
 });
 
 test('the PIN alone never reaches the accounts, or what was said in a call', async () => {
@@ -58,15 +67,15 @@ test('the PIN alone never reaches the accounts, or what was said in a call', asy
   assert.equal((await ask('/dashboard/call?id=x', cookie)).status, 401);
 });
 
-test('an operator needs no PIN, and only another operator sees their name on a call', async () => {
+test('an operator needs no PIN, and sees every call and who took it', async () => {
   const operator = `op=${auth.pass('desk@example.com')}`;
-  assert.equal((await ask('/operator.html', operator)).status, 200);
+  for (const path of ['/operator.html', '/dashboard/admin.html', '/dashboard/activity'])
+    assert.equal((await ask(path, operator)).status, 200, path);
   assert.equal((await ask('/dashboard/call?id=x', operator)).status, 404); // allowed, and there is no such call
   await ask('/start', `${operator}; phone=11111111-1111-4111-8111-111111111111`, { emergency_type: 'fire' });
   const ringing = async () => (await (await ask('/dashboard/activity', operator)).json())[0].status === 'ringing';
   for (let i = 0; i < 100 && !(await ringing()); i++) await new Promise((next) => setTimeout(next, 100));
   await ask('/accept', operator, {});
-  const nameFor = async (cookie) => (await (await ask('/dashboard/activity', cookie)).json())[0].operator;
-  assert.equal(await nameFor(operator), 'desk@example.com');
-  assert.equal(await nameFor(await host()), null);
+  const [call] = await (await ask('/dashboard/activity', operator)).json();
+  assert.equal(call.operator, 'desk@example.com');
 });
