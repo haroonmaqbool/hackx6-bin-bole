@@ -1,6 +1,11 @@
 // Everything the agent may state about an emergency: the questions, the allowed answers, and one
 // fixed Urdu sentence for each. The AI never writes a fact, so it cannot invent one.
 
+// What was sent cannot be used. The server answers 400: the sender's mistake, not a failure of ours.
+export class Refused extends Error {
+  status = 400;
+}
+
 export const EMERGENCIES = ['fire', 'medical', 'accident', 'violence'];
 
 // What the user can be asked with pictures, and the answers they can tap.

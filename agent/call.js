@@ -9,6 +9,7 @@ import {
   PRESSED,
   QUESTIONS,
   REPLIED,
+  Refused,
   UPDATE,
   URGENT,
   factLine,
@@ -87,8 +88,8 @@ export const canResolve = (state) => state.status === 'approved';
 export function nextQuestion(state) {
   const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
-  if (state.pending && open(state.pending)) return;
   const kind = state.facts.emergency_type;
+  if (state.pending && open(state.pending) && fits(state.pending, kind)) return;
   const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? []), ...state.plan];
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
   showOwn(state);
@@ -317,11 +318,19 @@ export function cleanShow(show, isQuestion) {
   return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
 }
 
-// The user tapped an answer under a question in words (null: they don't know).
+// May this answer be taken? question: the one the person was looking at. If another took its place while the
+// finger was on its way down, the tap is not an answer to that one.
+// An answer that comes after its time ran out (no signal) still counts, while nothing newer was asked.
+export const canReply = ({ message }, value, question) =>
+  !!message?.answers &&
+  (!message.read || (message.expired === true && value != null)) &&
+  (question === undefined || question === message.lines.at(-1));
+
+// The user tapped an answer under a question in words (null: they don't know, or time ran out if not tapped).
 // Returns what to tell the operator: which button was pressed. The answer is remembered with its question.
-export function reply(state, value) {
+export function reply(state, value, { tapped = false, question } = {}) {
+  if (!canReply(state, value, question)) return [];
   const message = state.message;
-  if (!message?.answers || message.read) return [];
   const mine = message.from === 'ai'; // nobody is waiting to hear about a question the AI asked by itself
   let say = mine ? [] : [LINES.noAnswer];
   if (value != null) {
@@ -332,12 +341,12 @@ export function reply(state, value) {
       pressed = message.options[value].label;
       line = REPLIED.choice(pressed);
     }
-    if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Error('bad reply');
+    if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Refused('bad reply');
     const told = ANSWERED(message.lines.at(-1), pressed);
     state.answers.push({ question: message.lines.at(-1), answer: pressed, line: told });
-    say = mine ? [UPDATE, told] : [line];
+    say = mine || message.expired ? [UPDATE, told] : [line];
   }
-  Object.assign(message, { read: true, answer: value });
+  Object.assign(message, { read: true, answer: value, expired: !tapped && value == null });
   nextQuestion(state);
   return onTheLine(state) ? say : [];
 }
@@ -347,8 +356,14 @@ export const recalled = (state, numbers) =>
   [...new Set(Array.isArray(numbers) ? numbers : [])].map((n) => state.answers[n - 1]?.line).filter(Boolean);
 
 // The user tapped the tick under the message. Returns what to tell the operator.
-export function readMessage(state) {
+// seen: the lines that were on the screen. One that arrived in the same moment was not seen, so it stays.
+export function readMessage(state, seen) {
   if (!state.message || state.message.read || state.message.answers) return [];
+  const unseen = Array.isArray(seen) ? state.message.lines.filter((line) => !seen.includes(line)) : [];
+  if (unseen.length) {
+    state.message.lines = unseen;
+    return [];
+  }
   state.message.read = true;
   nextQuestion(state);
   return onTheLine(state) ? [LINES.messageRead] : [];
@@ -378,7 +393,8 @@ export function answer(state, slot) {
 // The user tapped a picture. Returns what to say and whether it interrupts.
 export function tap(state, slot, value) {
   const allowed = slot === 'emergency_type' ? EMERGENCIES : QUESTIONS[slot];
-  if (!allowed?.includes(value)) throw new Error(`bad tap ${slot}=${value}`);
+  if (!allowed?.includes(value)) throw new Refused('bad tap');
+  if (slot !== 'emergency_type' && !fits(slot, state.facts.emergency_type)) throw new Refused('not in this emergency');
   const changed = state.facts[slot] !== value;
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
   state.facts[slot] = value;
@@ -399,7 +415,7 @@ const metres = (a, b) => {
 // GPS never moves a pin the user confirmed.
 export function setLocation(state, { lat, lng, accuracy, confirmed }) {
   const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-  if (!valid) throw new Error('bad location');
+  if (!valid) throw new Refused('bad location');
   const old = state.location;
   if (old?.confirmed && !confirmed) return [];
   state.location = {
@@ -491,8 +507,8 @@ export function cleanMarks(marks) {
 
 // The user sent a photo, with a flag where help is needed. Returns what to tell the operator.
 export function addPhoto(state, { id, x, y, marks, region, sees, match }) {
-  if (!mayPhotograph(state)) throw new Error('no photo now');
-  if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Error('bad flag');
+  if (!mayPhotograph(state)) throw new Refused('no photo now');
+  if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Refused('bad flag');
   state.photo = { id, x, y, marks: cleanMarks(marks) };
   // The outline is only a visual aid. Ignore malformed bounds without losing the original photo.
   if (region) {
@@ -552,8 +568,11 @@ export const ambulanceStart = ({ location: { lat, lng } }) => ({ lat: lat + 0.01
 // route: points along real roads. Without one, no ambulance is drawn, rather than one flying over houses.
 export function sendHelp(state, now, route) {
   if (!canSendHelp(state) || !(route?.length > 1)) return;
-  state.help = { from: route[0], route, startedAt: now, duration: 90000 };
+  const { lat, lng } = state.location;
+  state.help = { from: route[0], route, to: { lat, lng }, startedAt: now, duration: 90000 };
 }
+// The caller is no longer where help is going. Confirming the same spot changes nothing.
+export const helpIsOff = ({ help, location }) => !!help && metres(help.to, location) > MOVED_METRES;
 
 // The facts the AI may choose from, by slot name.
 export const confirmed = (state) =>

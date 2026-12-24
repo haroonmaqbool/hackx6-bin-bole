@@ -3,7 +3,7 @@
 const KINDS = {
   fire: 'Fire',
   medical: 'Medical emergency',
-  accident: 'Road accident',
+  accident: 'Accident',
   violence: 'Danger from a person',
 };
 const STATUS = {
@@ -242,8 +242,8 @@ const hangUp =
   };
 $('newCall').onclick = $('endCall').onclick = hangUp('/reset');
 $('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
-$('approve').onclick = () => post('/decision', { approve: true });
-$('reject').onclick = () => post('/decision', { approve: false });
+$('approve').onclick = () => post('/decision', { approve: true, id: current.id });
+$('reject').onclick = () => post('/decision', { approve: false, id: current.id });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
 $('voice').onchange = () => post('/voice', { provider: $('voice').value });
 
@@ -341,7 +341,9 @@ function renderTheirScreen({ status, screen, message }) {
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
   const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
   const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
-  $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
+  const unanswered = message?.expired ? 'No answer in time' : "They don't know";
+  const done = !message?.answers ? 'Message seen' : message.answer == null ? unanswered : 'Answered';
+  $('messageRead').textContent = unread ? waiting : message ? done : '';
   $('theySee').classList.toggle('unread', unread);
 }
 

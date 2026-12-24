@@ -87,7 +87,7 @@ function onFix({ coords: { latitude: lat, longitude: lng, accuracy } }) {
   if (settled || (pin && accuracy >= pin.accuracy)) return;
   pin = { lat, lng, accuracy };
   drawPin();
-  if (inCall()) post('/location', pin); // found after the call started: send it now
+  if (inCall()) deliver('/location', pin); // found after the call started: send it now
 }
 
 function stopFinding() {
@@ -104,7 +104,7 @@ function startListening(kind) {
   stopListening();
   if (needsSilence(kind)) return;
   alarmEars = listenForAlarm(() => {
-    post('/heard');
+    deliver('/heard');
     stopListening(); // once is enough: let go of the microphone
   });
 }
@@ -130,12 +130,12 @@ function confirmPin() {
   const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
   if (place) stopFinding();
   if (!editing) {
-    post('/start', { emergency_type: chosen, ...place }); // first: help must not wait for the microphone
+    deliver('/start', { emergency_type: chosen, ...place }); // first: help must not wait for the microphone
     return startListening(chosen);
   }
   editing = false;
   show('live');
-  if (place) post('/location', place);
+  if (place) deliver('/location', place);
 }
 
 function editPin() {
@@ -147,6 +147,7 @@ function editPin() {
 
 function cancel() {
   if (!editing) {
+    forgetUnsent(); // a call that could not be placed yet is no longer wanted
     silentMode.set(false);
     return show('pick');
   }
@@ -157,7 +158,7 @@ function cancel() {
 
 function tap(slot, value) {
   buzz(80);
-  post('/tap', { slot, value });
+  deliver('/tap', { slot, value }, { key: `answer ${slot}` });
 }
 
 const sight = makeSight();
@@ -174,7 +175,7 @@ const camera = makeCamera({
     if (region) place.set('region', JSON.stringify(region));
     if (sees) place.set('sees', sees);
     if (sees) place.set('match', Math.min(99, Math.round(match * 100))); // never 100%: it is still a guess
-    fetch(`/photo?${place}`, { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg });
+    deliver(`/photo?${place}`, jpeg, { key: '/photo', type: 'image/jpeg' });
   },
 });
 
@@ -312,6 +313,7 @@ function renderCall() {
 
 function renderIdle(lastCall) {
   if (lastCall.status !== 'idle') {
+    forgetUnsent();
     camera.close();
     stopFinding();
     stopListening();
@@ -333,7 +335,7 @@ function renderIdle(lastCall) {
 function ask(slot) {
   showQuestion($('overlay'), slot, questions[slot], {
     onAnswer: (value) => tap(slot, value),
-    onSkip: () => post('/skip', { slot }),
+    onSkip: () => deliver('/skip', { slot }, { key: `answer ${slot}` }),
   });
   buzz([120, 90, 120]); // enough to notice, not enough to startle
 }
@@ -358,6 +360,8 @@ const listen = () => {
   events?.close();
   events = connect({ state: render, say: showSpeaking }, 'user');
 };
+
+onSignalBack = listen;
 
 // Any touch during the call, on any part of the screen, tells the operator someone is there.
 const TOUCH_EVERY_MS = 1000;

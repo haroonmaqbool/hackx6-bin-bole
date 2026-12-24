@@ -1,0 +1,271 @@
+// Two things at the same moment, a phone with a bad signal, and requests that make no sense.
+// Each case has a server of its own, with made-up services (fake-services.js).
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import * as agent from '../agent/index.js';
+import { roadRoute } from '../road-route.js';
+import { callWith, fire } from './helpers.js';
+
+const HOME = { lat: 31.47, lng: 74.41 };
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function withServer(use, env = {}) {
+  const probe = createServer().listen(0);
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, 'close');
+  const clips = mkdtempSync(join(tmpdir(), 'bin-bole-test-'));
+  const { PATH, SystemRoot } = process.env;
+  const server = spawn(process.execPath, ['--import', new URL('fake-services.js', import.meta.url).href, 'server.js'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: {
+      ...{ PATH, SystemRoot, PORT: port, VOICE: 'azure', VOICE_CACHE: clips },
+      ...{ AZURE_SPEECH_KEY: 'none', AZURE_SPEECH_REGION: 'test.invalid' },
+      ...env,
+    },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const stopped = once(server, 'exit');
+  try {
+    await Promise.race([once(server.stdout, 'data'), stopped.then(() => assert.fail('the server did not start'))]);
+    server.stdout.resume();
+    await use(`http://localhost:${port}`);
+  } finally {
+    server.kill();
+    await stopped;
+    rmSync(clips, { recursive: true, force: true });
+  }
+}
+
+const sendTo =
+  (address, headers = {}) =>
+  (path, body = {}) =>
+    fetch(address + path, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+// Everything a page is sent, in order.
+async function open(address, query = '', headers = {}) {
+  const stop = new AbortController();
+  const { body } = await fetch(`${address}/events${query}`, { signal: stop.signal, headers });
+  const events = [];
+  const reading = (async () => {
+    let text = '';
+    for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+      const parts = (text + chunk).split('\n\n');
+      text = parts.pop();
+      for (const part of parts) {
+        const [, name, data] = part.match(/^event: (\w+)\ndata: (.*)$/s);
+        events.push({ name, data: JSON.parse(data) });
+      }
+    }
+  })().catch(() => {});
+  while (!events.length) await sleep(5);
+  return { events, close: () => (stop.abort(), reading) };
+}
+async function stateOf(address) {
+  const page = await open(address);
+  await page.close();
+  return page.events[0].data;
+}
+
+// A call that was picked up: the caller's phone, the desk, and the call as the desk sees it.
+async function pickedUp(address, start) {
+  const { phone } = await (await fetch(`${address}/config`)).json();
+  const caller = sendTo(address, { 'x-phone': phone });
+  const desk = sendTo(address);
+  await caller('/start', { emergency_type: 'fire', ...HOME, ...start });
+  await desk('/accept');
+  return { caller, desk, state: () => stateOf(address) };
+}
+
+const together = { concurrency: 4 };
+describe('at the same moment', together, () => {
+  test('an answer counts only for the question that was on the screen', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address);
+      await desk('/ask', { text: 'kya dhuan bhar raha hai?' });
+      const [question] = (await state()).message.lines;
+      await desk('/ask', { text: 'kya wahan cylinder para hai?' });
+      await caller('/reply', { value: 'yes', question });
+      const { answers, message } = await state();
+      assert.deepEqual(answers, []);
+      assert.equal(message.read, false);
+      await caller('/reply', { value: 'yes', question: message.lines.at(-1) });
+      assert.equal((await state()).answers.length, 1);
+    }));
+
+  test('the newest news is heard last, however slow the voice was with the old', () =>
+    withServer(
+      async (address) => {
+        const { caller } = await pickedUp(address);
+        const desk = await open(address);
+        const old = caller('/tap', { slot: 'breathing', value: 'no' });
+        await sleep(100);
+        await Promise.all([old, caller('/tap', { slot: 'breathing', value: 'yes' })]);
+        await sleep(50);
+        await desk.close();
+        const heard = desk.events.filter(({ name }) => name === 'say').map(({ data }) => data.text);
+        assert.ok(heard.some((text) => text.includes(agent.FACT.breathing.no)));
+        assert.ok(heard.at(-1).includes(agent.FACT.breathing.yes), heard.at(-1));
+      },
+      { SLOW_VOICE: agent.FACT.breathing.no },
+    ));
+
+  test('two urgent lines are both heard', () =>
+    withServer(
+      async (address) => {
+        const { caller } = await pickedUp(address);
+        const desk = await open(address);
+        const first = caller('/tap', { slot: 'breathing', value: 'no' });
+        await sleep(100);
+        await Promise.all([first, caller('/tap', { slot: 'conscious', value: 'no' })]);
+        await sleep(50);
+        await desk.close();
+        const heard = desk.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+        assert.equal(heard.length, 2);
+        assert.deepEqual([heard[0].urgent, heard[1].urgent], [true, false]); // the second does not cut off the first
+      },
+      { SLOW_VOICE: agent.FACT.breathing.no },
+    ));
+
+  test('a decision for a call that ended does not decide the next one', () =>
+    withServer(async (address) => {
+      const { desk, state } = await pickedUp(address);
+      const { id } = await state();
+      await sendTo(address)('/start', { emergency_type: 'violence' });
+      await desk('/reset', { id });
+      await desk('/accept');
+      await desk('/decision', { approve: true, id });
+      assert.equal((await desk('/decision', {})).status, 400); // and no choice is not a rejection
+      assert.equal((await state()).status, 'active');
+    }));
+});
+
+describe('time and place', together, () => {
+  test('a question behind a message is not counted as unanswered', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address);
+      await desk('/ask', { text: 'koi zakhmi hai?' });
+      await desk('/ask', { text: 'kya dhuan bhar raha hai?' });
+      const { lines } = (await state()).message;
+      await sleep(1300); // the time for one answer is over
+      let now = await state();
+      assert.deepEqual([now.missed, now.contact, now.pending], [1, 'here', 'injured']);
+      assert.equal(now.message.expired, true);
+      // The answer was on its way when the time ran out: it still counts.
+      await caller('/reply', { value: 'yes', question: lines.at(-1) });
+      now = await state();
+      assert.equal(now.answers.length, 1);
+    }));
+
+  test('confirming the same spot leaves the ambulance on its way, and a better GPS fix brings it along', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address, { accuracy: 3000 });
+      await desk('/decision', { approve: true });
+      await sleep(100);
+      const { startedAt } = (await state()).help;
+      const better = { lat: 31.49, lng: 74.43 };
+      await caller('/location', { ...better, accuracy: 10 });
+      await sleep(100);
+      const { help } = await state();
+      assert.deepEqual(help.route.at(-1), better);
+      assert.ok(help.startedAt > startedAt);
+      await caller('/location', { ...better, confirmed: true });
+      await sleep(100);
+      assert.equal((await state()).help.startedAt, help.startedAt);
+    }));
+
+  test('requests that make no sense are refused, and change nothing', () =>
+    withServer(async (address) => {
+      const { caller, state } = await pickedUp(address);
+      const before = await state();
+      for (const path of ['/start', '/tap', '/location', '/decision', '/reply', '/ask', '/login'])
+        for (const body of ['null', '[]', '7', '{'])
+          assert.equal((await caller(path, body)).status, 400, `${path} ${body}`);
+      assert.equal((await caller('/tap', { slot: 'weapon', value: 'gun' })).status, 400); // in a fire
+      assert.equal((await caller('/ask', { text: 'a'.repeat(50000) })).status, 400);
+      const { facts, log, status } = await state();
+      assert.deepEqual([facts, log.length, status], [before.facts, before.log.length, 'active']);
+    }));
+
+  test('a photo without a flag is refused', () =>
+    withServer(async (address) => {
+      const { state } = await pickedUp(address);
+      const phone = (await (await fetch(`${address}/config`)).json()).phone;
+      await sendTo(address, { 'x-phone': phone })('/start', { emergency_type: 'accident' });
+      const body = Buffer.from('ffd8ff00', 'hex');
+      const send = (flag) => fetch(`${address}/photo${flag}`, { method: 'POST', headers: { 'x-phone': phone }, body });
+      assert.equal((await send('?x=&y=')).status, 400);
+      assert.equal((await send('?x=0&y=0')).status, 200); // a corner is a place
+      assert.equal((await state()).photo, null); // it is the other caller's
+    }));
+});
+
+test('a tick counts only for the instructions that were on the screen', () => {
+  const state = callWith({ ...fire });
+  agent.passOn(state, 'one');
+  agent.passOn(state, 'two');
+  assert.deepEqual(agent.readMessage(state, ['one']), []);
+  assert.deepEqual([state.message.lines, state.message.read], [['two'], false]);
+  assert.deepEqual(agent.readMessage(state, ['two']), [agent.LINES.messageRead]);
+});
+
+test('drowning is not called a road accident', () =>
+  assert.equal(
+    agent.handover(callWith({ emergency_type: 'accident', accident_kind: 'drowning' }), 0).title,
+    'Accident',
+  ));
+
+test('a route that ends far from the caller is no route', async (t) => {
+  const answer = (...ends) =>
+    t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({ routes: [{ distance: 0, geometry: { coordinates: ends } }] }),
+    );
+  answer([66.5, 25], [66.5, 25]);
+  assert.equal(await roadRoute({ lat: 24.01, lng: 66 }, { lat: 24, lng: 66 }), null);
+  answer([74.39, 31.48], [74.4103, 31.4702]);
+  assert.equal((await roadRoute({ lat: 31.48, lng: 74.39 }, HOME)).length, 2);
+});
+
+// The phone's own code, with a signal that comes and goes.
+test('what was tapped without a signal arrives when it is back: only the newest, and nothing after the call', async () => {
+  let signal = false;
+  const arrived = [];
+  const page = {
+    document: { getElementById: () => null, body: { classList: { add() {}, remove() {} } } },
+    setTimeout: (act) => setTimeout(act, 10),
+    AbortSignal,
+    fetch: async (path, { body }) => {
+      if (!signal) throw new TypeError('Failed to fetch');
+      arrived.push([path, JSON.parse(body)]);
+    },
+  };
+  vm.createContext(page);
+  vm.runInContext(readFileSync(new URL('../public/shared/shared.js', import.meta.url), 'utf8'), page);
+  page.deliver('/start', { emergency_type: 'fire' });
+  page.deliver('/tap', { value: 'no' }, { key: 'answer breathing' });
+  page.deliver('/tap', { value: 'yes' }, { key: 'answer breathing' });
+  await sleep(40);
+  signal = true;
+  await sleep(60);
+  assert.deepEqual(arrived.sort(), [
+    ['/start', { emergency_type: 'fire' }],
+    ['/tap', { value: 'yes' }],
+  ]);
+  signal = false;
+  page.deliver('/tap', { value: 'no' }, { key: 'answer breathing' });
+  await sleep(20);
+  vm.runInContext('forgetUnsent()', page);
+  signal = true;
+  await sleep(60);
+  assert.equal(arrived.length, 2);
+});

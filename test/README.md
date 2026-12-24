@@ -11,4 +11,6 @@ Run `npm test`. One file for each part of `agent/`.
 | `alarm.test.js` | The phone hears a smoke alarm's beeps, and not other sounds |
 | `server.test.js` | Nobody is asked or answered before the operator picks up or after the call ends. Two callers at once never mix or end each other's call |
 | `voice-service.test.js` | A busy voice service: at most three clips asked for at once, and no line is lost |
+| `edge-cases.test.js` | Two things at the same moment, a phone with a bad signal, and requests that make no sense |
+| `fake-services.js` | Made-up voice and road services for `edge-cases.test.js` |
 | `helpers.js` | Sets up a call for a test |
