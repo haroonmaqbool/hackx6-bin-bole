@@ -120,6 +120,38 @@ nav .icon {
 [data-view='map'] #coverage #cityMap {
   height: max(320px, calc(100dvh - 268px));
 }
+/* Operator accounts: a screen of its own, never part of the overview. */
+#operators,
+[data-view='operators'] :is(#figures, #reports, #places, #caption, header .controls) {
+  display: none;
+}
+[data-view='operators'] #operators {
+  display: block;
+}
+#addOperator {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+#addOperator input {
+  flex: 1 1 220px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #b9c5d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+#operators .note {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--mute);
+}
+#people .confirm {
+  border-color: var(--stop);
+  color: var(--stop);
+}
 .city section,
 #figures {
   background: var(--panel);
@@ -615,7 +647,7 @@ section > .map:not(.leaflet-dragging) {
   background: #101d3a8c;
 }
 #detail {
-  width: min(420px, 92vw);
+  width: min(520px, 92vw);
   padding: 20px;
 }
 #detail h2 {
@@ -648,6 +680,46 @@ section > .map:not(.leaflet-dragging) {
   width: 100%;
   margin-top: 8px;
   justify-content: space-between;
+}
+/* What the caller told, and the call line by line. */
+#said {
+  color: var(--mute);
+}
+#said h3 {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+#said dl {
+  margin: 6px 0 0;
+}
+.said {
+  max-height: 40dvh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+}
+.said li {
+  padding: 7px 0;
+  border-top: 1px solid var(--hair);
+  font-size: 14px;
+}
+.said b {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+}
+.said .gate b {
+  color: var(--stop);
+}
+.said span {
+  display: block;
+}
+.said span:dir(rtl) {
+  font-family: var(--urdu);
+  line-height: 2.1;
 }
 dialog.wideMap {
   width: 96vw;
