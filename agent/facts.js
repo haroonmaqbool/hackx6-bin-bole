@@ -58,9 +58,9 @@ export const toSlot = (name) => (SLOTS.includes(name) ? name : 'other');
 // Warm in how it speaks, plain in what it states: kind words never describe the emergency or how the
 // person feels, because nobody tapped that.
 export const LINES = {
-  intro:
-    'السلام علیکم، یہ ایمرجنسی کال ہے۔ میں ایک اے آئی ہوں اور ایک ایسے شخص کی طرف سے بول رہا ہوں جو خود بول نہیں سکتا۔',
-  plea: 'انہیں فوراً مدد چاہیے، براہ کرم جلدی کیجیے۔ آپ جو بھی پوچھیں گے، میں ان سے پوچھ کر بتاؤں گا۔',
+  // Short: an operator decides in the first seconds whether to stay on the line.
+  intro: 'السلام علیکم، ایمرجنسی کال ہے۔ میں اے آئی ہوں، ایک ایسے شخص کی طرف سے بول رہا ہوں جو بول نہیں سکتا۔',
+  plea: 'براہ کرم مدد بھیجیے۔ آپ پوچھیے، میں ان سے پوچھ کر بتاتا ہوں۔',
   location: 'ان کا مقام نقشے پر بھیج دیا گیا ہے۔',
   locationGps: 'ان کے فون کا مقام نقشے پر بھیج دیا گیا ہے۔ انہوں نے ابھی اس کی تصدیق نہیں کی۔',
   locationMoved: 'انہوں نے نقشے پر اپنا مقام درست کیا ہے۔ براہ کرم نیا مقام دیکھیں۔',
@@ -81,11 +81,11 @@ export const LINES = {
   // The phone is disconnected, so nothing can be on its screen yet. The question waits (server.js).
   offline: 'ان کے فون سے رابطہ ابھی ٹوٹا ہوا ہے۔ رابطہ بحال ہوتے ہی آپ کی بات ان کے فون پر آ جائے گی۔',
   photoPlain: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ انہوں نے اس میں کوئی خاص جگہ نہیں دکھائی۔',
-  repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
+  repeat: 'معذرت، آواز صاف نہیں آئی۔ دوبارہ کہیے۔',
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
   // What the phone itself measured. Never what the AI thinks it means.
-  quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
-  touching: 'انہوں نے ابھی فون کو چھوا ہے۔',
+  quiet: 'وہ کچھ دیر سے جواب نہیں دے رہے۔',
+  touching: 'وہ فون پر واپس آ گئے ہیں۔',
   phoneLost: 'ان کے فون سے رابطہ ٹوٹ گیا ہے۔',
   phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',
   alarm: 'ان کے فون کو الارم جیسی آواز سنائی دے رہی ہے۔ اس کی تصدیق نہیں ہوئی۔',
@@ -121,7 +121,7 @@ export const PRESSED = { yes: 'ہاں', no: 'نہیں', number: COUNTED };
 // A question that was on the phone in words, told with its answer when the operator has not just asked it:
 // the AI's own question, or an answer the operator is asking about again. The question is quoted as it was
 // shown, so the operator hears exactly what the person answered.
-export const ANSWERED = (question, answer) => `ان سے پوچھا گیا: ${question} ان کا جواب: ${answer}۔`;
+export const ANSWERED = (question, answer) => `میں نے پوچھا: ${question} جواب ملا: ${answer}۔`;
 
 // What the agent says about itself and about the call, when the operator talks to it rather than asks about
 // the emergency. The AI picks one by name and never writes them, so each is true of every call and is ready
@@ -141,7 +141,7 @@ export const SAY = {
 };
 
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
-export const UPDATE = 'ابھی پتا چلا ہے۔';
+export const UPDATE = 'ایک اور بات۔';
 export const URGENT = 'براہ کرم فوراً سنیے۔';
 
 export const FACT = {

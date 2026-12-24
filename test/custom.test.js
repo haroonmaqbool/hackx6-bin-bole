@@ -33,6 +33,7 @@ test('only pictures and short labels get through from the AI', () => {
   ]);
   assert.deepEqual(cleanShow(null, true), { icons: [], answers: 'yes_no', options: [] });
   assert.deepEqual(cleanShow({ icons: ['door'], answers: 'yes_no' }, false), { icons: ['door'] }); // an instruction has no answers
+  assert.deepEqual(cleanShow({ icons: ['🚪', '📅'] }, false), { icons: ['door'] }); // an emoji only where the library draws it
 });
 
 test('the operator hears which button was pressed, once, and nothing before it', () => {

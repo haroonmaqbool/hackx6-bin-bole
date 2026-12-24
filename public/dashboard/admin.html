@@ -20,6 +20,7 @@
         <a href="#/reports"><i data-symbol="bars"></i>Reports</a>
         <a href="#/map"><i data-symbol="map"></i>Map</a>
         <a href="#/sessions"><i data-symbol="rows"></i>Sessions</a>
+        <a href="#/operators"><i data-symbol="people"></i>Operators</a>
       </nav>
       <nav class="screens" aria-label="Other screens">
         <a href="/launch.html"><i data-icon="phoneInHand"></i>Phone code</a>
@@ -36,7 +37,7 @@
         </div>
         <div class="controls">
           <div class="source" role="group" aria-label="Data shown">
-            <button id="sample">Sample data</button><button id="actual">Demo activity</button>
+            <button id="actual">Real calls</button><button id="sample">Sample data</button>
           </div>
           <select id="period" aria-label="Reporting period">
             <option value="1">Last 24 hours</option>
@@ -94,6 +95,7 @@
                 <option value="rejected">Declined</option>
                 <option value="ended">Ended</option>
               </select>
+              <select aria-label="Filter by operator" id="who" hidden></select>
               <button class="plain" id="download"><i data-symbol="download"></i>Export CSV</button>
             </div>
           </div>
@@ -105,6 +107,7 @@
                   <th>Started</th>
                   <th class="number">Answered in</th>
                   <th class="number">Flags</th>
+                  <th>Operator</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -118,6 +121,36 @@
           </div>
         </section>
       </div>
+      <section id="operators">
+        <div class="heading"><h2>Operator accounts</h2></div>
+        <div class="scroll">
+          <table id="people">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Added</th>
+                <th>Last signed in</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <form id="addOperator">
+          <input name="email" type="email" required placeholder="Email" aria-label="Email" autocomplete="off" />
+          <input
+            name="password"
+            type="password"
+            required
+            minlength="8"
+            placeholder="Password, 8 characters or more"
+            aria-label="Password"
+            autocomplete="new-password"
+          />
+          <button class="plain">Add operator</button>
+        </form>
+        <p class="note">The account works at once, with no invite email. Give the password to the operator yourself.</p>
+      </section>
       <footer>
         Training dashboard. Locations are approximate, and approval records a decision only: nothing is dispatched.
       </footer>

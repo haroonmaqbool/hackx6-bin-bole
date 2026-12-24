@@ -25,8 +25,12 @@ export function operatorOf(cookies, now = Date.now()) {
   const want = Buffer.from(sign(body));
   if (mac.length !== want.length || !timingSafeEqual(Buffer.from(mac), want)) return null;
   const { email, until } = JSON.parse(Buffer.from(body, 'base64url'));
-  return until > now ? email : null;
+  return until > now && (!known || known.has(email)) ? email : null;
 }
+
+// Who has an account now, as Supabase has it, so a removed operator's pass stops working at once, not hours later.
+// null until the first list (operators, below): until then, or with Supabase out of reach, the signed pass is enough.
+let known = null;
 
 // Supabase checks the password. The email on success, null on a wrong email or password.
 export async function signIn(email, password) {
@@ -38,7 +42,9 @@ export async function signIn(email, password) {
   });
   if (r.status === 400 || r.status === 401) return null;
   if (!r.ok) throw Error(`sign-in: ${r.status}`);
-  return (await r.json()).user?.email ?? null;
+  const who = (await r.json()).user?.email ?? null;
+  if (who) known?.add(who); // an account made in Supabase's own dashboard
+  return who;
 }
 
 // An invited operator opens the emailed link, which carries a one-time token, and chooses a password.
@@ -52,5 +58,57 @@ export async function choosePassword(token, password) {
   });
   if (r.status === 401 || r.status === 403) return null;
   if (!r.ok) throw Error((await r.json().catch(() => ({}))).msg ?? `password: ${r.status}`);
-  return (await r.json()).email ?? null;
+  const who = (await r.json()).email ?? null;
+  if (who) known?.add(who);
+  return who;
+}
+
+// --- Operator accounts, with the secret key. A new account works at once: no invite email.
+const refused = (message) => Object.assign(Error(message), { status: 400 }); // the asker's mistake, not ours
+async function accounts(path, init = {}) {
+  if (!required) throw refused('Sign-in is not set up here.');
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users${path}`, {
+    ...init,
+    headers: {
+      apikey: SUPABASE_SECRET_KEY,
+      authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+      'content-type': 'application/json',
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  const body = await r.json().catch(() => ({}));
+  const why = body.msg ?? body.message ?? `accounts: ${r.status}`;
+  if (!r.ok) throw [400, 404, 422].includes(r.status) ? refused(why) : Error(why); // such as an email already in use
+  return body;
+}
+const brief = ({ id, email, created_at, last_sign_in_at }) => ({
+  id,
+  email,
+  createdAt: created_at,
+  lastSignIn: last_sign_in_at ?? null,
+});
+
+export async function operators() {
+  const { users } = await accounts('?per_page=1000');
+  known = new Set(users.map((u) => u.email));
+  return users.map(brief).sort((a, b) => a.email.localeCompare(b.email));
+}
+
+export async function addOperator(email, password) {
+  const user = await accounts('', {
+    method: 'POST',
+    body: JSON.stringify({ email: String(email ?? '').trim(), password: String(password ?? ''), email_confirm: true }),
+  });
+  known?.add(user.email);
+  return brief(user);
+}
+
+// by: who is asking. Nobody removes their own account, so the last one signed in always stays.
+export async function removeOperator(id, by) {
+  if (!/^[\w-]{36}$/.test(id ?? '')) throw refused('No such operator.');
+  const { email } = await accounts(`/${id}`);
+  if (email === by) throw refused('You cannot remove your own account.');
+  await accounts(`/${id}`, { method: 'DELETE' });
+  known?.delete(email);
+  return { removed: email };
 }

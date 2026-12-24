@@ -5,7 +5,7 @@
 // because a door slammed.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
 // the pitch stays the same. 1 is the voice as recorded.
-const PACE = 1.12;
+const PACE = 1; // as recorded: faster sounded rushed
 const speaker = {
   queue: [],
   playing: null,

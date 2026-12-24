@@ -10,7 +10,6 @@ const openedAt = Date.now();
 
 const isOpen = (r) => ['preparing', 'ringing', 'active'].includes(r.status);
 const isDecided = (r) => ['approved', 'resolved', 'rejected'].includes(r.status);
-const wasApproved = (r) => ['approved', 'resolved'].includes(r.status); // resolved: the approved help arrived
 const answerTime = (r) => (r.answeredAt ? r.answeredAt - r.startedAt : null);
 
 const timeText = (t, options) => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', ...options });
@@ -21,6 +20,9 @@ const secondsText = (ms) => (ms == null ? 'No data' : `${Math.round(ms / SECOND)
 const share = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : 'No data');
 const kindLabel = (type) => `<span class="kind" style="--type:${colors[type]}">${icon(type)}${names[type][0]}</span>`;
 const stateLabel = (status) => `<span class="state ${status}">${statusLabel[status]}</span>`;
+// As in shared.js, which this page cannot load: both define $ and post.
+const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const who = (r) => (r.operator ? `<span title="${escapeHtml(r.operator)}">${escapeHtml(r.operator.split('@')[0])}</span>` : '—');
 
 function median(values) {
   if (!values.length) return null;
@@ -69,8 +71,7 @@ function sampleReports() {
 
 const sampleRows = sampleReports();
 let live = [];
-let sample = true;
-let chosen = false; // the person picked a source, so new demo calls no longer switch it
+let sample = false; // the real calls first; the made-up ones only when asked for
 let category = ''; // the emergency picked under the map
 let page = 0;
 let view = 'overview'; // which screen the menu opened
@@ -100,13 +101,23 @@ function render({ animate = true } = {}) {
   $('actual').setAttribute('aria-pressed', !sample);
   $('caption').textContent = sample
     ? 'Lahore. Sample data, made up for this demo.'
-    : 'Lahore. Demo calls since the server started, 100 at most.';
+    : 'Lahore. Calls made on Bin Bole, the latest 100.';
   // Only play chart entrances for deliberate changes, never on a background refresh.
   $('reports').classList.toggle('reveal', animate);
   renderFigures(before, days === 1 ? '24 hours' : `${days} days`);
   renderPlot(period, days);
   renderTypes();
+  listOperators();
   filter({ animate });
+}
+
+// The operators who answered calls in the period, to show only one's sessions. Hidden when there are none.
+function listOperators() {
+  const wanted = $('who').value;
+  const people = [...new Set(records.map((r) => r.operator).filter(Boolean))].sort();
+  $('who').innerHTML = `<option value="">All operators</option>${people.map((p) => `<option>${escapeHtml(p)}</option>`).join('')}`;
+  $('who').value = people.includes(wanted) ? wanted : '';
+  $('who').hidden = !people.length;
 }
 
 function renderFigures(before, length) {
@@ -223,7 +234,8 @@ function renderTypes() {
 function filter({ animate = true } = {}) {
   const wanted = $('filter').value;
   const passes = { '': () => true, open: isOpen, flags: (r) => r.flags > 0 }[wanted] ?? ((r) => r.status === wanted);
-  visible = records.filter(passes);
+  const operator = $('who').value;
+  visible = records.filter((r) => passes(r) && (!operator || r.operator === operator));
   page = 0;
   renderList(animate);
   renderMap(animate);
@@ -237,13 +249,13 @@ function renderList(animate = false) {
     .map(
       (r) => `<tr><td><button aria-label="Open ${names[r.type][0]}, ${momentText(r.startedAt)}">${kindLabel(r.type)}</button></td>
         <td>${momentText(r.startedAt)}</td><td class="number">${r.answeredAt ? secondsText(answerTime(r)) : 'Not yet'}</td>
-        <td class="number">${r.flags || ''}</td><td>${stateLabel(r.status)}</td></tr>`,
+        <td class="number">${r.flags || ''}</td><td>${who(r)}</td><td>${stateLabel(r.status)}</td></tr>`,
     )
     .join('');
   [...body.rows].forEach((row, i) => (row.onclick = () => showSession(rows[i])));
   if (!rows.length) {
     const why = sample || live.length ? 'No sessions match. Try a longer period or another filter.' : 'No calls yet. Start one from the caller phone and it appears here.';
-    body.innerHTML = `<tr><td colspan="5">${why}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6">${why}</td></tr>`;
   }
   if (animate) glide(body, { y: 4, duration: 240 });
   $('range').textContent = rows.length ? `${from + 1} to ${from + rows.length} of ${visible.length}` : '';
@@ -257,13 +269,17 @@ function showSession(r) {
     ['Session', r.id.slice(0, 8)],
     ['Started', `${momentText(r.startedAt)} PKT`],
     ['Answered in', r.answeredAt ? secondsText(answerTime(r)) : 'Not yet'],
+    ...(r.endedAt ? [['Ended', `${momentText(r.endedAt)} PKT`]] : []),
+    ['Operator', r.operator ? escapeHtml(r.operator) : '—'],
     ['People flagged', r.flags],
     ['Status', stateLabel(r.status)],
   ];
   $('record').innerHTML = `<h2>${kindLabel(r.type)}</h2>
     <dl>${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
     <div class="controls">${r.point ? '<button class="plain" id="focusMap">Show on map</button>' : ''}
-    ${!sample && isOpen(r) ? '<a class="plain" href="/operator.html">Open operator desk</a>' : ''}</div>`;
+    ${!sample && isOpen(r) ? '<a class="plain" href="/operator.html">Open operator desk</a>' : ''}</div>
+    ${sample ? '' : `<div id="said" data-id="${escapeHtml(r.id)}">Loading what was said…</div>`}`;
+  if (!sample) showSaid(r.id);
   if (r.point)
     $('focusMap').onclick = () => {
       $('detail').close();
@@ -280,14 +296,40 @@ function showSession(r) {
   else glide($('record'));
 }
 
+// The demo PIN opens this page; accounts and what was said in a call need an operator's own sign-in.
+const SIGN_IN = '<a href="/login.html?next=/dashboard/admin.html">Sign in as an operator</a>';
+
+// What the caller told, and every line of the call: the AI's, the operator's and the phone's.
+const SPEAKER = { ai: 'AI voice', operator: 'Operator', user: 'Caller', gate: 'Stopped by the safety check' };
+const slotName = (slot) => slot[0].toUpperCase() + slot.slice(1).replace(/_/g, ' ');
+async function showSaid(id) {
+  const response = await fetch(`/dashboard/call?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).catch(() => null);
+  const call = response?.ok ? await response.json() : null;
+  const box = $('said');
+  if (box?.dataset.id !== id) return; // another session was opened meanwhile
+  if (response?.status === 401) return (box.innerHTML = `${SIGN_IN} to read what was said.`);
+  if (!call) return (box.textContent = 'The details of this call are not kept.');
+  const told = Object.entries(call.facts).filter(([slot]) => slot !== 'emergency_type');
+  const answer = (value) => escapeHtml(typeof value === 'object' ? JSON.stringify(value) : value);
+  box.innerHTML = `${
+    told.length
+      ? `<h3>What the caller told</h3><dl>${told.map(([slot, value]) => `<div><dt>${escapeHtml(slotName(slot))}</dt><dd>${answer(value)}</dd></div>`).join('')}</dl>`
+      : ''
+  }<h3>The call</h3><ol class="said">${
+    call.log.map((line) => `<li class="${escapeHtml(line.who)}"><b>${SPEAKER[line.who] ?? escapeHtml(line.who)}</b><span dir="auto">${escapeHtml(line.text)}</span></li>`).join('') ||
+    '<li>Nothing was said.</li>'
+  }</ol>`;
+}
+
 function download() {
-  const head = ['session', 'emergency', 'started', 'answered_in_seconds', 'people_flagged', 'status'];
+  const head = ['session', 'emergency', 'started', 'answered_in_seconds', 'people_flagged', 'operator', 'status'];
   const rows = visible.map((r) => [
     r.id,
     names[r.type][0],
     new Date(r.startedAt).toISOString(),
     r.answeredAt ? Math.round(answerTime(r) / SECOND) : '',
     r.flags,
+    r.operator ?? '',
     statusLabel[r.status],
   ]);
   const link = document.createElement('a');
@@ -404,14 +446,13 @@ map.on('layoutchange', fit);
 // --- Buttons and live data -------------------------------------------------------
 
 const choose = (useSample) => () => {
-  chosen = true;
   sample = useSample;
   render();
 };
 $('sample').onclick = choose(true);
 $('actual').onclick = choose(false);
 $('period').onchange = () => render();
-$('filter').onchange = () => filter();
+$('filter').onchange = $('who').onchange = () => filter();
 $('download').onclick = download;
 $('fit').onclick = () => {
   category = '';
@@ -425,7 +466,13 @@ $('prev').onclick = turnPage(-1);
 $('next').onclick = turnPage(1);
 
 // Each menu item opens a screen of its own. The address keeps it, so Back and a shared link work.
-const VIEWS = { overview: 'City overview', reports: 'Reports', map: 'Incident map', sessions: 'Sessions' };
+const VIEWS = {
+  overview: 'City overview',
+  reports: 'Reports',
+  map: 'Incident map',
+  sessions: 'Sessions',
+  operators: 'Operator accounts',
+};
 function openView() {
   const wanted = location.hash.slice(2);
   view = Object.hasOwn(VIEWS, wanted) ? wanted : 'overview';
@@ -439,6 +486,7 @@ function openView() {
     else link.removeAttribute('aria-current');
   }
   page = 0; // a screen of its own holds more rows
+  if (view === 'operators') loadOperators();
   renderList();
   map.invalidateSize({ animate: false }); // the map's box has a new size
   fit();
@@ -461,13 +509,64 @@ async function refresh() {
     if (text === previous) return;
     previous = text;
     live = JSON.parse(text);
-    if (!chosen && live.length) sample = false;
     if (!sample) render({ animate: false });
   } catch {
     if (!sample) $('caption').textContent = 'No connection. Showing the last calls received.';
     previous = ''; // draw again once it is back
   }
 }
+// --- Operator accounts --------------------------------------------------------------
+
+async function loadOperators() {
+  const body = $('people').tBodies[0];
+  const response = await fetch('/dashboard/operators', { cache: 'no-store' }).catch(() => null);
+  const list = await response?.json().catch(() => null);
+  $('addOperator').hidden = response?.status === 401;
+  if (response?.status === 401) {
+    body.innerHTML = `<tr><td colspan="4">${SIGN_IN} to see and change the accounts.</td></tr>`;
+    return;
+  }
+  if (!response?.ok) {
+    body.innerHTML = `<tr><td colspan="4">${escapeHtml(list?.error ?? 'No connection. Try again.')}</td></tr>`;
+    return;
+  }
+  body.innerHTML = list
+    .map(
+      (p) => `<tr><td>${escapeHtml(p.email)}</td><td>${dayText(Date.parse(p.createdAt))}</td>
+        <td>${p.lastSignIn ? momentText(Date.parse(p.lastSignIn)) : 'Never'}</td>
+        <td class="number"><button class="plain" data-id="${escapeHtml(p.id)}">Remove</button></td></tr>`,
+    )
+    .join('');
+  for (const button of body.querySelectorAll('button')) button.onclick = () => removeOperator(button);
+}
+
+// The first press asks, a second one within 4 seconds removes: one stray click never does.
+async function removeOperator(button) {
+  if (!button.classList.contains('confirm')) {
+    button.classList.add('confirm');
+    button.textContent = 'Press again to remove';
+    setTimeout(() => {
+      button.classList.remove('confirm');
+      button.textContent = 'Remove';
+    }, 4000);
+    return;
+  }
+  button.disabled = true;
+  const done = await post('/dashboard/operators/remove', { id: button.dataset.id });
+  if (done) notify(`${done.removed} can no longer sign in.`);
+  loadOperators();
+}
+
+$('addOperator').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const added = await post('/dashboard/operators', { email: form.email.value, password: form.password.value });
+  if (!added) return; // post said why
+  notify(`${added.email} can sign in now.`);
+  form.reset();
+  loadOperators();
+};
+
 render();
 openView();
 refresh();

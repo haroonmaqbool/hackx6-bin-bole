@@ -25,10 +25,19 @@ test('with the phone disconnected, nothing is said to be on its screen or being 
 });
 
 test('no two answers share a picture or a word, and only library pictures are shown', () => {
-  const show = choice(['🔴', 'سرخ'], ['⚪', 'سفید'], ['⚪', 'سلور'], ['car', 'سرخ'], ['🚗', 'گاڑی']);
+  const show = choice(
+    ['🔴', 'سرخ'],
+    ['⚪', 'سفید'],
+    ['⚪', 'سلور'],
+    ['door', 'سرخ'],
+    ['📅', 'کل'],
+    ['car', 'گاڑی'],
+    ['🚗', 'ٹیکسی'],
+  );
   assert.deepEqual(agent.cleanShow(show, true).options, [
     { icon: '🔴', label: 'سرخ' },
     { icon: '⚪', label: 'سفید' },
+    { icon: 'car', label: 'گاڑی' }, // and the emoji of a car is the same picture
   ]);
 });
 
@@ -152,6 +161,6 @@ test('what urgent news cut off is heard after it, unless it is no longer true', 
 
 test("the AI's own voice from the speaker is known; a real question is not taken for it", () => {
   const { isEcho } = desk();
-  assert.ok(isEcho('یار یہ احسان معذرت میں ٹھیک سے سن نہیں سکا یار', LINES.repeat));
+  assert.ok(isEcho('یار یہ احسان معذرت آواز صاف نہیں آئی یار', LINES.repeat));
   assert.ok(!isEcho('کیا وہاں کوئی زخمی ہے؟', LINES.repeat));
 });

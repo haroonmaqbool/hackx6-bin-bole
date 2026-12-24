@@ -134,7 +134,7 @@ describe('at the same moment', together, () => {
         assert.equal(heard.length, 2);
         assert.deepEqual([heard[0].urgent, heard[1].urgent], [true, false]); // the second does not cut off the first
       },
-      { SLOW_VOICE: agent.FACT.breathing.no },
+      { SLOW_VOICE: agent.FACT.breathing.no, GREETING_MS: '0' },
     ));
 
   test('a decision for a call that ended does not decide the next one', () =>

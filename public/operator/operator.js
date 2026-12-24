@@ -192,7 +192,7 @@ function listen() {
   // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
   const mine = () => onTheLine() && !muted && (!speaker.sounding() || ears.heardVoice());
   const began = () => {
-    const justNow = performance.now() - speaker.endedAt < 800; // words come a moment after they are spoken
+    const justNow = performance.now() - speaker.endedAt < 1500; // Azure returns words about a second after they are spoken
     if (speaker.line) lastSaid = speaker.line.text;
     return { overAi: !!speaker.line || justNow, said: lastSaid };
   };

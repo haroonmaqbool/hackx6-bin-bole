@@ -234,9 +234,9 @@ test('questions fit the emergency, and the AI can only choose from the fixed one
     FACT.danger_kind.robbery,
   );
 
-  // The AI's plan: unknown names, other emergencies' questions and repeats are dropped, and three is the most.
+  // The AI's plan: unknown names, other emergencies' questions and repeats are dropped, and two is the most.
   planQuestions(danger, ['weapon', 'fire_kind', 'nonsense', 'weapon', 'safe_place', 'injured', 'floor']);
-  assert.deepEqual(danger.plan, ['weapon', 'safe_place', 'injured']);
+  assert.deepEqual(danger.plan, ['weapon', 'safe_place']);
   assert.equal(danger.pending, 'weapon');
   planQuestions(danger, 'not a list');
   assert.deepEqual(danger.plan, []);
@@ -291,14 +291,14 @@ test("the AI's own questions: asked once, told with the question, and never in t
   assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);
 
   // Its answer is news, told with the question exactly as the person saw it.
-  assert.deepEqual(reply(s, 1), [UPDATE, 'ان سے پوچھا گیا: کتنے ڈاکو ہیں؟ ان کا جواب: دو۔']);
+  assert.deepEqual(reply(s, 1), ['میں نے پوچھا: کتنے ڈاکو ہیں؟ جواب ملا: دو۔']);
   assert.deepEqual(s.message.lines, ['وہ کس طرف گئے؟']);
   assert.deepEqual(reply(s, null), []); // "don't know" to a question nobody is waiting on: nothing to say
   assert.equal(s.message.read, true);
 
   // Asked again in other words, the operator gets the answer, not a second screen.
   const again = composeReply(s, { talk: '', facts: [], ask: [], slot: 'other', recall: [1, 9] });
-  assert.equal(again.say, 'ان سے پوچھا گیا: گاڑی کا رنگ کیا ہے؟ ان کا جواب: سرخ۔');
+  assert.equal(again.say, 'میں نے پوچھا: گاڑی کا رنگ کیا ہے؟ جواب ملا: سرخ۔');
   // A new plan never repeats what was asked or answered.
   planQuestions(s, [], [own[0], own[2], { question: 'کیا کوئی زخمی ہوا؟', icons: [], answers: 'yes_no', options: [] }]);
   assert.deepEqual(s.message.lines, ['کیا کوئی زخمی ہوا؟']);
@@ -329,8 +329,8 @@ test('what was answered while the phone rang is told when the operator picks up,
     ],
   );
   assert.deepEqual(reply(s, 0), []); // nobody is on the line yet
-  assert.ok(situation(s).includes('ان سے پوچھا گیا: کیا چیز نگلی؟ ان کا جواب: دوا۔'));
-  assert.ok(intro(s).includes('ان سے پوچھا گیا: کیا چیز نگلی؟ ان کا جواب: دوا۔'));
+  assert.ok(situation(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
+  assert.ok(intro(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
 
   const burning = callWith(fire);
   burning.status = 'ringing';

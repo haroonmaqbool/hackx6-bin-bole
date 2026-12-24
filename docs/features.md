@@ -73,7 +73,11 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 - **Map:** where they happened. Calls close together share one numbered mark. Click the mark to zoom in, or the map to see it full size.
 - **Sessions:** the list of calls. It can be filtered and saved as a CSV file.
 
-It opens on sample data, labelled as such. "Demo activity" shows the real calls since the server started, 100 at most. It never holds transcripts or exact places.
+- **Operators:** the accounts that may sign in. Add one with an email and a password, and it works at once; a removed one is signed out at once.
+
+It opens on the real calls, the latest 100. "Sample data" shows made-up ones, labelled as such. Opening a session shows what the caller told and what was said. Places are rounded to about 1 km.
+
+The demo PIN opens this page, but not the operator accounts, the operators' names or what was said in a call: those need an operator's own sign-in.
 
 **Change it:** `public/dashboard/admin.js` and `admin.css`.
 
@@ -113,9 +117,11 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 
 **What the operator sees:** a sign-in page before the desk, the crew card and the city dashboard. **Settings → Sign out** on the desk.
 
-**Why:** only staff should hear a call or decide on help. The person calling never signs in. In a demo, the [PIN](#14-landing-page-and-city-overview) opens the same pages without an account.
+**Why:** only staff should hear a call or decide on help. The person calling never signs in. In a demo, the [PIN](#14-landing-page-and-city-overview) opens the same pages without an account, except the accounts themselves and the details of calls.
 
-**How it works:** Supabase checks the email and password once; then the server's own signed cookie keeps the operator signed in for 12 hours, also across a deploy. Sign-ups are off: an operator is invited by email from Supabase (**Authentication → Users → Invite user**) and chooses a password from the link, on the same page. When the operator ends a call it is saved to the `calls` table: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and who accepted it. The city dashboard's history comes back from there after a restart. Only the server reads or writes the table.
+**The accounts:** each operator has their own, so a call records who accepted it. A call accepted with only the demo PIN has no operator name.
+
+**How it works:** Supabase checks the email and password once; then the server's own signed cookie keeps the operator signed in for 12 hours, also across a deploy. Sign-ups are off: an operator adds another on the city dashboard (**Operators**), or invites them by email from Supabase (**Authentication → Users → Invite user**). When the operator ends a call it is saved to the `calls` table: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and who accepted it. The city dashboard's history comes back from there after a restart. Only the server reads or writes the table.
 
 **Limits:** without the three Supabase settings (a laptop run, the tests) nobody has to sign in and nothing is saved. A call that ends because the phone left is not saved, only one the operator ends.
 

@@ -10,5 +10,74 @@ export const PICTURES = Object.keys(
 export const COLOURS = ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪'];
 
 const known = new Set(PICTURES);
-// Nothing else passes, emoji included: someone who cannot read answers by the picture alone.
-export const isPicture = (s) => known.has(s) || COLOURS.includes(s);
+// A model without a fixed list may still send an emoji. Where the library has a clear drawing of the same thing,
+// that is shown instead: an emoji is small, differs between phones, and some mislead (a pregnant woman for "belly").
+const DRAWN = {
+  '🧠': 'head',
+  '🫀': 'chest',
+  '🫁': 'chest',
+  '💪': 'arm',
+  '🦵': 'leg',
+  '🔙': 'back',
+  '🦶': 'foot',
+  '✋': 'hand',
+  '👁': 'eye',
+  '👄': 'mouth',
+  '🤮': 'vomiting',
+  '🔪': 'knife',
+  '🔫': 'pistol',
+  '🚗': 'car',
+  '🏍': 'motorcycle',
+  '🚌': 'bus',
+  '🚚': 'truck',
+  '🔥': 'fire',
+  '💨': 'smoke',
+  '🚪': 'door',
+  '🪟': 'window',
+  '🏠': 'house',
+  '👨': 'man',
+  '👩': 'woman',
+  '👶': 'baby',
+  '🧒': 'child',
+  '👴': 'elderly',
+  '👵': 'elderly',
+  '👪': 'family',
+  '👥': 'people',
+  '🩸': 'bleeding',
+  '💊': 'pills',
+  '🚫': 'none',
+  '⬅': 'left',
+  '➡': 'right',
+  '🍳': 'kitchen',
+  '🛏': 'bedroom',
+  '🛋': 'living_room',
+  '🏥': 'hospital',
+  '🚑': 'ambulance',
+  '🚓': 'police',
+  '🐍': 'snake',
+  '🐕': 'dog',
+  '⚡': 'electricity',
+  '🪜': 'ladder',
+  '🏃': 'run',
+  '🚶': 'walk',
+  '💧': 'water',
+  '🌊': 'flood',
+  '🏫': 'school',
+  '🕌': 'mosque',
+  '🏪': 'shop',
+  '🌳': 'tree',
+  '🔑': 'key',
+  '🤒': 'fever',
+  '😨': 'scared',
+  '💉': 'injection',
+};
+const ABOUT_BIRTH = /حمل|حاملہ|ولادت|پیدائش|زچگی/;
+export function toPicture(icon, label = '') {
+  const plain = icon.replace(/\ufe0f/g, '');
+  const name = plain === '🤰' ? (ABOUT_BIRTH.test(label) ? 'pregnant' : 'belly') : DRAWN[plain];
+  return known.has(name) ? name : icon;
+}
+
+// Nothing else passes, other emoji included: someone who cannot read answers by the picture alone.
+export const isPicture = (s) =>
+  typeof s === 'string' && (known.has(s) || COLOURS.includes(s) || known.has(toPicture(s)));
