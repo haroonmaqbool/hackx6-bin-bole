@@ -157,6 +157,8 @@ test('talk about the call itself gets its own line', () => {
     language: ['english bol sakte ho?', 'do you speak English?'],
     grateful: ['ambulance bhej rahe hain', 'ایمبولینس راستے میں ہے', 'theek hai, shukriya'],
     holding: ['ek minute hold karein'],
+    patience: ['itni der kyun lag rahi hai?', 'jaldi bolo', 'kya bakwas hai'],
+    goodbye: ['allah hafiz'],
   };
   for (const [say, phrases] of Object.entries(said))
     for (const phrase of phrases) assert.equal(offlinePlan(phrase).say, say, phrase);
@@ -291,4 +293,42 @@ test('orders and news for the person reach their phone, and talk with the agent 
     'okay noted',
   ])
     assert.ok(!meantForThem(said), said);
+});
+
+test("the operator's question takes the screen from the AI's own, which comes back after it", () => {
+  const seen = {
+    ...medical,
+    medical_kind: 'chest',
+    patient: 'other',
+    conscious: 'yes',
+    bleeding: 'no',
+    breathing: 'yes',
+  };
+  const s = callWith(seen);
+  planQuestions(s, ['age_group'], []);
+  assert.equal(s.pending, 'age_group');
+  askUser(s, 'floor');
+  assert.equal(s.pending, 'floor');
+  tap(s, 'floor', '2');
+  assert.equal(s.pending, 'age_group');
+  askUser(s, 'age_group'); // now the operator asks for that very one: it stays
+  assert.equal(s.pending, 'age_group');
+});
+
+test("the AI's own question never covers the operator's", () => {
+  const s = callWith({
+    ...medical,
+    medical_kind: 'chest',
+    patient: 'other',
+    conscious: 'yes',
+    bleeding: 'no',
+    breathing: 'yes',
+  });
+  planQuestions(s, [], [screenOf('illness')]);
+  assert.deepEqual(s.message.lines, [BOOK.illness.question]);
+  askUser(s, 'floor');
+  assert.equal(s.pending, 'floor');
+  assert.equal(s.message, null);
+  tap(s, 'floor', '2');
+  assert.deepEqual(s.message.lines, [BOOK.illness.question]); // and it comes back
 });

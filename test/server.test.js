@@ -34,7 +34,10 @@ before(async () => {
     env: { PATH, SystemRoot, PORT: port, ...keys },
     stdio: ['ignore', 'pipe', 'ignore'],
   });
-  await once(server.stdout, 'data'); // it says so once it is listening
+  // It says so once it is listening. If it stops before that, the tests must fail, not wait.
+  const stopped = once(server, 'exit').then(() => assert.fail('the server did not start'));
+  await Promise.race([once(server.stdout, 'data'), stopped]);
+  stopped.catch(() => {});
   server.stdout.resume();
 });
 after(() => server.kill());

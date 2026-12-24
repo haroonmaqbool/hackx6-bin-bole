@@ -184,7 +184,8 @@ export function composeReply(state, plan, event = {}) {
   // "we are coming, tell them" is thanked and passed on.
   const summary = !event.intro && plan.say === 'summary';
   // "Who are you?" has its own answer (LINES.ai), whatever line the AI picked beside it.
-  const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
+  const quiet =
+    event.intro || plan.slot === 'are_you_ai' || (instruction && !['grateful', 'goodbye'].includes(plan.say));
   const fixed = quiet ? null : (SAY[plan.say] ?? null);
 
   const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again

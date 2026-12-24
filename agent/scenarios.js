@@ -81,7 +81,7 @@ export const BOOK = {
       { icon: '🕐', label: 'ایک گھنٹے میں' },
       { icon: '🌗', label: 'زیادہ دیر پہلے' },
     ],
-    match: /\bkab\b|kitni der (se|ho|hu|pehl)|کب |کب$|کتنی دیر (سے|ہو|پہل)|when did|how long|since when/,
+    match: /\bkab\b(?!.*g[aei]\b)|kitni der (se|ho|hu|pehl)(?!.*g[aei]\b)|(^| )کب( |$)(?!.*(گا|گی|گے))|کتنی دیر (سے|ہو|پہل)|when did|how long|since when/,
   },
   service: {
     label: 'Asked for',
@@ -377,7 +377,7 @@ export const BOOK = {
       { icon: '🕯️', label: 'کچھ اور' },
     ],
     match:
-      /\bag (kaise|kaisay|kis vaja)|short circuit|kaise lagi|(^| )آگ (کیسے|کس وجہ)|کیسے لگی|شارٹ سرکٹ|how.*fire.*start|cause/,
+      /\bag (kaise|kaisay|kis vaja)|short circuit|kaise lagi|(^| )آگ (کیسے|کس وجہ)|کیسے لگی|شارٹ سرکٹ|how.*fire.*start|cause|ag kaise|ag kaisi/,
   },
   fire_size: {
     label: 'Fire',
@@ -518,7 +518,7 @@ export const BOOK = {
     question: 'کیا ٹکر مارنے والا بھاگ گیا ہے؟',
     icons: ['💨🚗'],
     answers: 'yes_no',
-    match: /(driver|takar).*bhag|ڈرائیور.*بھاگ|ٹکر.*بھاگ|hit-and-run|driver.*(fled|left|ran)/,
+    match: /(driver|tak+ar).*(bhag|faraar|farar)|(ڈرائیور|ٹکر).*(بھاگ|فرار)|hit-and-run|driver.*(fled|left|ran)/,
   },
   vehicle_colour: {
     label: 'Vehicle colour',
@@ -549,7 +549,7 @@ export const BOOK = {
     icons: ['👥'],
     answers: 'number',
     match:
-      /(hamla|hamle|dak[ua]|chor).*kitn|kitn\w* (hamla|dak[ua]|chor)|(حملہ|ڈاکو|چور).*کتنے|کتنے (حملہ|ڈاکو|چور)|how many (attacker|robber|men)/,
+      /kitn\w* .*ghus|کتنے .*گھس|(hamla|hamle|dak[ua]|chor).*kitn|kitn\w* (hamla|dak[ua]|chor)|(حملہ|ڈاکو|چور).*کتنے|کتنے (حملہ|ڈاکو|چور)|how many (attacker|robber|men)/,
   },
   attacker_where: {
     label: 'Attacker is',
