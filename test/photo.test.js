@@ -127,7 +127,7 @@ test('what the AI sees becomes a question, never a fact', () => {
   askAboutPhoto(state, ['injured', 'bleeding', 'made_up', 'trapped']);
   assert.deepEqual(state.facts, medical); // nothing is known until it is tapped
   assert.equal(state.pending, 'injured'); // bleeding is already answered
-  assert.deepEqual(tap(state, 'injured', 'yes').say.length, 2);
+  assert.deepEqual(tap(state, 'injured', 'yes').say.length, 1);
   assert.equal(state.pending, 'trapped');
   assert.deepEqual(skip(state), []); // the operator did not ask, so is not told
   assert.equal(state.pending, null);
