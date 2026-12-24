@@ -1,0 +1,9 @@
+{
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/$1" }
+  ]
+}

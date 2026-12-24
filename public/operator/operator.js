@@ -560,7 +560,7 @@ function render(call) {
   renderMicrophone();
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
-  $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
+  $('ring').style.display = ['ringing', 'preparing'].includes(call.status) ? 'flex' : 'none'; // may pick up while the caller still answers
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
