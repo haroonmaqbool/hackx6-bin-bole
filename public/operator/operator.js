@@ -608,4 +608,5 @@ const applyAiVoice = () => {
 };
 $('aiVoice').onchange = applyAiVoice;
 speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([slot, value]) => current.facts?.[slot] === value);
+speaker.onOutdated = ({ id }) => post('/outdated', { id });
 connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });

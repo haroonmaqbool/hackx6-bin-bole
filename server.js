@@ -231,20 +231,29 @@ const publish = () => {
   for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
 };
 
-// The clips of a call are made at the same time but heard in the order they were said: a slow old line must
-// never come after the news that replaced it. An urgent line does not wait: it cuts off what was not heard yet,
-// as it does on the desk. Two urgent lines are both heard. A line that was cut off comes after the urgent one, if
-// what it says is still true: an answer the operator is waiting for must not be lost.
-const voices = new WeakMap(); // by call: { last, cuts, urgent, cutBy }
+// The clips of a call are made at the same time but reach the desk in the order they were said: a slow old line must
+// never come after the news that replaced it. An urgent line does not wait for clips still being made. Two urgent
+// lines are both heard. A line that was overtaken comes after the urgent one, if what it says is still true.
+// What is heard first is decided on the desk (speaker in operator-audio.js), which knows what is playing. For that each
+// line is sent with its place: first (who is calling, and why), urgent, reply (the operator is waiting for it) or none.
+const voices = new WeakMap(); // by call: { last, cuts, urgent, cutBy, urgentAt, facts }
+const LISTEN_AGAIN_MS = 8000; // "please listen now" is said once for urgent news that comes together
+const isReply = { reply: true };
 // The tapped facts in a line, with their values when it was said.
 const factsNow = (call, slots) =>
   Object.fromEntries(slots.filter((slot) => slot in call.facts).map((slot) => [slot, call.facts[slot]]));
 
 // Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
-const greeting = new WeakSet(); // calls whose opening is being said: news waits for it, or the operator never hears who is calling
-async function speak(call, lines, urgent = false) {
+const greeting = new WeakSet(); // calls whose opening is still being made: news waits for it, or the operator never hears who is calling
+async function speak(call, lines, urgent = false, { first = false, reply = false, corrects } = {}) {
   if (call !== state) return;
-  if (greeting.has(call)) urgent = false;
+  if (!voices.has(call))
+    voices.set(call, { last: Promise.resolve(), cuts: 0, urgent: 0, urgentAt: -Infinity, facts: new Map() });
+  const said = voices.get(call);
+  if (urgent) {
+    if (Date.now() - said.urgentAt < LISTEN_AGAIN_MS) lines = lines.filter((line) => line !== agent.URGENT);
+    said.urgentAt = Date.now();
+  }
   // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
   // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
   if (voice !== 'gemini' || retell) lines = [agent.natural(call, lines.join(' '))]; // in words that fit the moment
@@ -257,17 +266,15 @@ async function speak(call, lines, urgent = false) {
     else retell.line.interrupt(text);
     return publish();
   }
-  if (!voices.has(call)) voices.set(call, { last: Promise.resolve(), cuts: 0, urgent: 0 });
-  const said = voices.get(call);
-  const cutsIn = urgent;
-  if (said.urgent) urgent = false; // another urgent line is still being made: this one follows it
-  const before = urgent ? null : said.last;
-  if (urgent) said.cuts += 1;
+  const cutsIn = urgent && !greeting.has(call);
+  const overtakes = cutsIn && !said.urgent; // else another urgent line is still being made: this one follows it
+  const before = overtakes ? null : said.last;
+  if (overtakes) said.cuts += 1;
   const { cuts } = said;
   let heard;
   said.last = new Promise((done) => (heard = done));
   if (cutsIn) said.urgent += 1;
-  if (urgent) said.cutBy = said.last;
+  if (overtakes) said.cutBy = said.last;
   try {
     for (const text of lines) {
       const from = agent.factsIn(state, text);
@@ -277,12 +284,14 @@ async function speak(call, lines, urgent = false) {
       await before;
       if (said.cuts !== cuts) {
         await said.cutBy;
-        if (Object.entries(facts).some(([slot, value]) => call.facts[slot] !== value)) return;
+        if (stillTrue(call, facts).length < Object.keys(facts).length) return void sayRest(call, facts);
       }
       if (state !== call) return;
+      const id = randomUUID();
+      if (from.length) said.facts.set(id, facts);
       for (const [client, phone] of clients)
-        if (phone === null || callOf(phone) === call) sendTo(client, 'say', { text, audio, urgent, facts });
-      urgent = false; // only the first line cuts off what is playing
+        if (phone === null || callOf(phone) === call)
+          sendTo(client, 'say', { id, text, audio, first, urgent, reply, facts, corrects });
     }
   } finally {
     if (cutsIn) said.urgent -= 1;
@@ -291,13 +300,20 @@ async function speak(call, lines, urgent = false) {
   publish();
 }
 
+// A line is left out when one of its facts was corrected before it was heard. What is still true in it is said.
+const stillTrue = (call, facts) => Object.keys(facts).filter((slot) => call.facts[slot] === facts[slot]);
+async function sayRest(call, facts) {
+  const rest = stillTrue(call, facts);
+  if (rest.length) await speak(call, [rest.map((slot) => agent.sentence(call, slot)).join(' ')]);
+}
+
 // The user doesn't know, or ran out of time: tell the operator if they were waiting, and move on.
 async function skipQuestion(call, timedOut = false) {
   if (timedOut) agent.missed(call);
   const say = agent.skip(call, timedOut);
   armWaitTimer(call);
   publish();
-  if (say.length) await speak(call, say);
+  if (say.length) await speak(call, say, false, isReply);
   if (timedOut) await tellContact(call);
 }
 
@@ -336,7 +352,7 @@ function armReplyTimer(call) {
     call.log.push({ who: 'user', text: 'answer: none in time' });
     armWaitTimer(call); // the picture question behind it can be seen now
     publish();
-    if (say.length) await speak(call, say);
+    if (say.length) await speak(call, say, false, isReply);
     await tellContact(call);
   };
   replyTimers.set(call, { message, timer: message && setTimeout(timeUp, agent.answerWait(call)) });
@@ -365,7 +381,7 @@ function armWaitTimer(call) {
 async function notUnderstood(call, { spoken }) {
   const again = spoken && call.unclear;
   call.unclear = true;
-  if (!again) await speak(call, [agent.LINES.repeat]);
+  if (!again) await speak(call, [agent.LINES.repeat], false, isReply);
 }
 
 async function live(event, fallback) {
@@ -418,11 +434,11 @@ async function live(event, fallback) {
     for (const slot of asks) agent.askUser(state, slot);
     armWaitTimer(call);
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
-    await speak(call, [say]);
+    await speak(call, [say], false, isReply);
     return r;
   } catch (e) {
     console.error('think failed:', problem(e));
-    await speak(call, fallback());
+    await speak(call, fallback(), false, isReply);
     return {};
   }
 }
@@ -500,7 +516,7 @@ async function handleQuestion(input) {
   if (chat) {
     console.log(`quick -> ${chat.say ?? chat.slot}`);
     state.log.push({ who: 'operator', text: input.text });
-    await speak(call, [agent.composeReply(state, chat).say]);
+    await speak(call, [agent.composeReply(state, chat).say], false, isReply);
     return { text: input.text, slot: chat.slot };
   }
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
@@ -511,7 +527,7 @@ async function handleQuestion(input) {
     if (ask) agent.askUser(state, ask);
     armWaitTimer(call);
     publish();
-    await speak(call, [say]);
+    await speak(call, [say], false, isReply);
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
@@ -531,11 +547,11 @@ async function handleQuestion(input) {
   if (answers) agent.passOn(state, transcript, agent.cleanShow({ answers }, true));
   publish();
   if (slot === 'custom' && !answers) {
-    await speak(call, [agent.LINES.other]);
+    await speak(call, [agent.LINES.other], false, isReply);
     return { text: transcript, slot: 'other' };
   }
   // No answer in time, or nothing heard: ask to repeat rather than guess.
-  await speak(call, slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
+  await speak(call, slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat], false, isReply);
   armWaitTimer(call);
   return { text: transcript, slot };
 }
@@ -627,15 +643,21 @@ function answerCall() {
   publish();
   const call = state;
   greeting.add(call);
-  setTimeout(() => greeting.delete(call), Number(process.env.GREETING_MS ?? 9000));
   // Fixed words: no AI to wait for, and always the same greeting. Its first sentence is always recorded, so it is
   // heard at once while the rest, which depends on what was tapped, is still being made.
   // Each part is its own clip: most are recorded sentences, so the operator never waits in silence for one long clip.
-  if (retell) return speak(state, [agent.situation(state)]);
+  if (retell) {
+    greeting.delete(call);
+    return speak(state, [agent.situation(state)]);
+  }
+  // The first two say who is calling and what happened: nothing comes before them.
   const parts = agent
     .situationParts(state)
     .filter(Boolean)
-    .map((part) => speak(state, [part]));
+    .map((part, i) => speak(state, [part], false, { first: i < 2 }));
+  // Once the desk has every part, it puts urgent news in the right place itself. A slow voice holds it up only so long.
+  const longest = new Promise((done) => setTimeout(done, Number(process.env.GREETING_MS ?? 9000)));
+  Promise.race([Promise.allSettled(parts), longest]).then(() => greeting.delete(call));
   return parts.at(-1);
 }
 
@@ -723,13 +745,15 @@ const routes = {
     if (say.length) await speak(call, say);
   },
   'POST /tap': async ({ slot, value }, call) => {
-    const { say, urgent } = agent.tap(call, slot, value);
+    const { say, urgent, reply, corrects } = agent.tap(call, slot, value);
     call.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(call); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
     publish();
-    await speak(call, say, urgent);
+    // A line of its own: the desk says it only if the operator heard the old answer.
+    if (corrects && !retell) speak(call, [agent.CORRECTION], urgent, { reply, corrects });
+    await speak(call, corrects && retell ? [agent.CORRECTION, ...say] : say, urgent, { reply });
   },
   'POST /skip': ({ slot }, call) => {
     if (slot === call.pending) return skipQuestion(call);
@@ -780,6 +804,12 @@ const routes = {
     dispatchHelp();
     publish();
   },
+  // The desk left out a line because one of its facts was corrected before it was heard. Two desks may both say so.
+  'POST /outdated': ({ id }) => {
+    const facts = voices.get(state)?.facts;
+    const left = facts?.get(id);
+    if (facts?.delete(id)) return sayRest(state, left);
+  },
   // The user has seen the operator's message. lines: what was on their screen.
   'POST /read': async ({ lines }, call) => {
     if (!call.message || call.message.read) return;
@@ -788,7 +818,7 @@ const routes = {
     call.log.push({ who: 'user', text: 'message: seen' });
     armWaitTimer(call); // the question behind it gets its full time
     publish();
-    if (say.length) await speak(call, say);
+    if (say.length) await speak(call, say, false, isReply);
   },
   // The user tapped an answer under the operator's own question (null: they don't know).
   // question, label: the one they were looking at, and the words on the button.
@@ -802,7 +832,7 @@ const routes = {
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
     call.log.push({ who: 'user', text: `answer to "${message.lines.at(-1)}": ${tapped}` });
     publish();
-    if (say.length) await speak(call, say);
+    if (say.length) await speak(call, say, false, { reply: message.from !== 'ai' }); // nobody waits for the AI's own
   },
   'POST /voice': ({ provider }) => {
     if (VOICES.includes(provider)) voice = provider;

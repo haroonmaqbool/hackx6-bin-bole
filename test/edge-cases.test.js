@@ -132,10 +132,36 @@ describe('at the same moment', together, () => {
         await desk.close();
         const heard = desk.events.filter(({ name }) => name === 'say').map(({ data }) => data);
         assert.equal(heard.length, 2);
-        assert.deepEqual([heard[0].urgent, heard[1].urgent], [true, false]); // the second does not cut off the first
+        assert.ok(heard[0].text.includes(agent.FACT.breathing.no) && heard[1].text.includes(agent.FACT.conscious.no));
+        assert.ok(heard[0].text.startsWith(agent.URGENT) && !heard[1].text.includes(agent.URGENT)); // "listen now" once
       },
       { SLOW_VOICE: agent.FACT.breathing.no, GREETING_MS: '0' },
     ));
+
+  test('of a line that is no longer all true, the rest is said again, once', () =>
+    withServer(async (address) => {
+      const { phone } = await (await fetch(`${address}/config`)).json();
+      const caller = sendTo(address, { 'x-phone': phone });
+      const desk = sendTo(address);
+      await caller('/start', { emergency_type: 'accident', ...HOME });
+      await caller('/tap', { slot: 'accident_kind', value: 'road' });
+      await caller('/tap', { slot: 'conscious', value: 'no' });
+      const page = await open(address);
+      await desk('/accept');
+      const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+      const { id, facts, first } = lines()[1];
+      assert.deepEqual(facts, { emergency_type: 'accident', conscious: 'no', accident_kind: 'road' });
+      assert.ok(first && lines()[0].first && !lines()[2].first);
+      await caller('/tap', { slot: 'conscious', value: 'yes' });
+      await sleep(50);
+      const before = lines().length;
+      await Promise.all([desk('/outdated', { id }), desk('/outdated', { id })]); // two desks may be open
+      await sleep(50);
+      await page.close();
+      const again = lines().slice(before);
+      assert.equal(again.length, 1);
+      assert.equal(again[0].text, `${agent.FACT.emergency_type.accident} ${agent.FACT.accident_kind.road}`);
+    }));
 
   test('a decision for a call that ended does not decide the next one', () =>
     withServer(async (address) => {

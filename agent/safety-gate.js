@@ -5,7 +5,7 @@
 // "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
-import { FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
+import { CORRECTION, FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
 import { mannerLines } from './manner.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
@@ -126,6 +126,7 @@ export const setLines = () => [
   ...REPLIED.number,
   UPDATE,
   URGENT,
+  CORRECTION,
   NOT_KNOWN,
 ];
 
@@ -164,10 +165,11 @@ const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
 const asksAbout = (talk) => sentencesOf(talk).flatMap(piecesOf).map(askedIn).filter(Boolean);
 
 // Which tapped facts a spoken line says, so the operator sees which tap each sentence came from.
+// Without the full stop: in the opening, facts are joined into one sentence (flow in call.js).
 export const factsIn = (state, text) =>
   [...Object.keys(state.facts), 'location'].filter((slot) => {
     const line = sentence(state, slot);
-    return line && text.includes(line);
+    return line && text.includes(line.replace(/۔$/, ''));
   });
 
 // Build what is actually spoken from the AI's plan { talk, facts, ask, slot, recall }.

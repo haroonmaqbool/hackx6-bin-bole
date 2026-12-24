@@ -1,31 +1,47 @@
 // The operator's sound: the AI's voice out, and hands-free listening in.
 
-// --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing, and what it cut off
-// follows if it is still true. A sound in the room only pauses the voice: the operator must not miss a fact
+// --- Voice out: a queue of clips, one at a time, the most important first (placeOf). An urgent line cuts off ordinary
+// news, which follows if it is still true, but never the greeting or another urgent line: when someone taps fast, the
+// operator hears each one to its end, in the order it was tapped. A sound in the room only pauses the voice: the operator must not miss a fact
 // because a door slammed.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
 // the pitch stays the same. 1 is the voice as recorded.
 const PACE = 1; // as recorded: faster sounded rushed
+// Who is calling, what can kill, what the operator asked, then everything else.
+const placeOf = ({ first, urgent, reply }) => (first ? 0 : urgent ? 1 : reply ? 2 : 3);
 const speaker = {
   queue: [],
   playing: null,
-  line: null, // what is playing: { text, audio, urgent, facts }
+  line: null, // what is playing: { id, text, audio, first, urgent, reply, facts, corrects }
+  told: {}, // the facts the operator has heard, by slot
   held: false, // paused, because someone may be speaking
   endedAt: -Infinity,
   stillTrue: () => true, // set by operator.js: does the call still say what this line says?
+  onOutdated: () => {}, // set by operator.js: this line was left out, because it is no longer true
 
   say(line) {
-    if (line.urgent) {
-      const cutOff = [this.line, ...this.queue].filter(Boolean);
-      this.stop();
-      this.queue = cutOff.map((old) => ({ ...old, again: true }));
-      this.queue.unshift(line);
-    } else this.queue.push(line);
+    const cutOff = line.urgent && this.line && placeOf(this.line) > placeOf(line) ? this.line : null;
+    if (cutOff) {
+      this.silence();
+      this.enqueue(cutOff, true);
+    }
+    this.enqueue(line);
     this.playNext();
+  },
+
+  // Behind the lines that matter as much, or before them if it was already being said.
+  enqueue(line, before = false) {
+    const place = placeOf(line);
+    const at = this.queue.findIndex((other) => placeOf(other) > place - (before ? 1 : 0));
+    this.queue.splice(at < 0 ? this.queue.length : at, 0, line);
   },
 
   stop() {
     this.queue = [];
+    this.told = {};
+    this.silence();
+  },
+  silence() {
     this.playing?.pause();
     speechSynthesis.cancel();
     this.playing = this.line = null;
@@ -57,9 +73,15 @@ const speaker = {
 
   playNext() {
     if (this.playing) return;
-    while (this.queue[0]?.again && !this.stillTrue(this.queue[0])) this.queue.shift();
+    for (let next; (next = this.queue[0]);) {
+      const unheard = Object.entries(next.corrects ?? {}).some(([slot, value]) => this.told[slot] !== value);
+      if (this.stillTrue(next) && !unheard) break;
+      this.queue.shift();
+      if (!unheard) this.onOutdated(next);
+    }
     if (!this.queue.length) return;
     this.line = this.queue.shift();
+    Object.assign(this.told, this.line.facts);
     const { text, audio } = this.line;
     let clip;
     const done = () => {

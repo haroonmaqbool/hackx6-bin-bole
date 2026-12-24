@@ -143,6 +143,8 @@ export const SAY = {
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ایک اور بات۔';
 export const URGENT = 'براہ کرم فوراً سنیے۔';
+// Before an answer the person changed, if the operator heard the old one: two opposite facts, and they believe neither.
+export const CORRECTION = 'پچھلی بات درست کر رہا ہوں۔';
 
 export const FACT = {
   emergency_type: {

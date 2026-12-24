@@ -427,13 +427,14 @@ export function tap(state, slot, value) {
   if (!allowed || !allowed.includes(value)) throw new Refused('bad tap');
   if (slot !== 'emergency_type' && !fits(slot, state.facts.emergency_type)) throw new Refused('not in this emergency');
   const changed = state.facts[slot] !== value;
+  const corrects = changed && Object.hasOwn(state.facts, slot) ? { [slot]: state.facts[slot] } : null; // the old answer
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
   state.facts[slot] = value;
   nextQuestion(state);
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
   const line = factLine(slot, value);
-  return { say: wasAsked || !urgent ? [line] : [URGENT, line], urgent }; // a tapped fact is said plainly: an opener before every one sounded like a machine
+  return { say: wasAsked || !urgent ? [line] : [URGENT, line], urgent, reply: wasAsked || !!corrects, corrects }; // a tapped fact is said plainly: an opener before every one sounded like a machine
 }
 
 // Close enough over a city, where the ground is nearly flat.

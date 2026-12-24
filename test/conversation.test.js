@@ -7,7 +7,7 @@ import * as agent from '../agent/index.js';
 import { buttonsFor } from '../ai/quick.js';
 import { callWith, fire } from './helpers.js';
 
-const { LINES, URGENT, FACT } = agent;
+const { CORRECTION, LINES, URGENT, FACT } = agent;
 const medical = { emergency_type: 'medical' };
 const choice = (...options) => ({ answers: 'choice', options: options.map(([icon, label]) => ({ icon, label })) });
 const plan = (slot) => ({ slot, facts: [], ask: [slot], talk: '' });
@@ -148,8 +148,8 @@ test('a noise only pauses the voice; real words end that line and the next is st
 
 test('what urgent news cut off is heard after it, unless it is no longer true', () => {
   const { speaker, played } = desk();
-  speaker.stillTrue = ({ facts }) => facts.breathing !== 'yes';
   speaker.say(line('breathing well', { facts: { breathing: 'yes' } }));
+  speaker.stillTrue = ({ facts }) => facts.breathing !== 'yes'; // corrected while it is being said
   speaker.say(line('floor 2', { facts: { floor: '2' } }));
   speaker.say(line('not breathing', { urgent: true, facts: { breathing: 'no' } }));
   speaker.playing.onended();
@@ -163,4 +163,65 @@ test("the AI's own voice from the speaker is known; a real question is not taken
   const { isEcho } = desk();
   assert.ok(isEcho('یار یہ احسان معذرت آواز صاف نہیں آئی یار', LINES.repeat));
   assert.ok(!isEcho('کیا وہاں کوئی زخمی ہے؟', LINES.repeat));
+});
+
+test('urgent news waits for the greeting and for other urgent news, and comes before the rest', () => {
+  const { speaker, played } = desk();
+  speaker.say(line('greeting', { first: true }));
+  speaker.say(line('emergency', { first: true }));
+  speaker.say(line('place'));
+  speaker.say(line('unconscious', { urgent: true }));
+  speaker.say(line('not breathing', { urgent: true }));
+  speaker.say(line('bleeding', { urgent: true }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['greeting', 'emergency', 'unconscious', 'not breathing', 'bleeding', 'place']);
+});
+
+test('what the operator asked is answered before news still waiting', () => {
+  const { speaker, played } = desk();
+  for (const news of ['floor 2', 'three people', 'trapped']) speaker.say(line(news));
+  speaker.say(line('answer', { reply: true }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['floor 2', 'answer', 'three people', 'trapped']);
+});
+
+test('an answer that was corrected before its turn is never said, and the rest of its line is asked for again', () => {
+  const { speaker, played } = desk();
+  const facts = { injured: 'yes', floor: '2' };
+  const outdated = [];
+  speaker.stillTrue = (old) => Object.entries(old.facts ?? {}).every(([slot, value]) => facts[slot] === value);
+  speaker.onOutdated = ({ id }) => outdated.push(id);
+  speaker.say(line('greeting', { first: true }));
+  speaker.say(line('nobody injured', { id: 1, facts: { injured: 'no' } }));
+  speaker.say(line('nobody injured, floor 2', { id: 2, facts: { injured: 'no', floor: '2' } }));
+  speaker.say(line('someone injured', { id: 3, facts: { injured: 'yes' } }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['greeting', 'someone injured']);
+  assert.deepEqual(outdated, [1, 2]);
+});
+
+test('a corrected answer is told as a correction only if the old one was heard', () => {
+  const state = callWith({ ...medical });
+  assert.equal(agent.tap(state, 'injured', 'no').corrects, null);
+  const fixed = agent.tap(state, 'injured', 'yes');
+  assert.deepEqual(fixed, { say: [FACT.injured.yes], urgent: false, reply: true, corrects: { injured: 'no' } });
+  assert.ok(agent.setLines().includes(CORRECTION)); // recorded ahead, like every set line
+  for (const heard of [true, false]) {
+    const { speaker, played } = desk();
+    const injured = { now: 'no' };
+    speaker.stillTrue = ({ facts }) => !facts?.injured || facts.injured === injured.now;
+    if (!heard) speaker.say(line('greeting', { first: true }));
+    speaker.say(line('nobody injured', { facts: { injured: 'no' } }));
+    injured.now = 'yes';
+    speaker.say(line('correction', { reply: true, corrects: { injured: 'no' } }));
+    speaker.say(line('someone injured', { reply: true, facts: { injured: 'yes' } }));
+    while (speaker.playing) speaker.playing.onended();
+    assert.deepEqual(played, [...(heard ? ['nobody injured', 'correction'] : ['greeting']), 'someone injured']);
+  }
+});
+
+test('every fact in a flowing sentence of the opening is known to be in it', () => {
+  const state = callWith({ ...medical, medical_kind: 'collapse', conscious: 'no' });
+  const [, first] = agent.situationParts(state);
+  assert.deepEqual(agent.factsIn(state, first).sort(), ['conscious', 'emergency_type', 'medical_kind']);
 });
