@@ -203,7 +203,7 @@ const flow = (sentences) => {
 
 // The opening as it is spoken: the greeting, the situation in flowing sentences of up to three facts,
 // then where, and the request for help. Every word still comes from the fixed sentences.
-export function situation(state) {
+export function situationParts(state) {
   const kind = state.facts.emergency_type;
   const told = [
     factLine('emergency_type', kind),
@@ -222,8 +222,9 @@ export function situation(state) {
     ...photoLines(state),
     ...phoneNotes(state),
     LINES.plea,
-  ].join(' ');
+  ];
 }
+export const situation = (state) => situationParts(state).join(' ');
 
 // The call is placed once the operator can be told enough: the first pictures are answered or skipped,
 // a life-threatening answer came in, or time is up. Fire and danger have no first pictures: they ring at once.
