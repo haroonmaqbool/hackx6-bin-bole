@@ -29,18 +29,19 @@ const SHOW = {
 const PLAN = jsonSchemaOutputFormat({
   type: 'object',
   properties: {
-    slot: { type: 'string', enum: SLOTS },
-    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
+    // The names come first: Claude settles which ready questions the words touch before it may call them custom.
     facts: {
       type: 'array',
       items: { type: 'string', enum: ['emergency_type', ...Object.keys(QUESTIONS), 'location'] },
     },
     ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
     recall: { type: 'array', items: { type: 'integer' } },
+    slot: { type: 'string', enum: SLOTS },
+    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
     repeat: { type: 'boolean' },
     show: { type: 'object', properties: SHOW, required: ['icons', 'answers', 'options'], additionalProperties: false },
   },
-  required: ['slot', 'say', 'facts', 'ask', 'recall', 'repeat', 'show'],
+  required: ['facts', 'ask', 'recall', 'slot', 'say', 'repeat', 'show'],
   additionalProperties: false,
 });
 

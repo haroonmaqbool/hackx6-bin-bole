@@ -214,6 +214,9 @@ async function live(event, fallback) {
     if (r.slot === 'custom' && named) r.slot = named;
     // Already answered on the phone: the answer is told again, and the question is not sent again.
     if (r.slot === 'custom' && agent.recalled(state, r.recall).length) r.slot = 'other';
+    // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
+    // operator was talking to it, so their words are not put on the person's phone as a question.
+    if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
     // The operator repeated the question the person is still looking at: it stays as it is.
     const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
     if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {

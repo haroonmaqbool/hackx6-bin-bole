@@ -239,3 +239,21 @@ test('talk to the agent itself gets a set line, and "tell me everything" gets ev
   assert.deepEqual(['mareez kaun hai?', 'theek hai ambulance bhej rahe hain', ''].map(quick), [null, null, null]);
   assert.equal(composeReply(s, quickSay('kon AI?')).say, LINES.ai);
 });
+
+test('nothing the operator did not ask reaches the phone', () => {
+  const s = callWith({ ...fire, floor: '3' });
+  // "tell me everything again": the facts, and no question, whatever the AI listed beside it
+  const all = composeReply(s, {
+    talk: '',
+    facts: [],
+    ask: ['injured', 'breathing'],
+    slot: 'statement',
+    say: 'summary',
+  });
+  assert.deepEqual(all.asks, []);
+  // a remembered answer is the reply: the kind the AI sorted the question into is not asked as well
+  s.answers.push({ question: 'ڈاکو کتنے ہیں؟', answer: 'دو', line: 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔' });
+  const again = composeReply(s, { talk: '', facts: [], ask: [], recall: [1], slot: 'people_count' });
+  assert.deepEqual(again.asks, []);
+  assert.equal(again.say, 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔');
+});

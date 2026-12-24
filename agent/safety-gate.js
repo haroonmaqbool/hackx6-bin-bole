@@ -137,23 +137,24 @@ export function composeReply(state, plan, event = {}) {
   const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
   const fixed = quiet ? null : (SAY[plan.say] ?? null);
 
+  const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
   const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])]);
   const facts = event.intro
     ? openingFacts(state)
     : summary
       ? openingFacts(state).slice(0, -1) // everything confirmed, without asking for help again
-      : [
-          ...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)),
-          ...recalled(state, plan.recall), // already answered on the phone: told again, never asked again
-        ];
+      : [...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)), ...again];
 
   // Everything asked in one breath goes to the phone, so no part of the operator's question is dropped.
-  const asks = event.intro
-    ? []
-    : [...new Set([plan.ask, event.slot ? null : plan.slot].flat())]
-        .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, slot))
-        .slice(0, MOST_ASKS);
+  // "Tell me everything again" asks nothing. And when a remembered answer is the reply, the kind the AI sorted
+  // the question into is not asked as well ("how many robbers?" is not "how many people?").
+  const asks =
+    event.intro || summary
+      ? []
+      : [...new Set([plan.ask, event.slot || again.length ? null : plan.slot].flat())]
+          .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, slot))
+          .slice(0, MOST_ASKS);
   const ask = asks[0] ?? null;
 
   const isAi = clean(talk).includes('AI');
