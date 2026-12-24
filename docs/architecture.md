@@ -16,7 +16,7 @@ flowchart LR
     O["Operator's desk<br/>public/operator/operator.html"] -- "speech" --> S
     S -- "live updates" --> U
     S -- "live updates, voice" --> O
-    S --> T["ai/live-mode.js<br/>hears and plans the reply"]
+    S --> T["ai/quick.js, ai/live-mode.js<br/>understand and plan the reply"]
     T --> G["agent/safety-gate.js<br/>only tapped facts pass"]
     G --> V["ai/voice.js<br/>speaks Urdu"]
     V --> S
@@ -24,9 +24,15 @@ flowchart LR
     R -.-> O
 ```
 
-**Each turn is one AI call.** Gemini (free tier) gets:
+**A turn has three steps.**
 
-- the operator's audio (with the Retell voice: the text Retell heard);
+1. **Hear.** Azure turns the operator's speech into text while they speak (with the Retell voice, Retell does).
+2. **Understand.** The questions every operator asks (floor, people, injuries, breathing and so on) are recognised by their words in `ai/quick.js`, with no AI. Anything else goes to the planner: Claude Haiku, with Gemini asked too if Claude is slow.
+3. **Check and speak.** The gate builds the reply and the voice says it.
+
+The planner gets:
+
+- the operator's words;
 - the conversation so far;
 - the confirmed facts, as exact Urdu sentences;
 - the call status, and any question still waiting for the user's answer.
@@ -61,7 +67,7 @@ When the AI's words are blocked, the facts are still spoken and the operator log
 | `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest                        |
 | `fixed`          | The AI only sorts the question into a slot; code answers with one of the fixed sentences. A safe backup for the demo |
 
-**How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: the operator page detects speech in the browser by watching the microphone level, and when the operator pauses for 0.9 s, the clip is uploaded. Each reply is made as one clip, so the voice carries on through its sentences.
+**How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: Azure turns the operator's speech into text inside the operator page while they speak, and after a 0.7 s pause the text is posted. If that cannot start, the page watches the microphone level and uploads a clip at each 0.9 s pause. Each reply is made as one clip, so the voice carries on through its sentences.
 
 ## Retell: another way to carry the audio
 
@@ -89,7 +95,7 @@ Setup, settings and hosting are in [retell.md](retell.md).
 sequenceDiagram
     participant U as User phone
     participant S as Server
-    participant G as Gemini
+    participant G as AI planner
     participant O as Operator browser
 
     U->>S: tap Fire, confirm the place
@@ -97,15 +103,18 @@ sequenceDiagram
     O->>S: Accept (mic turns on)
     Note over S: the opening is fixed sentences, no AI to wait for
     S-->>O: spoken: "Assalam o alaikum. I am an AI, the voice of someone who cannot speak. There is a fire. Their location is on the map. They need your help."
-    O->>S: "Kitne log hain wahan?" (just speaks, pause ends the turn)
-    S->>G: audio + conversation + confirmed facts
-    G-->>S: say "I'm asking them right now how many people are there", ask = people_count
-    Note over S: gate passes (only safe words, and a question is going out)
+    O->>S: "Kitne log hain wahan?" (just speaks, Azure turns it into text in the browser)
+    Note over S: a common question, recognised by its words, so no AI is needed
     S-->>U: picture question: how many people
-    S-->>O: spoken: the reply
+    S-->>O: spoken: "One moment, I am asking them how many people are there."
     U->>S: tap 3 people
-    S->>G: "the user just tapped: there are three people"
-    S-->>O: spoken: "Wahan teen log hain."
+    S-->>O: spoken: "Wahan teen log hain." (fixed sentence, no AI)
+    O->>S: "Aas paas koi khirki hai?"
+    S->>G: the words + conversation + confirmed facts
+    G-->>S: a question for the person, with a window picture and yes / no
+    Note over S: the gate lets the AI state nothing itself
+    S-->>U: the operator's own words, the picture, yes / no
+    S-->>O: spoken: "Your question is on their phone. I will tell you when they answer."
     U->>S: tap: not breathing properly
     S-->>O: cuts in: "Please listen now. They are not breathing properly." (fixed sentence, no AI delay)
     O->>S: Approve help
@@ -117,48 +126,50 @@ sequenceDiagram
 **What happens when things go wrong:**
 
 - **The user taps "don't know", or doesn't answer within 20 seconds.** If the operator was waiting for it, the agent says "They could not answer that question just now. Please stay with them." The next question then comes up.
-- **Gemini fails or is too slow (over 8 s).** The agent falls back to the fixed sentences. If nothing was heard, it asks the operator to repeat.
+- **The planner fails or is slow.** Gemini is asked when Claude has not answered in 2.5 s. If neither answers in 8 s, the agent falls back to the fixed sentences. If nothing was heard, it asks the operator to repeat.
 
 ## Server routes
 
-| Route                      | From       | Does                                                                                 |
-| -------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| `GET /events`              | both pages | Live updates (state, and lines to speak)                                             |
-| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call    |
-| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered |
-| `POST /accept`             | operator   | Picks up; the agent opens the call                                                   |
-| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                       |
-| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                              |
-| `POST /skip`               | user       | "Don't know" to the picture question on screen                                       |
-| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                        |
-| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                            |
-| `POST /read`               | user       | The user has seen the operator's message                                             |
-| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                                                    |
-| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                       |
-| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                           |
-| `POST /talk`               | operator   | One turn of the operator's speech (audio)                                            |
-| `POST /ask`                | operator   | A typed question, for testing without a microphone                                   |
-| `POST /decision`           | operator   | Approve or reject help                                                               |
-| `POST /mode`               | operator   | `live` or `fixed`                                                                    |
-| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)           |
-| `POST /reset`              | operator   | End call, or New call                                                                |
-| `GET /audio/<id>.mp3`      | operator   | A reply's audio, served from memory                                                  |
-| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back            |
-| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                            |
+| Route                      | From       | Does                                                                                    |
+| -------------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| `GET /events`              | both pages | Live updates (state, and lines to speak)                                                |
+| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call       |
+| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered    |
+| `POST /accept`             | operator   | Picks up; the agent opens the call                                                      |
+| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                          |
+| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                 |
+| `POST /skip`               | user       | "Don't know" to the picture question on screen                                          |
+| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                           |
+| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                               |
+| `POST /read`               | user       | The user has seen the operator's message                                                |
+| `POST /reply`              | user       | The user's answer to the operator's own question                                        |
+| `GET /speech-token`        | operator   | A ten-minute pass for Azure's live listening. The key stays on the server               |
+| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                                                       |
+| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                          |
+| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                              |
+| `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start |
+| `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                             |
+| `POST /decision`           | operator   | Approve or reject help                                                                  |
+| `POST /mode`               | operator   | `live` or `fixed`                                                                       |
+| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)              |
+| `POST /reset`              | operator   | End call, or New call                                                                   |
+| `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                         |
+| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back               |
+| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                               |
 
 ## Why this design
 
 We researched the options in a separate report, "Urdu voice agent model choice" (not in this repo yet). The short version:
 
-| We chose                                                      | Instead of                                                                   | Because                                                                                                                                                                                                         |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Hear → think → check → speak**                              | One speech-to-speech model (Gemini Live, OpenAI Realtime, ElevenLabs Agents) | A speech-to-speech model speaks before our code can see its words. With separate steps, code checks every sentence first. That check is the core promise: no invented facts.                                    |
-| **The AI plans and chats, code states the facts**             | Only fixed sentences                                                         | Fixed sentences sounded like a recording. The AI follows the conversation and phrases the small talk, while facts stay word for word. That keeps the safety promise, and `fixed` mode remains as a backup.      |
-| **Gemini hears and replies in one call**                      | Transcribe first, then a second AI                                           | One call instead of two is faster (about 1–3 s per turn on the free tier).                                                                                                                                      |
-| **A backup Gemini model after 2.5 s**                         | One model                                                                    | Free-tier speed swung from 0.6 s to 33 s in our tests. The backup is only asked when the first model is slow, so quota isn't doubled.                                                                           |
-| **Retell carries the sound, our code still writes the words** | Retell's own AI writing the replies                                          | Retell gives natural turn-taking, interruptions and a more human Urdu voice. In its "custom LLM" mode it asks our server for every reply, so the gate still checks each sentence.                               |
-| **Several voices, each the backup of the next**               | One voice service                                                            | Azure's `ur-PK` voice sounded robotic to us; Uplift and ElevenLabs sound human but their free plans are small; Retell bills per minute. If the chosen one fails, the next speaks. Azure is the one for testing. |
-| **Urgent taps skip the AI**                                   | Let the AI phrase them                                                       | "I can't breathe" must cut in instantly, so it uses a fixed sentence.                                                                                                                                           |
-| **Hands-free mic, two browsers**                              | Hold-to-talk, or a real phone call                                           | Feels like a real call, with no telecom setup. The browser's echo cancellation and a higher threshold while the AI speaks stop the agent from hearing itself.                                                   |
-| **Gemini / Claude over Qalb**                                 | Qalb (Urdu 8B model)                                                         | Qalb is text-only and scored below 35% on an independent Urdu benchmark (Gemini Flash: 90%). Good for a "local model" slide, not for the live agent.                                                            |
-| **Plain Node, no framework**                                  | Next.js / Socket.io                                                          | Fewer moving parts to break during a 1.5-day build. Four dependencies: Leaflet for the map, `@anthropic-ai/sdk` only for the optional Claude mode, and Retell's browser SDK and `ws` only for the Retell voice. |
+| We chose                                                      | Instead of                                                                   | Because                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hear → think → check → speak**                              | One speech-to-speech model (Gemini Live, OpenAI Realtime, ElevenLabs Agents) | A speech-to-speech model speaks before our code can see its words. With separate steps, code checks every sentence first. That check is the core promise: no invented facts.                                                                                                        |
+| **The AI plans and chats, code states the facts**             | Only fixed sentences                                                         | Fixed sentences sounded like a recording. The AI follows the conversation and phrases the small talk, while facts stay word for word. That keeps the safety promise, and `fixed` mode remains as a backup.                                                                          |
+| **Azure hears, then a text model plans**                      | One model that hears and replies                                             | The words are ready the moment the operator stops, the common questions need no AI at all, and Claude Haiku plans the rest in about a second.                                                                                                                                       |
+| **A backup model after 2.5 s**                                | One model                                                                    | Model speed swung from 0.6 s to 33 s in our tests. Gemini is only asked when Claude is slow or fails, so nothing is paid twice.                                                                                                                                                     |
+| **Retell carries the sound, our code still writes the words** | Retell's own AI writing the replies                                          | Retell gives natural turn-taking, interruptions and a more human Urdu voice. In its "custom LLM" mode it asks our server for every reply, so the gate still checks each sentence.                                                                                                   |
+| **One chosen voice, switchable on the page**                  | A chain of backup voices                                                     | ElevenLabs sounds the most human in Urdu and is the voice for the demo. Azure's `ur-PK` voice sounded robotic to us but is free, so it is the one for testing. A call that changes voice halfway sounds broken, so if the chosen voice fails the operator's browser reads the line. |
+| **Urgent taps skip the AI**                                   | Let the AI phrase them                                                       | "I can't breathe" must cut in instantly, so it uses a fixed sentence.                                                                                                                                                                                                               |
+| **Hands-free mic, two browsers**                              | Hold-to-talk, or a real phone call                                           | Feels like a real call, with no telecom setup. The browser's echo cancellation and a higher threshold while the AI speaks stop the agent from hearing itself.                                                                                                                       |
+| **Gemini / Claude over Qalb**                                 | Qalb (Urdu 8B model)                                                         | Qalb is text-only and scored below 35% on an independent Urdu benchmark (Gemini Flash: 90%). Good for a "local model" slide, not for the live agent.                                                                                                                                |
+| **Plain Node, no framework**                                  | Next.js / Socket.io                                                          | Fewer moving parts to break during a 1.5-day build. Five dependencies: Leaflet for the map, `@anthropic-ai/sdk` for the planner, Microsoft's Speech SDK for live listening, and Retell's browser SDK and `ws` only for the Retell voice.                                            |
