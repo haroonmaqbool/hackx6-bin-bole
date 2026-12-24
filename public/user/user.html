@@ -54,17 +54,19 @@
   </div>
 </section>
 
-<!-- 4. After the call: a kind close, and one tap to start again -->
+<!-- 4. After the call: a quiet close, and one tap to start again -->
 <section id="ended" hidden>
-  <div class="friend planted" id="farewell"></div>
+  <div id="farewell"></div>
+  <h1 lang="ur">کال ختم ہو گئی ہے</h1>
   <p lang="ur" id="endedText"></p>
-  <button class="yes" id="again" aria-label="done"><i data-icon="check"></i></button>
+  <button id="again" aria-label="ask for help again"><i data-icon="reset"></i><span lang="ur">دوبارہ مدد چاہیے</span></button>
 </section>
 
 <!-- The camera: tap where help is needed, then send the photo -->
 <div id="camera" role="dialog" aria-label="camera" hidden>
   <div id="cameraStage"><video id="cameraVideo" playsinline muted></video><canvas id="cameraStill"></canvas><div id="cameraMarks"></div><div id="cameraGuide" class="guide"></div></div>
-  <div class="say"><span lang="ur">جہاں مدد چاہیے وہاں دبائیں</span><i data-icon="tap"></i></div>
+  <div class="say toShow"><span lang="ur">جو ہوا ہے وہ دکھائیں</span><i data-icon="camera"></i></div>
+  <div class="say toTap"><span lang="ur">جہاں مدد چاہیے وہاں دبائیں</span><i data-icon="tap"></i></div>
   <button id="cameraClose" aria-label="close"><i data-icon="cross"></i></button>
   <div class="controls live"><button id="cameraShoot" aria-label="take the photo"></button></div>
   <div class="controls still"><button class="no" id="cameraRetake" aria-label="take it again"><i data-icon="reset"></i></button><button class="yes" id="cameraSend" aria-label="send the photo"><i data-icon="check"></i></button></div>

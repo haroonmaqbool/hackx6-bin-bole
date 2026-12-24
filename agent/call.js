@@ -56,7 +56,9 @@ export const newState = () => ({
   help: null, // the simulated ambulance: { from, route, startedAt, duration }
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
-  skipped: [], // slots the user didn't know
+  aiming: false, // the camera is open on the phone
+  skipped: [], // slots the user didn't know, or did not answer in time
+  ranOut: [], // the ones that ran out of time: asked once more when the user is back (checkContact)
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks, region?, sees?, match? }: photo coordinates from 0 to 1
   photoAsks: [], // slots worth asking about after seeing the photo
@@ -113,6 +115,11 @@ function showOwn(state) {
   state.message = { lines: [question], read: false, ...show, from: 'ai' };
 }
 
+// While the user points the camera, only what the operator asked may cover it: the phone holds the AI's own
+// questions back (renderQuestions in user.js), so their time does not run either.
+export const heldBack = ({ aiming, message, asks, pending }) =>
+  aiming && (message && !message.read ? message.from === 'ai' : !asks.includes(pending));
+
 // How many more questions the AI may put on the phone without being asked.
 export const questionsLeft = (state) => MOST_EXTRA - state.extra;
 // How much is known and has been tried. The AI plans again only when this has grown.
@@ -132,17 +139,19 @@ export const wantsPlan = (state) =>
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
   state.skipped = state.skipped.filter((s) => s !== slot);
+  if (state.aiming && !state.asks.includes(state.pending)) state.pending = null; // held back, so it is on no screen
   if (!state.asks.includes(slot)) state.asks.push(slot);
   nextQuestion(state);
 }
 
 // The user doesn't know, or didn't answer in time. Returns what to tell the operator.
-export function skip(state) {
+export function skip(state, timedOut = false) {
   const slot = state.pending;
   if (!slot) return [];
   const asked = state.asks.includes(slot);
   state.asks = state.asks.filter((s) => s !== slot);
   state.skipped.push(slot);
+  if (timedOut) state.ranOut.push(slot);
   state.pending = null;
   nextQuestion(state);
   return asked ? [LINES.noAnswer] : [];
@@ -267,6 +276,12 @@ export function passOn(state, text, { icons = [], answers = null, options = [] }
   const line = text.trim();
   if (!line) return;
   let open = state.message && !state.message.read ? state.message : null;
+  if (answers && open?.answers && open.lines.at(-1) === line) {
+    // The very question on their screen: its buttons stay as they are, under the finger. If the AI had asked it,
+    // the operator is waiting for it too now.
+    delete open.from;
+    return;
+  }
   if (open?.from === 'ai') {
     // The operator's words come before the AI's own question, which goes back to wait for a free screen.
     const { lines, icons: pictures, answers: buttons, options: choices } = open;
@@ -308,16 +323,24 @@ const isLabel = (s) =>
   !/[۔؟!?.\n]/.test(s) &&
   !TELLS.test(s.trim());
 const MOST_OPTIONS = 6; // two columns of three still fit a small phone
+// Someone who cannot read tells the answers apart by their pictures, and the operator hears only the label:
+// so no two answers may share either.
+const allDifferent = (options) =>
+  options.filter(
+    (o, i) => options.findIndex((other) => other.icon === o.icon || other.label.trim() === o.label.trim()) === i,
+  );
 export function cleanShow(show, isQuestion) {
   const icons = (Array.isArray(show?.icons) ? show.icons : [])
     .filter(isPicture)
     .map((i) => toPicture(i))
+    .filter((icon, i, all) => all.indexOf(icon) === i)
     .slice(0, 3);
   if (!isQuestion) return { icons };
-  const options = (Array.isArray(show?.options) ? show.options : [])
-    .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
-    .slice(0, MOST_OPTIONS)
-    .map(({ icon, label }) => ({ icon: toPicture(icon, label), label: label.trim() }));
+  const options = allDifferent(
+    (Array.isArray(show?.options) ? show.options : [])
+      .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
+      .map(({ icon, label }) => ({ icon: toPicture(icon, label), label: label.trim() })), // first: two may become one
+  ).slice(0, MOST_OPTIONS);
   if (show?.answers === 'choice' && options.length > 1) return { icons, answers: 'choice', options };
   return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
 }
@@ -325,10 +348,12 @@ export function cleanShow(show, isQuestion) {
 // May this answer be taken? question: the one the person was looking at. If another took its place while the
 // finger was on its way down, the tap is not an answer to that one.
 // An answer that comes after its time ran out (no signal) still counts, while nothing newer was asked.
-export const canReply = ({ message }, value, question) =>
+// label: the words on the button they pressed. The same question may have come back with its buttons in another order.
+export const canReply = ({ message }, value, question, label) =>
   !!message?.answers &&
   (!message.read || (message.expired === true && value != null)) &&
-  (question === undefined || question === message.lines.at(-1));
+  (question === undefined || question === message.lines.at(-1)) &&
+  (label === undefined || label === message.options?.[value]?.label);
 
 // The user tapped an answer under a question in words (null: they don't know, or time ran out if not tapped).
 // Returns what to tell the operator: which button was pressed. The answer is remembered with its question.
@@ -374,8 +399,9 @@ export function readMessage(state, seen) {
 }
 
 // Said only when the words really are on the user's screen.
-export function messageLine({ message }) {
+export function messageLine({ message, contact }) {
   if (!message || message.read) return LINES.repeat;
+  if (contact === 'lost') return LINES.offline;
   if (!message.answers || message.above) return LINES.onScreen; // the newest words are an instruction
   return message.replaced ? `${LINES.replaced} ${LINES.asked}` : LINES.asked;
 }
@@ -389,7 +415,7 @@ export function answer(state, slot) {
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (fits(slot, state.facts.emergency_type)) {
     askUser(state, slot);
-    return { say: [LINES.wait], ask: slot };
+    return { say: [state.contact === 'lost' ? LINES.offline : LINES.wait], ask: slot };
   }
   return { say: [LINES.other] };
 }
@@ -469,6 +495,11 @@ export function checkContact(state, now) {
   const was = state.contact;
   if (next === was) return { say: [], urgent: false };
   state.contact = next;
+  if (next === 'here' && state.ranOut.length) {
+    state.skipped = state.skipped.filter((slot) => !state.ranOut.includes(slot));
+    state.ranOut = [];
+    nextQuestion(state);
+  }
   if (!onTheLine(state)) return { say: [], urgent: false }; // the opening tells it (phoneNotes)
   if (next === 'here') return { say: [UPDATE, was === 'lost' ? LINES.phoneBack : LINES.touching], urgent: false };
   return { say: [URGENT, next === 'lost' ? LINES.phoneLost : LINES.quiet], urgent: true };
@@ -512,10 +543,11 @@ export function cleanMarks(marks) {
 // The user sent a photo, with a flag where help is needed. Returns what to tell the operator.
 export function addPhoto(state, { id, x, y, marks, region, sees, match }) {
   if (!mayPhotograph(state)) throw new Refused('no photo now');
-  if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Refused('bad flag');
-  state.photo = { id, x, y, marks: cleanMarks(marks) };
+  const flagged = x !== undefined || y !== undefined; // nobody has to show a place
+  if (flagged && ![x, y].every((n) => n >= 0 && n <= 1)) throw new Refused('bad flag');
+  state.photo = { id, ...(flagged && { x, y }), marks: cleanMarks(marks) };
   // The outline is only a visual aid. Ignore malformed bounds without losing the original photo.
-  if (region) {
+  if (region && flagged) {
     const { x: left, y: top, w, h, box, side, manual } = region;
     if (
       [left, top, w, h].every(Number.isFinite) &&
@@ -553,7 +585,9 @@ export function addPhoto(state, { id, x, y, marks, region, sees, match }) {
 // The photo in words: where to look and what it seems to show, or only that it is there.
 function photoLines({ photo }) {
   if (!photo) return [];
-  if (!photo.sees) return [LINES.photo];
+  if (photo.x === undefined) return [LINES.photoPlain];
+  // The camera put the flag there, not the person: never told as "help is needed here".
+  if (!photo.sees) return photo.region && !photo.region.manual ? [LINES.photoAuto, LINES.photoGuess] : [LINES.photo];
   const middle = photo.region.x + photo.region.w / 2;
   const side = middle < 0.38 ? 'left' : middle > 0.62 ? 'right' : 'middle';
   return [PHOTO_PLACE[side], PHOTO_SHOWS[photo.sees], LINES.photoGuess];
@@ -598,7 +632,7 @@ export function screenLine(state, waiting = false) {
     return line(['cross', 'tap'], 'ابھی مدد منظور نہیں ہوئی۔ کوئی نئی بات ہو تو نیچے دبائیں');
   if (state.pending) return line(['tap'], 'تصویر چنیں');
   if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
-    return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
+    return line(['escape'], 'جھک کر باہر نکلیں');
   if (state.status === 'ringing' && waiting)
     return line(['call'], 'آپریٹر ابھی دوسری کال پر ہیں۔ آپ کی کال انتظار میں ہے');
   if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں');

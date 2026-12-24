@@ -296,6 +296,9 @@ function showSession(r) {
   else glide($('record'));
 }
 
+// The demo PIN opens this page; accounts and what was said in a call need an operator's own sign-in.
+const SIGN_IN = '<a href="/login.html?next=/dashboard/admin.html">Sign in as an operator</a>';
+
 // What the caller told, and every line of the call: the AI's, the operator's and the phone's.
 const SPEAKER = { ai: 'AI voice', operator: 'Operator', user: 'Caller', gate: 'Stopped by the safety check' };
 const slotName = (slot) => slot[0].toUpperCase() + slot.slice(1).replace(/_/g, ' ');
@@ -304,6 +307,7 @@ async function showSaid(id) {
   const call = response?.ok ? await response.json() : null;
   const box = $('said');
   if (box?.dataset.id !== id) return; // another session was opened meanwhile
+  if (response?.status === 401) return (box.innerHTML = `${SIGN_IN} to read what was said.`);
   if (!call) return (box.textContent = 'The details of this call are not kept.');
   const told = Object.entries(call.facts).filter(([slot]) => slot !== 'emergency_type');
   const answer = (value) => escapeHtml(typeof value === 'object' ? JSON.stringify(value) : value);
@@ -517,6 +521,11 @@ async function loadOperators() {
   const body = $('people').tBodies[0];
   const response = await fetch('/dashboard/operators', { cache: 'no-store' }).catch(() => null);
   const list = await response?.json().catch(() => null);
+  $('addOperator').hidden = response?.status === 401;
+  if (response?.status === 401) {
+    body.innerHTML = `<tr><td colspan="4">${SIGN_IN} to see and change the accounts.</td></tr>`;
+    return;
+  }
   if (!response?.ok) {
     body.innerHTML = `<tr><td colspan="4">${escapeHtml(list?.error ?? 'No connection. Try again.')}</td></tr>`;
     return;

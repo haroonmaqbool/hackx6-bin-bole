@@ -21,6 +21,7 @@
       <label>Voice <select id="voice"></select></label>
       <label><input id="aiVoice" type="checkbox" checked> Play the AI's voice (off: read it in the log)</label>
       <label>Microphone sensitivity <input id="sensitivity" type="range" min="1" max="10" value="5"></label>
+      <a href="/launch.html">Show the phone code</a>
       <a href="/logout">Sign out</a>
     </div></details>
     <a id="crewCard" href="/crew.html" target="_blank" rel="noopener" hidden><i data-icon="ambulance"></i>Crew card</a>
@@ -36,7 +37,7 @@
     <div class="theySee" id="theySee" hidden><i data-icon="phoneInHand"></i><span>Their phone</span><b dir="auto" id="theirScreen"></b><em id="messageRead"></em></div>
     <div class="talk">
       <div id="mic"><i data-icon="mic"></i><span id="micState">Microphone turns on when you accept</span><div id="level"><div id="meter"></div></div>
-        <button class="quiet" id="micOn" hidden>Turn on microphone</button><button class="quiet" id="mute">Mute</button></div>
+        <button class="quiet" id="micOn" hidden>Turn on microphone</button><button id="mute" aria-pressed="false" title="Mute the microphone (M)" hidden>Mute</button></div>
       <form id="typed">
         <input id="question" aria-label="Type a question" placeholder="Or type a question: kaunsi manzil par?">
         <button class="quiet">Ask</button>

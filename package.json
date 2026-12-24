@@ -19,6 +19,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "leaflet": "^1.9.4",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "qrcode-generator": "^2.0.4",
     "retell-client-js-sdk": "^3.0.5",
     "ws": "^8.23.4"
   },

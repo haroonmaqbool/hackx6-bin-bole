@@ -10,11 +10,7 @@ export const PICTURES = Object.keys(
 export const COLOURS = ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪'];
 
 const known = new Set(PICTURES);
-// Emoji still pass: a model without a fixed list may send one, and it beats an empty answer.
-export const isPicture = (s) =>
-  typeof s === 'string' && (known.has(s) || (s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s)));
-
-// The AI names its pictures as emoji (ai/prompts.js). Where the library has a clear drawing of the same thing,
+// A model without a fixed list may still send an emoji. Where the library has a clear drawing of the same thing,
 // that is shown instead: an emoji is small, differs between phones, and some mislead (a pregnant woman for "belly").
 const DRAWN = {
   '🧠': 'head',
@@ -81,3 +77,7 @@ export function toPicture(icon, label = '') {
   const name = plain === '🤰' ? (ABOUT_BIRTH.test(label) ? 'pregnant' : 'belly') : DRAWN[plain];
   return known.has(name) ? name : icon;
 }
+
+// Nothing else passes, other emoji included: someone who cannot read answers by the picture alone.
+export const isPicture = (s) =>
+  typeof s === 'string' && (known.has(s) || COLOURS.includes(s) || known.has(toPicture(s)));

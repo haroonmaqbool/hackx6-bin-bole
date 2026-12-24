@@ -49,6 +49,24 @@ const onlyAbout = (slot, said) =>
 export const looksAsked = (text) =>
   /\?|؟|\b(kya|kaun|kon|kitn|kahan|kidhar|kis|kaisa)\b|کیا|کون|کتن|کہاں|کدھر|کس/.test(text.toLowerCase());
 
+// The buttons that can answer a question when no AI chose any: 'yes_no', 'number', or null. "What colour is the
+// car?" with yes and no under it would tell the operator nonsense, so it is not put on the phone at all.
+const ends = '(?=[\\s?؟،,۔.!]|$)';
+const HOW_MANY = new RegExp(
+  `(^|\\s)(kitn[ae]y?|کتنے|how many)(?!\\s+(baj|din|saal|ghant|minute|minat|بج|دن|سال|گھنٹ|منٹ))${ends}`,
+);
+const OPEN = new RegExp(
+  `(^|\\s)(ka+un|kon|(kaun|kon)s[aie]|kis|kahaa?n|kidhar|kab|kyu+n?|kais[aei]|kitn[iaey]+|what|where|who|which|when|why|how|کون|کونسا|کونسی|کونسے|کس|کہاں|کدھر|کب|کیوں|کیسے|کیسا|کیسی|کتنا|کتنی|کتنے)${ends}`,
+);
+const WHAT_FIRST = /^(kya|کیا)\s+(?!(hua|hai|hain|cheez|naam|rang|ho|ہوا|ہے|ہیں|چیز|نام|رنگ|ہو)([\s?؟]|$))/;
+const WHAT_LATER = /\S\s+(kya|کیا)(\s+(hai|hain|hua|tha|thi|ho|kar|ہے|ہیں|ہوا|تھا|تھی|ہو|کر)|[\s?؟]*$)/;
+export function buttonsFor(question) {
+  const said = question.toLowerCase().trim();
+  if (WHAT_FIRST.test(said)) return 'yes_no';
+  if (HOW_MANY.test(said)) return 'number';
+  return OPEN.test(said) || WHAT_LATER.test(said) || /^(kya|کیا)(\s|$)/.test(said) ? null : 'yes_no';
+}
+
 export function quickSlot(text) {
   const said = text.toLowerCase().trim();
   if (said.split(/\s+/).length > 8 || TELLING.test(said) || !ASKING.test(said)) return null;

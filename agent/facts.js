@@ -76,7 +76,11 @@ export const LINES = {
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
   asked: 'جی، ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
+  photoAuto: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ کیمرے نے اس میں ایک جگہ پر نشان لگایا ہے۔',
   photoGuess: 'یہ کیمرے کا اندازہ ہے، تصدیق نہیں ہوئی۔',
+  // The phone is disconnected, so nothing can be on its screen yet. The question waits (server.js).
+  offline: 'ان کے فون سے رابطہ ابھی ٹوٹا ہوا ہے۔ رابطہ بحال ہوتے ہی آپ کی بات ان کے فون پر آ جائے گی۔',
+  photoPlain: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ انہوں نے اس میں کوئی خاص جگہ نہیں دکھائی۔',
   repeat: 'معذرت، آواز صاف نہیں آئی۔ دوبارہ کہیے۔',
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
   // What the phone itself measured. Never what the AI thinks it means.

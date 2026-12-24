@@ -101,6 +101,9 @@
   background: var(--ink);
   border: 1px solid var(--ink-3);
 }
+#settings a {
+  color: #fff;
+}
 #settings label {
   display: grid;
   gap: 6px;
@@ -390,6 +393,28 @@
 #mic.rec > .icon,
 #mic.rec #micState {
   color: var(--stop);
+}
+#mute {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+}
+#mute[hidden] {
+  display: none;
+}
+#mic.muted #mute {
+  background: #c62019;
+}
+#mic.muted > .icon,
+#mic.muted #micState {
+  color: #c62019;
+  font-weight: 700;
 }
 #level {
   flex: 1;

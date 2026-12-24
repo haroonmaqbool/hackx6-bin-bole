@@ -142,7 +142,8 @@ test('a call opens with its facts and its log; the list holds neither', async ()
 });
 
 // Last: it stops the server.
-test('a call still going when the server stops is kept, as ended', async () => {
+// Windows ends a process without telling it, so there is nothing to test there. Azure runs Linux.
+test('a call still going when the server stops is kept, as ended', { skip: process.platform === 'win32' }, async () => {
   const [going] = await (await get('/dashboard/activity', as(desk.email))).json();
   server.kill('SIGTERM');
   const [code] = await once(server, 'exit');

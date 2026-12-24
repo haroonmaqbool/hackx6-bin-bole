@@ -30,7 +30,7 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 ## Settings
 
 The keys live in Azure, not in git: open the app, then **Settings → Environment variables**. `.env` is never uploaded.
-Changing a setting restarts the app.
+Changing a setting restarts the app. `DEMO_PIN` must be set here: without it the whole demo is open to anyone.
 
 | Name                                                              | Notes                                                                               |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -88,7 +88,8 @@ to `main` after the tests pass. It stays skipped until two things are done:
 
 The first request can take up to a minute, and may answer 404 while the app starts.
 
-1. `/operator.html` and `/user.html` load.
+1. `/launch.html` asks for the PIN. If it shows the code at once, `DEMO_PIN` is not set and anyone can spend credits.
+   Enter the PIN in this browser before the next steps.
 2. `/config` lists `elevenlabs` under `voices`.
 3. `/speech-sdk.js` loads and `/speech-token` answers with a token: live listening needs both.
 4. Place a test call from start to end: tap pictures on the user page, accept on the operator page, then ask one typed

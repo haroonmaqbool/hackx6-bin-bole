@@ -4,3 +4,4 @@ export * from './facts.js';
 export * from './call.js';
 export * from './safety-gate.js';
 export * from './handover.js';
+export * from './manner.js';
