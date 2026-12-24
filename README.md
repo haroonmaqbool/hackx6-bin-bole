@@ -17,16 +17,9 @@ They tap a picture. An AI phones the operator, explains the emergency in spoken 
 - **[Silent mode.](docs/features.md#8-silent-mode)** A dark, silent phone for someone hiding from danger.
 - **[A human decides.](docs/features.md#11-approval-and-the-ambulance)** Help is sent only when the operator approves it.
 
-## Open it
+## Run it
 
-Bin Bole runs on Azure, so there is nothing to install.
-
-- Start here: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/ and press **Try the full demo**, enter the PIN, scan the code
-- Phone: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/user.html
-- Operator: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/operator.html
-- Both side by side: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/demo.html
-
-Every call spends the team's voice and AI credits, so everything but the landing page needs the demo PIN (`DEMO_PIN`). [How it is deployed](docs/deploy.md).
+The hosted demo is private: every call spends the team's voice and AI credits.
 
 To work on the code you need Node 22 and your own keys: `npm install`, `cp .env.example .env`, `npm start`.
 

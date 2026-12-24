@@ -1,6 +1,6 @@
 # Setup and demo
 
-The app runs on Azure: see [Open it](../README.md#open-it) for the links and [deploy.md](deploy.md) for how it gets there. This page covers the rest.
+The app runs on Azure: see [deploy.md](deploy.md) for how it gets there. This page covers the rest.
 
 ## Start the demo
 
