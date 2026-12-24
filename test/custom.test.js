@@ -71,6 +71,16 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'کتنی منزل پر ہیں؟': 'floor',
     'aag kahan lagi hai?': 'location',
     'kya khoon beh raha hai?': 'bleeding',
+    'کون سی منزل پر ہیں؟': 'floor',
+    'وہاں کتنے لوگ ہیں؟': 'people_count',
+    'koi zakhmi hai?': 'injured',
+    'کیا خون بہت زیادہ بہہ رہا ہے؟': 'bleeding',
+    'kya mareez hosh mein hai?': 'conscious',
+    'کیا وہ بے ہوش ہیں؟': 'conscious',
+    'koi phansa hua hai?': 'trapped',
+    'کیا وہ ٹھیک سے سانس لے رہے ہیں؟': 'breathing',
+    'آپ کہاں ہیں؟': 'location',
+    'kya hua hai?': 'emergency_type',
   };
   for (const [said, slot] of Object.entries(quick)) assert.equal(quickSlot(said), slot, said);
   for (const said of [
@@ -91,6 +101,36 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'hospital kahan hai?',
     'dard kahan ho raha hai?',
     'saans ki bimari hai?',
+    // Not on any list of other things: a word the check doesn't know is enough to leave it to the AI.
+    'زخمی کی عمر کیا ہے؟',
+    'zakhmi ka naam kya hai?',
+    'وہ کب سے بے ہوش ہے؟',
+    'hosh kab aaya tha?',
+    'کیا آگ دوسری منزل تک پہنچ گئی ہے؟',
+    'aag kis manzil par hai?',
+    'ambulance kahan hai?',
+    'kitne zakhmi hain?',
+    'kaun zakhmi hai?',
+    'kya khoon ruk gaya hai?',
   ])
     assert.equal(quickSlot(said), null, said);
+});
+
+test('an answer picture is named, never described: no sentence of the AI is spoken as the choice', () => {
+  const { options } = cleanShow(
+    {
+      answers: 'choice',
+      options: [
+        { icon: '🔫', label: 'پستول سے گولی ماری' },
+        { icon: '🩸', label: 'خون ہے' },
+        { icon: '🔫', label: 'پستول' },
+        { icon: '🔪', label: 'بڑا چاقو' },
+      ],
+    },
+    true,
+  );
+  assert.deepEqual(
+    options.map(({ label }) => label),
+    ['پستول', 'بڑا چاقو'],
+  );
 });

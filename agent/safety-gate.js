@@ -6,17 +6,17 @@ import { known, messageLine, openingFacts, sentence } from './call.js';
 
 const wordList = (s) => new Set(s.trim().split(/\s+/));
 // Left out on purpose: ہاں، بالکل، درست (agreeing with a leading question), ضرور، ٹھیک، صرف، numbers, آ/آئی (help is coming),
-// مدد (help is being sent), سلامت (they are safe),
+// مدد (help is being sent), سلامت (they are safe), یہی، تصدیق، صاف ("that is the case", "confirmed", "clearly"),
 // and any word for fear, pain or how the person is doing: nobody tapped that.
 const SMALL_TALK = wordList(`
   السلام اسلام علیکم وعلیکم سلام جی معذرت معاف معافی شکریہ براہ کرم مہربانی پلیز جناب صاحب سر میڈم افسوس AI
-  میں مجھے میرے ہم ان انہیں انھیں وہ اس اسے یہ یہی وہی آپ آپ کو کے کا کی سے پر نے تک اور کہ لیے ساتھ ذریعے طرف جو جس جیسے ہی بھی تو پھر
+  میں مجھے میرے ہم ان انہیں انھیں وہ اس اسے یہ آپ آپ کو کے کا کی سے پر نے تک اور کہ لیے ساتھ ذریعے طرف جو جس جیسے ہی بھی تو پھر
   ایک ایسے شخص فرد لمحہ لمحے منٹ سیکنڈ ابھی اب ذرا تھوڑا انتظار فوراً فورا جلد دوبارہ بار
   پوچھ پوچھتا پوچھتی پوچھنے پوچھ کر رہا رہی رہے ہوں ہے ہیں ہو گا گی گے کر کرتا کرتی کریں کیجیے کیجئے کرنے لیتا لیتی دیتا دیتی لیں دیں رکیں رہیں
   بتا بتاتا بتاتی بتائیں بتاؤں بتانے جواب سوال بات بول بولنے سن سنائی سمجھ سمجھا سکا سکی سکتا سکتی سکتے معلوم پتا پتہ علم نہیں جیسے
-  تصویر تصویروں تصویری فون لائن رابطے کال بارے تصدیق اطلاع معلومات ملتے ملتا ملے ملی ہی آواز صاف
+  تصویر تصویروں تصویری فون لائن رابطے کال بارے اطلاع معلومات ملتے ملتا ملے ملی ہی آواز
   بہت فکر رہیے سنیے پوچھیے بتائیے ہمارے ہمارا شکرگزار ممنون خود
-  ہماری نام کیفیت حاضر لیکن مگر`);
+  ہماری نام عمر کیفیت حاضر لیکن مگر`);
 // Allowed only in a clause that asks: "I'm asking them whether…".
 const ASKABLE = wordList(`
   کیا کتنے کتنی کون کونسی کس سی سا یا کوئی وہاں منزل فلور لوگ افراد زخمی پھنسے پھنسا ہوئے ہوا باہر نکل ہوش بے خون بہہ زیادہ بہت مدد چاہیے مریض متاثرہ سانس لے رہے ٹھیک لینے مشکل موجود`);
@@ -25,6 +25,23 @@ const QUESTION = /(^| )(کیا|کتنے|کتنی|کون|کونسی|کس)( |$)/;
 const CANNOT = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا|سن|سنائی|بول|بتا|جواب)( |$)/;
 // "One" may only count moments and the caller being spoken for, never the people there.
 const COUNTS_PEOPLE = /(^| )ایک (?!(لمحہ|لمحے|منٹ|سیکنڈ|بار|سوال|AI|ایسے)( |$)|شخص کی طرف)/;
+
+// Safe words can still make an unsafe sentence ("yes, they are saying so"). So a clause that states something
+// must be about the agent itself: "I am on the line", "we are waiting".
+const STATES =
+  /(^| )(وہ|انہیں|انھیں|ہے|ہیں|ہوں|ہو|گا|گی|گے|رہا|رہی|رہے|دیتا|دیتی|لیتا|لیتی|کرتا|کرتی|سکا|سکی|سکتا|سکتی|سکتے)( |$)/;
+const ABOUT_THE_AGENT = /^((جی|لیکن|مگر|اور|تو|معذرت|ابھی|اب) )*میں |(^| )(مجھے|ہم|ہمارے|ہمارا|ہماری)( |$)/;
+const ABOUT_THEM = /(^| )وہ( |$)/; // even beside "me": "they are telling me"
+const UNKNOWN = /(^| )(معلوم|علم|پتا|پتہ) نہیں( |$)/;
+const CANNOT_SPEAK = /بول نہیں سکت/; // the one thing about them that is always true
+const WHEN_THEY_ANSWER = /^جیسے ہی /;
+// "I know", "I understand": said after a leading question, it agrees with it.
+const KNOWS = /(^| )(معلوم|علم|پتا|پتہ|سمجھ|سمجھا)( |$)/;
+function claims(clause) {
+  if (UNKNOWN.test(clause) || CANNOT_SPEAK.test(clause) || WHEN_THEY_ANSWER.test(clause)) return false;
+  if (KNOWS.test(clause) && !clause.includes('نہیں')) return true;
+  return STATES.test(clause) && (!ABOUT_THE_AGENT.test(clause) || ABOUT_THEM.test(clause));
+}
 
 const clean = (s) =>
   s
@@ -79,15 +96,20 @@ export function checkTalk(talk) {
       if (odd) return `"${odd}" in: ${clause}`;
       if (words.includes('نہیں') && !(question ? / یا نہیں( |$)/ : CANNOT).test(clause)) return `denial: ${clause}`;
       if (COUNTS_PEOPLE.test(clause)) return `count: ${clause}`;
+      if (!question && claims(clause)) return `claim: ${clause}`;
       if (words.some((w) => w !== 'جی')) substance = true;
     }
   }
   return sentences.length && !substance ? 'only a yes' : null; // a bare "جی" agrees with whatever was asked
 }
 
+const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
+
 // Build what is actually spoken from the AI's plan { talk, facts, ask, slot }.
 // event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
 export function composeReply(state, plan, event = {}) {
+  // "They had a heart attack, right?" is a question, whatever the AI sorted it into: thanks would sound like a yes.
+  if (plan.slot === 'statement' && SEEKS_A_YES.test(plan.heard?.trim() ?? '')) plan = { ...plan, slot: 'other' };
   let talk = plan.talk?.trim() ?? '';
   const blocked = checkTalk(talk);
   if (blocked) talk = '';
