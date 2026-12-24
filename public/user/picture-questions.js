@@ -148,8 +148,6 @@ function button({ className = '', label, html, onClick }) {
 function showQuestion(overlay, slot, allowed, { onAnswer, onSkip }) {
   const { text, picture, scene, choices } = PICTURE_QUESTIONS[slot];
   const { layout, answers } = choices(allowed);
-  const readyAt = overlay.style.display === 'flex' ? Date.now() + SETTLE_MS : 0;
-  const settled = (act) => () => Date.now() >= readyAt && act();
   overlay.innerHTML = `<div class="asked">${scene ? drawPicture(scene) : icon(picture)}<span lang="ur">${text}</span></div>`;
 
   const box = document.createElement('div');
