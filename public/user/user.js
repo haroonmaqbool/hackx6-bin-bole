@@ -196,7 +196,10 @@ $('confirmPin').onclick = confirmPin;
 $('fixPin').onclick = editPin;
 $('updates').onclick = (event) => {
   const slot = event.target.closest('button')?.dataset.slot;
-  if (slot) tap(slot, UPDATES[slot].value);
+  if (!slot) return;
+  // Already sent: the phone answers the finger, but the same news is not sent again.
+  if (call.facts[slot] === UPDATES[slot].value) buzz(80);
+  else tap(slot, UPDATES[slot].value);
 };
 
 // --- The call, as the server sees it ---------------------------------------

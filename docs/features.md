@@ -264,7 +264,9 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 **What the user sees:** three buttons that fit the emergency, plus the location button. Each has its word under the picture. A white button with a tick means it was sent.
 
-**When someone taps fast:** the desk plays one line at a time, the most important first: who is calling, then what can kill, then what the operator asked, then other news (`placeOf` in `public/operator/operator-audio.js`). Urgent lines never cut each other off. An answer that was corrected before its turn is not said at all; if the operator already heard the old one, the new one starts with "I am correcting what I said".
+**When someone taps the same spot again and again:** if the screen changes under the finger, the rest of those taps press nothing (`public/user/calm-taps.js`). A pause of 0.6 s, or a tap somewhere else, counts as usual. The same news pressed many times is sent and logged once.
+
+**When the operator hears many taps:** the desk plays one line at a time, the most important first: who is calling, then what can kill, then what the operator asked, then other news (`placeOf` in `public/operator/operator-audio.js`). Urgent lines never cut each other off. An answer that was corrected before its turn is not said at all; if the operator already heard the old one, the new one starts with "I am correcting what I said".
 
 **Why:** things get worse during a call, and the user can't interrupt by speaking. The words are there because people misread emergency pictures that stand alone ([UC Berkeley tests](https://www.ischool.berkeley.edu/sites/default/files/sproject_attachments/final_report_56_0.pdf)).
 

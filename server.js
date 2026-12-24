@@ -745,8 +745,10 @@ const routes = {
     if (say.length) await speak(call, say);
   },
   'POST /tap': async ({ slot, value }, call) => {
+    const before = call.facts[slot];
     const { say, urgent, reply, corrects } = agent.tap(call, slot, value);
-    call.log.push({ who: 'user', text: `${slot}: ${value}` });
+    // The same button pressed again and again is one piece of news, so it is one line in the call.
+    if (before !== value) call.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(call); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.

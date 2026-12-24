@@ -147,13 +147,14 @@ function button({ className = '', label, html, onClick }) {
 }
 
 // Fill the overlay with one question and show it. allowed: the answers the server accepts.
-// A new question may replace one while a finger is on its way down: that tap must not answer the new one.
+// A question may appear while a finger is on its way down to something else: that tap must not answer it.
+// Someone tapping the same spot again and again is held back in calm-taps.js.
 const SETTLE_MS = 400;
 
 function showQuestion(overlay, slot, allowed, { onAnswer, onSkip }) {
   const { text, picture, scene, choices } = PICTURE_QUESTIONS[slot];
   const { layout, answers } = choices(allowed);
-  const readyAt = overlay.style.display === 'flex' ? Date.now() + SETTLE_MS : 0;
+  const readyAt = Date.now() + SETTLE_MS;
   const settled = (act) => () => Date.now() >= readyAt && act();
   overlay.innerHTML = `<div class="asked">${scene ? drawPicture(scene) : icon(picture)}<span lang="ur">${text}</span></div>`;
 
