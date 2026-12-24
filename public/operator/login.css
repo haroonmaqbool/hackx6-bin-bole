@@ -7,6 +7,8 @@
   padding: 24px;
 }
 .signin main {
+  --lift: 10px;
+  animation: settle 380ms var(--soft);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -48,6 +50,16 @@
   color: var(--stop);
   margin: 0;
   min-height: 1.4em;
+}
+.signin #error:not(:empty) {
+  --lift: 3px;
+  animation: settle 200ms var(--soft);
+}
+.signin button:enabled:hover {
+  background: var(--ink-3);
+}
+.signin main > a:hover {
+  color: var(--blue);
 }
 .signin button {
   background: var(--ink);

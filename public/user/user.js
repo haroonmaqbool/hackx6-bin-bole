@@ -183,10 +183,23 @@ $('updates').onclick = (event) => {
 
 // --- The call, as the server sees it ---------------------------------------
 
-function updateButton(slot) {
-  const { value, label, picture } = UPDATES[slot];
-  const sent = call.facts[slot] === value;
-  return `<button data-slot="${slot}" class="${sent ? 'sent' : ''}" aria-pressed="${sent}" aria-label="${label}">${picture}${sent ? `<span class="told">${icon('check')}</span>` : ''}</button>`;
+function renderUpdates(kind) {
+  // Preserve focus and earlier checkmarks when just one answer changes.
+  const updates = $('updates');
+  if (updates.dataset.kind !== kind) {
+    updates.dataset.kind = kind;
+    updates.innerHTML = UPDATES_FOR[kind]
+      .map((slot) => `<button data-slot="${slot}" aria-label="${UPDATES[slot].label}"></button>`)
+      .join('');
+  }
+  for (const button of updates.children) {
+    const { slot } = button.dataset;
+    const { value, picture } = UPDATES[slot];
+    const sent = call.facts[slot] === value;
+    button.classList.toggle('sent', sent);
+    button.setAttribute('aria-pressed', sent);
+    put(button, picture + (sent ? `<span class="told">${icon('check')}</span>` : ''));
+  }
 }
 
 // The user can't hear the call, so show the last thing said as text.
@@ -259,11 +272,11 @@ function renderCall() {
   put($('liveIcon'), drawing(kind));
   put($('liveTitle'), titleOf(kind));
   // While talking there is nothing to do, so no picture: the line says enough.
-  put($('todoIcons'), call.screenIcons[0] === 'call' ? '' : call.screenIcons.map(icon).join(''), { y: 10 });
-  put($('screen'), escapeHtml(call.screen), { delay: 60 });
+  put($('todoIcons'), call.screenIcons[0] === 'call' ? '' : call.screenIcons.map(icon).join(''), { y: 6 });
+  put($('screen'), escapeHtml(call.screen), { y: 4 });
   put($('said'), lastLine(), { y: 5 });
   renderProgress();
-  put($('updates'), UPDATES_FOR[kind].map(updateButton).join(''));
+  renderUpdates(kind);
   renderCamera();
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
   // Last, because the text above decides how much room the map has.

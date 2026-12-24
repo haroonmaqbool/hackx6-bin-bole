@@ -2,14 +2,12 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{--night:#10222e;--paper:#faf8f2;--coral:#ff644e;--mint:#aeebd3}
-html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--night);font:550 16px/1.55 Manrope,Arial,sans-serif}
 h1,h2,h3,p{margin:0}
 a,button{font:inherit;text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button{padding:0;border:none;background:none}
 a,button,summary{touch-action:manipulation}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #e69b27;outline-offset:4px}
-a,button,.play{transition:background .2s,transform .2s,color .2s}
 .icon{width:1.25em;height:1.25em;flex:none}
 .frame{width:min(1220px,89%);margin:auto}
 .intro{background:var(--night);color:var(--paper);overflow:hidden}
@@ -39,7 +37,7 @@ h1 em{color:#ff7960;font-size:1.18em}
 .pitch p{max-width:450px;color:#cbd7db;font-size:clamp(17px,1.42vw,20px);font-weight:500;line-height:1.6;letter-spacing:-.012em}
 .cta{margin:34px 0 17px;gap:28px}
 .coral{padding:18px 26px;color:#172430;background:#ff785f;font-size:16px}
-.coral:hover{background:#ff9983;transform:translateY(-2px)}
+.coral:hover{background:#ff9983}
 .listen{font-weight:750;gap:12px;font-size:15px}
 .play{border-radius:50%;width:43px;height:43px;border:1px solid #ffffff70;display:grid;place-items:center}
 .play:after{content:'';border:6px solid transparent;border-left:10px solid currentColor;margin-right:-8px}
@@ -65,7 +63,6 @@ h1 em{color:#ff7960;font-size:1.18em}
 .tapLine span{font-size:.73em}
 #preview{display:grid;grid-template-columns:1fr 1fr;gap:.58em;margin:.85em 0}
 #preview button{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;padding:.77em;border-radius:1.05em;height:9.32em;color:#172430;line-height:1.3}
-#preview button:hover{transform:translateY(-3px)}
 #preview button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
 #preview button[aria-pressed=true]:after{content:"✓";position:absolute;right:.62em;top:.7em;background:#193f35;color:white;display:grid;place-items:center;width:1.35em;height:1.35em;border-radius:50%;font-size:.71em;font-weight:800}
 #preview strong{font-size:1em;letter-spacing:-.04em;font-weight:800}
@@ -95,8 +92,10 @@ h2{font-size:clamp(44px,5.2vw,78px);line-height:1.06}
 .steps button[aria-pressed=true] span{background:#ff795c}
 .steps strong{font-size:clamp(21px,2vw,28px);letter-spacing:-.045em}
 .steps p,.faq p,.teamRow p{font-weight:500;line-height:1.65;font-size:17px;color:#4e5b5d}
-.steps p{margin-top:9px}
-.steps button[aria-pressed=false] p{display:none}
+.steps .description{display:grid;grid-template-rows:1fr}
+.steps p{min-height:0;overflow:hidden}
+.steps p:before{content:"";display:block;height:9px}
+.steps button[aria-pressed=false] .description{grid-template-rows:0fr;visibility:hidden;opacity:0}
 .steps button:hover strong{color:#b13726}
 .scene{min-height:390px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;border-radius:34px;background:#e8eee7;position:relative;overflow:hidden;padding:22px}
 #chosen{width:185px;height:168px;border-radius:24px;display:grid;place-items:center;transform:rotate(-6deg)}
@@ -119,7 +118,6 @@ h2{font-size:clamp(44px,5.2vw,78px);line-height:1.06}
 .teamRow p{max-width:480px;font-size:19px}
 .desks{gap:18px;grid-template-columns:1fr 1fr;margin-top:54px}
 .desks a{gap:22px;padding:30px;color:white;background:#163d36;border-radius:23px;font-size:25px;letter-spacing:-.04em;font-weight:750}
-.desks a:hover{transform:translateY(-4px)}
 .desks small{display:block;font-size:15px;font-weight:500;letter-spacing:0;color:#d9ece6}
 .desks a+a{background:#25354a}
 .desks b{margin-left:auto}
@@ -199,7 +197,6 @@ footer span{order:3;width:100%;opacity:.8}
 header{gap:9px}.cta{gap:12px}.coral{padding:13px 14px}.listen,.coral{font-size:12px}
 nav{font-size:12px}h1{font-size:13.5vw}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 
 @media(max-width:1020px){.annotation{display:none}}
@@ -225,3 +222,79 @@ nav{font-size:12px}h1{font-size:13.5vw}
   .sample{left:-3%;font-size:1.08em}
 }
 footer .frame{padding-bottom:max(35px,env(safe-area-inset-bottom))}
+
+/* The voice card follows the phone into place. Leave the preview buttons active throughout. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
+  .pitch > *, .stage .phone, .sample, .annotation {
+    --lift: 14px;
+    animation: settle 520ms var(--soft) backwards;
+  }
+  .pitch h1 { animation-delay: 45ms }
+  .pitch p, .stage .phone { animation-delay: 90ms }
+  .pitch .cta, .pitch small { animation-delay: 135ms }
+  .sample, .annotation { animation-delay: 190ms }
+  .beacon { animation: bloom 720ms var(--soft) }
+  #contours { animation: appear 850ms ease-out }
+  @keyframes bloom {
+    from { scale: .91; opacity: .65 }
+  }
+  .launch span, .coral .icon, .desks b, .play, .steps button span, .steps strong, summary::after {
+    transition: translate var(--settle) var(--soft), rotate var(--settle) var(--soft),
+                color var(--quick), background-color var(--quick);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .launch:hover span, .desks a:hover b { translate: 3px -3px }
+    .coral:hover .icon { translate: 4px 0 }
+    #preview button, .desks a, .coral {
+      transition: translate var(--settle) var(--soft), scale var(--settle) var(--soft),
+                  box-shadow var(--quick), background-color var(--quick);
+    }
+    #preview button:hover, .desks a:hover, .coral:hover { translate: 0 -3px }
+  }
+  #preview button[aria-pressed=true]::after { animation: confirm var(--settle) var(--soft) }
+  .steps .description {
+    transition: grid-template-rows var(--settle) var(--soft), opacity 220ms, visibility 220ms;
+  }
+  .story { display: grid }
+  .scene {
+    grid-area: 1 / 1;
+    transition: opacity 220ms ease-out, display 220ms allow-discrete;
+  }
+  .scene[hidden] { opacity: 0 }
+  @starting-style {
+    .scene:not([hidden]) { opacity: 0 }
+  }
+  .statement, #chosen, .marker, #questionScene > div {
+    animation: settle 360ms var(--soft) backwards;
+  }
+  .marker { --lift: -10px }
+  .other, .statement { animation-delay: 60ms }
+
+  details[open] summary::after { content: '+'; rotate: 45deg }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transition: height var(--settle) var(--soft), opacity 200ms, content-visibility var(--settle) allow-discrete;
+    }
+    details[open]::details-content { height: auto; opacity: 1 }
+  }
+  @media (max-width: 730px) {
+    #menu span { transition: transform var(--settle) var(--soft) }
+    #menu[aria-expanded=true] span:first-child { transform: translateY(3.5px) rotate(45deg) }
+    #menu[aria-expanded=true] span:last-child { transform: translateY(-3.5px) rotate(-45deg) }
+    nav {
+      opacity: 0;
+      translate: 0 -6px;
+      pointer-events: none;
+      transition: translate 220ms var(--soft), opacity var(--quick), display 220ms allow-discrete;
+    }
+    nav.show { opacity: 1; translate: none; pointer-events: auto }
+    @starting-style {
+      nav.show { opacity: 0; translate: 0 -6px }
+    }
+  }
+}

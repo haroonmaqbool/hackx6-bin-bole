@@ -24,7 +24,20 @@ html {
 }
 .crew .band {
   border-radius: 0;
-  transition: background 0.5s ease-out;
+  transition:
+    background-color var(--settle) ease-out,
+    color var(--quick) ease-out;
+}
+#title {
+  display: block;
+}
+#empty,
+#navigate,
+#photo {
+  animation: settle var(--settle) var(--soft);
+}
+#map {
+  animation: appear 220ms ease-out;
 }
 .crew .band .icon {
   font-size: 44px;

@@ -88,7 +88,7 @@ function periodOf(days, now) {
 }
 const within = (rows, from, to) => rows.filter((r) => r.startedAt >= from && r.startedAt < to);
 
-function render() {
+function render({ animate = true } = {}) {
   const days = Number($('period').value);
   const all = sample ? sampleRows : live;
   const period = periodOf(days, sample ? openedAt : Date.now());
@@ -101,10 +101,12 @@ function render() {
   $('caption').textContent = sample
     ? 'Lahore. Sample data, made up for this demo.'
     : 'Lahore. Demo calls since the server started, 100 at most.';
+  // Only play chart entrances for deliberate changes, never on a background refresh.
+  $('reports').classList.toggle('reveal', animate);
   renderFigures(before, days === 1 ? '24 hours' : `${days} days`);
   renderPlot(period, days);
   renderTypes();
-  filter();
+  filter({ animate });
 }
 
 function renderFigures(before, length) {
@@ -132,6 +134,7 @@ function renderFigures(before, length) {
   const flagged = records.filter((r) => r.flags);
   const seconds = is.middle != null && was.middle != null ? (is.middle - was.middle) / SECOND : NaN;
 
+  const previousValues = [...$('figures').querySelectorAll('dd')].map((dd) => dd.textContent);
   $('figures').innerHTML = [
     ['Reports', records.length, change(records.length - before.length)],
     ['Open now', ringing + talking + preparing, openNote.filter(Boolean).join(', ') || 'Nobody is waiting', ringing],
@@ -153,6 +156,9 @@ function renderFigures(before, length) {
         `<div class="${waiting ? 'waiting' : ''}"><dt>${label}</dt><dd>${value}</dd><p>${note}</p></div>`,
     )
     .join('');
+  $('figures').querySelectorAll('dd').forEach((dd, i) => {
+    if (previousValues.length && dd.textContent !== previousValues[i]) glide(dd, { y: 3, duration: 220 });
+  });
 }
 
 // A round number of reports for each line: 1, 2, 5, 10, 20, 50…
@@ -178,7 +184,7 @@ function renderPlot({ start, span, bins, now }, days) {
     const tip = from > now ? `${when}: still to come` : `${when}: ${count} report${count === 1 ? '' : 's'}`;
     const label = days === 1 ? clockText(from) : dayText(from);
     const small = i % every ? '' : `<small class="${i % (every * 2) ? '' : 'wide'}">${label}</small>`;
-    return `<div class="slot" data-tip="${tip}"><div style="height:${(count / top) * 100}%"></div>${small}</div>`;
+    return `<div class="slot" data-tip="${tip}"><div style="height:${(count / top) * 100}%;--delay:${i * 4}ms"></div>${small}</div>`;
   });
   $('plot').innerHTML = lines.join('') + slots.join('');
   $('interval').textContent = { 1: 'Each hour', 7: 'Every 6 hours', 30: 'Each day' }[days];
@@ -208,16 +214,16 @@ function renderTypes() {
 
 // --- Sessions ----------------------------------------------------------------
 
-function filter() {
+function filter({ animate = true } = {}) {
   const wanted = $('filter').value;
   const passes = { '': () => true, open: isOpen, flags: (r) => r.flags > 0 }[wanted] ?? ((r) => r.status === wanted);
   visible = records.filter(passes);
   page = 0;
-  renderList();
-  renderMap();
+  renderList(animate);
+  renderMap(animate);
 }
 
-function renderList() {
+function renderList(animate = false) {
   const from = page * pageRows();
   const rows = visible.slice(from, from + pageRows());
   const body = $('list').tBodies[0];
@@ -233,6 +239,7 @@ function renderList() {
     const why = sample || live.length ? 'No sessions match. Try a longer period or another filter.' : 'No calls yet. Start one from the caller phone and it appears here.';
     body.innerHTML = `<tr><td colspan="5">${why}</td></tr>`;
   }
+  if (animate) glide(body, { y: 4, duration: 240 });
   $('range').textContent = rows.length ? `${from + 1} to ${from + rows.length} of ${visible.length}` : '';
   $('prev').disabled = page === 0;
   $('next').disabled = from + pageRows() >= visible.length;
@@ -264,6 +271,7 @@ function showSession(r) {
       map.setView(r.point, 15, { animate: false });
     };
   if (!$('detail').open) $('detail').showModal();
+  else glide($('record'));
 }
 
 function download() {
@@ -299,7 +307,7 @@ function fit() {
   else map.setView(LAHORE, 11, { animate: false });
 }
 
-function renderMap() {
+function renderMap(animate = true) {
   const all = located();
   if (!all.some((r) => r.type === category)) category = '';
   $('legend').replaceChildren(
@@ -322,6 +330,7 @@ function renderMap() {
   $('legend').append(note);
   fit();
   drawPins();
+  if (animate) glide(map.getPane('markerPane'), { y: 0, duration: 240 });
 }
 
 // Reports whose marks would touch become one mark with their number. Their places are not changed.
@@ -395,8 +404,8 @@ const choose = (useSample) => () => {
 };
 $('sample').onclick = choose(true);
 $('actual').onclick = choose(false);
-$('period').onchange = render;
-$('filter').onchange = filter;
+$('period').onchange = () => render();
+$('filter').onchange = () => filter();
 $('download').onclick = download;
 $('fit').onclick = () => {
   category = '';
@@ -404,7 +413,7 @@ $('fit').onclick = () => {
 };
 const turnPage = (by) => () => {
   page += by;
-  renderList();
+  renderList(true);
 };
 $('prev').onclick = turnPage(-1);
 $('next').onclick = turnPage(1);
@@ -429,6 +438,10 @@ function openView() {
   fit();
   drawPins();
   window.scrollTo(0, 0);
+  glide($('heading'), { y: 4 });
+  for (const panel of document.querySelectorAll('main > dl, main > .columns')) {
+    if (panel.offsetHeight) glide(panel, { y: 7 });
+  }
 }
 window.onhashchange = openView;
 
@@ -443,7 +456,7 @@ async function refresh() {
     previous = text;
     live = JSON.parse(text);
     if (!chosen && live.length) sample = false;
-    if (!sample) render();
+    if (!sample) render({ animate: false });
   } catch {
     if (!sample) $('caption').textContent = 'No connection. Showing the last calls received.';
     previous = ''; // draw again once it is back

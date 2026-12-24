@@ -20,13 +20,6 @@ html:has(.phone) {
 }
 .phone button {
   border-radius: 22px;
-  transition:
-    transform 0.35s var(--soft),
-    background 0.4s ease-out;
-}
-.phone button:active {
-  transform: scale(0.95);
-  transition-duration: 0.08s; /* answers the finger at once */
 }
 
 .hello {
@@ -118,14 +111,25 @@ html:has(.phone) {
   font-size: 48px;
   color: #fff;
 }
-.phone section {
-  animation: arrive 0.5s var(--soft);
+.hello,
+.ease,
+#confirm .pair,
+#live .bar,
+#ended > * {
+  animation: settle var(--settle) var(--soft);
 }
-@keyframes arrive {
-  from {
-    transform: translateY(14px);
-    opacity: 0;
-  }
+/* Keep the map and its tap coordinates stationary, including when correcting a pin. */
+.phone .band,
+.phone .leaflet-container {
+  animation: appear 220ms ease-out;
+}
+#ended p {
+  animation-delay: 45ms;
+  animation-fill-mode: backwards;
+}
+#ended button {
+  animation-delay: 90ms;
+  animation-fill-mode: backwards;
 }
 
 /* One plain line at the top: what this call is about. */
@@ -202,6 +206,10 @@ html:has(.phone) {
   font-size: 44px;
   margin-top: 14px;
 }
+.now .icons,
+#screen {
+  transition: color var(--settle) ease-out;
+}
 .now .icons:empty {
   display: none;
 }
@@ -224,7 +232,7 @@ html:has(.phone) {
   height: 5px;
   border-radius: 5px;
   background: var(--ink-3);
-  transition: background 0.6s ease-out;
+  transition: background-color var(--settle) ease-out;
 }
 .progress .here {
   background: #fff;
@@ -293,9 +301,35 @@ html:has(.phone) {
   color: var(--coral);
   font-size: 16px;
   font-weight: 700;
+  animation: settle 220ms var(--soft);
 }
 #talking[hidden] {
   display: none;
+}
+/* Let the caption make room for itself without bouncing the text above and below. */
+@supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+  #talking {
+    animation: none;
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    transition:
+      height 220ms var(--soft),
+      margin-top 220ms var(--soft),
+      opacity var(--quick) ease-out,
+      display 220ms allow-discrete;
+  }
+  #talking[hidden] {
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
+  @starting-style {
+    #talking:not([hidden]) {
+      height: 0;
+      margin-top: 0;
+      opacity: 0;
+    }
+  }
 }
 #talking .bars {
   display: flex;
@@ -322,11 +356,6 @@ html:has(.phone) {
 @keyframes bar {
   from {
     transform: scaleY(0.25);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #talking .bars i {
-    animation: none;
   }
 }
 
@@ -362,6 +391,10 @@ html:has(.phone) {
   font-size: 15px;
   color: var(--mint);
 }
+.told,
+#openCamera.sent .icon {
+  animation: confirm var(--settle) var(--soft);
+}
 
 #overlay {
   position: absolute;
@@ -372,13 +405,18 @@ html:has(.phone) {
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  animation: rise 0.4s var(--soft);
 }
-@keyframes rise {
-  from {
-    transform: translateY(24px);
-    opacity: 0;
-  }
+/* The question can change while the overlay stays open. Only the new content moves. */
+#overlay > *,
+#operatorMessage :is(.pictures, .words, .answers) {
+  animation: settle var(--settle) var(--soft) backwards;
+}
+#overlay > :nth-child(2),
+#operatorMessage .answers {
+  animation-delay: 35ms;
+}
+#overlay .unsure {
+  --lift: 4px;
 }
 #overlay .asked {
   flex: 1;
@@ -565,16 +603,21 @@ html:has(.phone) {
 
 /* The four choices arrive one after another. They can be tapped from the first moment. */
 .sign {
-  animation: arrive 0.6s var(--soft) backwards;
+  animation: settle 360ms var(--soft) backwards;
 }
 .sign:nth-child(2) {
-  animation-delay: 0.06s;
+  animation-delay: 35ms;
 }
 .sign:nth-child(3) {
-  animation-delay: 0.12s;
+  animation-delay: 70ms;
 }
 .sign:nth-child(4) {
-  animation-delay: 0.18s;
+  animation-delay: 105ms;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .phone:not(.silent) :is(.sign, .grid button, .crowd button):hover:not(:active) {
+    scale: 1.012;
+  }
 }
 
 /* An answered question, a read message and the camera fade away instead of vanishing. */
@@ -582,14 +625,21 @@ html:has(.phone) {
 #camera,
 #operatorMessage {
   transition:
-    opacity 0.28s ease-out,
-    display 0.28s allow-discrete;
+    opacity var(--quick) ease-out,
+    display var(--quick) allow-discrete;
 }
 #overlay[style*='none'],
 #camera[hidden],
 #operatorMessage[hidden] {
   opacity: 0;
   pointer-events: none;
+}
+@starting-style {
+  #overlay[style*='flex'],
+  #camera:not([hidden]),
+  #operatorMessage:not([hidden]) {
+    opacity: 0;
+  }
 }
 
 /* Short screens, such as an iPhone with Safari's toolbars showing: keep the map usable. */

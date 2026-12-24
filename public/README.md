@@ -33,6 +33,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | File | What it does |
 |---|---|
 | `shared.js`, `shared.css` | Live updates, colours, type |
+| `motion.js`, `motion.css` | Shared timing, entrances and button feedback. Load before screen-specific scripts and styles. |
 | `map.js` | The map, the pin and the ambulance |
 | `icons.js` | The pictograms (Font Awesome Free, CC BY 4.0) |
 | `drawings.js` | The four emergencies as illustrations |

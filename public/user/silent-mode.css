@@ -46,11 +46,16 @@
 /* No moving light in a dark room. */
 .silent,
 .silent *,
+.silent *::before,
+.silent *::after,
 .silent ~ *,
 .silent section,
 .silent .progress i {
   animation: none !important;
   transition: none !important;
+}
+.silent button:active {
+  scale: none;
 }
 .silent .progress .done,
 .silent .progress .here,

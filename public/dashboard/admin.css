@@ -56,7 +56,6 @@ nav a {
   border-radius: 8px;
   font-weight: 650;
   text-decoration: none;
-  transition: background 0.16s;
 }
 nav a:hover {
   background: #1d344280;
@@ -171,7 +170,6 @@ nav .icon {
   justify-content: center;
   gap: 7px;
   padding: 0 12px;
-  transition: background 0.16s;
 }
 .plain .icon {
   width: 16px;
@@ -283,6 +281,14 @@ aside :focus-visible {
   width: 100%;
   background: var(--bar);
   border-radius: 2px 2px 0 0;
+  transform-origin: bottom;
+  transition: background-color var(--quick);
+}
+#reports.reveal .slot > div {
+  animation: drawBar 420ms var(--soft) var(--delay) backwards;
+}
+@keyframes drawBar {
+  from { transform: scaleY(0.18); opacity: 0.6 }
 }
 #plot .slot:hover > div {
   background: var(--ink);
@@ -300,6 +306,7 @@ aside :focus-visible {
   white-space: nowrap;
 }
 #plot .slot:hover::after {
+  animation: appear var(--quick) ease-out;
   content: attr(data-tip);
   position: absolute;
   z-index: 1;
@@ -378,6 +385,12 @@ aside :focus-visible {
   border-radius: 2px;
   background: linear-gradient(var(--bar), var(--bar)) left / var(--part) 100% no-repeat var(--hair);
 }
+#reports.reveal .share {
+  animation: drawShare 420ms var(--soft);
+}
+@keyframes drawShare {
+  from { background-size: 0% 100% }
+}
 .scroll {
   overflow-x: auto;
 }
@@ -386,6 +399,7 @@ aside :focus-visible {
 }
 #list tbody tr {
   cursor: pointer;
+  transition: background-color var(--quick) ease-out;
 }
 #list tbody tr:has(button):hover {
   background: var(--card);
@@ -523,6 +537,7 @@ section > .map:not(.leaflet-dragging) {
   display: block;
 }
 .incidentSymbol span {
+  transition: background-color var(--quick), scale var(--settle) var(--soft);
   display: grid;
   place-items: center;
   width: 100%;
@@ -537,6 +552,9 @@ section > .map:not(.leaflet-dragging) {
 }
 .incidentSymbol:hover span {
   background: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .incidentSymbol:hover span { scale: 1.08 }
 }
 #legend {
   display: flex;

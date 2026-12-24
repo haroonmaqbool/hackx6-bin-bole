@@ -62,6 +62,8 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     van,
     road, // the lines of the route
     frame,
+    arrivalTimer,
+    resumeRoute,
     helpKey,
     target,
     arrived = false;
@@ -87,15 +89,22 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
       if (kind !== pinKind) pin.setIcon(PINS[kind]());
     }
     pinKind = kind;
-    circle?.remove();
-    circle = null;
-    if (!loc.confirmed && loc.accuracy)
-      circle = L.circle(loc, { radius: loc.accuracy, weight: 1, fillOpacity: 0.15, interactive: false }).addTo(map);
+    if (!loc.confirmed && loc.accuracy) {
+      if (circle) circle.setLatLng(loc).setRadius(loc.accuracy);
+      else
+        circle = L.circle(loc, { radius: loc.accuracy, weight: 1, fillOpacity: 0.15, interactive: false }).addTo(map);
+    } else {
+      circle?.remove();
+      circle = null;
+    }
     if (moved && follow) map.setView(loc, Math.max(map.getZoom(), 16), { animate: false });
   }
 
   function clearRoute() {
     cancelAnimationFrame(frame);
+    clearTimeout(arrivalTimer);
+    if (resumeRoute) calm.removeEventListener('change', resumeRoute);
+    resumeRoute = null;
     van?.remove();
     road?.remove();
     van = road = null;
@@ -123,7 +132,7 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     for (let i = 1; i < points.length; i++) reached.push(reached[i - 1] + points[i - 1].distanceTo(points[i]));
     const total = reached.at(-1);
 
-    const line = (options) => L.polyline(points, { color: ROAD, interactive: false, ...options });
+    const line = (options) => L.polyline(points, { className: 'route', color: ROAD, interactive: false, ...options });
     const ahead = line({ weight: 4 });
     road = L.layerGroup([line({ weight: 4, opacity: 0.25 }), line({ weight: 14, opacity: 0.12 }), ahead]).addTo(map);
     van = L.marker(points[0], { icon: ambulanceIcon(), zIndexOffset: 1000, interactive: false }).addTo(map);
@@ -133,7 +142,16 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     const start = performance.now() - help.elapsed;
     let next = 1; // the point it is driving towards
     const step = () => {
-      const metres = Math.min(1, (performance.now() - start) / help.duration) * total;
+      const elapsed = performance.now() - start;
+      // A static route still ends at the same time, without a moving light or a stale vehicle position.
+      const quiet = calm.matches || document.body.classList.contains('silent');
+      if (van.getElement().hidden !== quiet) van.getElement().hidden = quiet;
+      if (quiet && elapsed < help.duration) {
+        ahead.setLatLngs(points);
+        arrivalTimer = setTimeout(step, help.duration - elapsed);
+        return;
+      }
+      const metres = Math.min(1, elapsed / help.duration) * total;
       while (next < points.length - 1 && reached[next] < metres) next += 1;
       const [a, b] = [points[next - 1], points[next]];
       const part = (metres - reached[next - 1]) / (reached[next] - reached[next - 1] || 1);
@@ -150,6 +168,12 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
         pin.setIcon(PINS.arrived());
       }
     };
+    resumeRoute = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(arrivalTimer);
+      step();
+    };
+    calm.addEventListener('change', resumeRoute);
     step();
   }
 

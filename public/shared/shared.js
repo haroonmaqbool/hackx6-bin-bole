@@ -27,34 +27,22 @@ function connect(handlers, role = '') {
   return events;
 }
 
-// --- Motion: short, soft and never in the way of a tap -----------------------
-
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const SOFT = 'cubic-bezier(0.22, 1, 0.36, 1)';
-
-// Slides an element in softly. Not in silent mode: a moving light can give someone away.
-function glide(element, { y = 8, duration = 450, delay = 0 } = {}) {
-  if (calm.matches || element.closest('.silent')) return;
-  element.animate(
-    [
-      { opacity: 0, transform: `translateY(${y}px)` },
-      { opacity: 1, transform: 'none' },
-    ],
-    {
-      duration,
-      delay,
-      easing: SOFT,
-      fill: 'backwards',
-    },
-  );
-}
-
 // Writes html only when it is different, so nothing flickers or replays on each update from the server.
 const written = new WeakMap();
 function put(element, html, motion) {
   if (written.get(element) === html) return false;
   written.set(element, html);
   element.innerHTML = html;
-  if (motion) glide(element, motion);
+  if (motion && html) glide(element, motion);
   return true;
+}
+
+// Keep existing facts still when a new answer arrives. Urgent facts appear at full contrast immediately.
+function putFacts(element, html) {
+  if (written.get(element) === html) return;
+  const previous = new Set([...element.children].map((cell) => cell.textContent));
+  put(element, html);
+  for (const cell of element.children) {
+    if (!previous.has(cell.textContent) && !cell.matches('.urgent')) glide(cell, { y: 4 });
+  }
 }

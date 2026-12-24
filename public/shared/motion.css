@@ -1,0 +1,107 @@
+/* Shared timing. Entrances use translate so they leave artwork rotations and map positions alone. */
+:root {
+  --soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --press: 85ms;
+  --quick: 160ms;
+  --settle: 300ms;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.55;
+    translate: 0 var(--lift, 7px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes confirm {
+  from {
+    opacity: 0.5;
+    scale: 0.8;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where(button, a, summary, select, input, #camera .file label) {
+    transition:
+      scale var(--settle) var(--soft),
+      background-color var(--quick) ease-out,
+      color var(--quick) ease-out,
+      border-color var(--quick) ease-out,
+      box-shadow var(--quick) ease-out,
+      opacity var(--quick) ease-out;
+  }
+  :where(button:enabled, .launch, .coral, .desks a, .plain, #crewCard, #navigate, #camera .file label):active {
+    scale: 0.975;
+    transition-duration: var(--press);
+  }
+  :where(input, select):focus-visible {
+    box-shadow: 0 0 0 5px #6576dd20;
+  }
+
+  /* Keep native dialog focus and dismissal. The expanded map moves back into the page on close. */
+  dialog[open] {
+    animation: settle var(--settle) var(--soft);
+  }
+  dialog[open]::backdrop {
+    animation: appear var(--quick) ease-out;
+  }
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    dialog:not(.wideMap),
+    dialog:not(.wideMap)::backdrop {
+      animation: none;
+      transition:
+        opacity var(--quick) ease-out,
+        translate 220ms var(--soft),
+        overlay var(--quick) allow-discrete,
+        display var(--quick) allow-discrete;
+    }
+    dialog:not(.wideMap):not([open]),
+    dialog:not(.wideMap):not([open])::backdrop {
+      opacity: 0;
+      pointer-events: none;
+    }
+    @starting-style {
+      dialog:not(.wideMap)[open],
+      dialog:not(.wideMap)[open]::backdrop {
+        opacity: 0;
+      }
+      dialog:not(.wideMap)[open] {
+        translate: 0 8px;
+      }
+    }
+  }
+  #toast {
+    transition:
+      opacity var(--quick) ease-out,
+      translate var(--settle) var(--soft),
+      display var(--settle) allow-discrete;
+  }
+  #toast[hidden] {
+    opacity: 0;
+    translate: 0 6px;
+    pointer-events: none;
+  }
+  @starting-style {
+    #toast:not([hidden]) {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}

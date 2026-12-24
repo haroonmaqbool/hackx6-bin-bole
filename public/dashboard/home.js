@@ -8,12 +8,14 @@ const voice=$('voice');
 let current;
 function select(kind){
   const [id,text,translation]=clips[kind];
+  const changed=current && current!==kind;
   current=kind;
   voice.src='/audio/'+id+'.mp3';
   $('spoken').textContent=$('phrase').textContent=text;
   $('translation').textContent=translation;
   $('chosen').className=kind;
   $('chosen').innerHTML=drawing(kind);
+  if(changed) glide($('spoken'), {y:4});
   document.querySelectorAll('#preview button').forEach(b=>b.setAttribute('aria-pressed',b.className===kind));
 }
 async function listen(){
@@ -56,3 +58,15 @@ function toggle(open){$('links').classList.toggle('show',open);menu.setAttribute
 menu.onclick=()=>toggle(menu.getAttribute('aria-expanded')!=='true');
 $('links').onclick=()=>toggle(false);
 window.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false)});
+
+// Reveal each group once. Content is visible even without a scroll observer.
+if ('IntersectionObserver' in window && !calm.matches) {
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      glide(entry.target, { y: 12, duration: 440 });
+    }
+  });
+  document.querySelectorAll('.section h2, .explain, .teamRow p, .desks, .faq > div').forEach(el => observer.observe(el));
+}

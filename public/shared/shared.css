@@ -27,7 +27,6 @@
   --good: #dcf3e8;
   --go: #0c7a59;
   --stop: #c2331f;
-  --soft: cubic-bezier(0.22, 1, 0.36, 1); /* starts at once, lands gently */
   --latin: Manrope, 'Segoe UI', Arial, sans-serif;
   --urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
 }
@@ -178,25 +177,20 @@ body [lang='ur'] {
   color: #e6edf0;
   border-color: #345061;
 }
-.leaflet-overlay-pane path {
-  animation: appear 0.9s ease-out;
+.leaflet-overlay-pane .route {
+  animation: appear var(--settle) ease-out;
 }
 .leaflet-marker-icon .drop {
   transform-origin: 50% 100%;
-  animation: drop 0.6s var(--soft);
+  animation: drop 380ms var(--soft);
 }
 .ambulance svg {
   transition: transform 0.6s ease-out; /* turns into a street instead of snapping */
 }
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes drop {
   from {
-    opacity: 0;
-    transform: translateY(-22px) scale(0.85);
+    opacity: 0.6;
+    transform: translateY(-8px) scale(0.93);
   }
 }
 @keyframes pulse {
@@ -224,13 +218,4 @@ body [lang='ur'] {
   transform: rotate(45deg);
   border-radius: 3px;
   box-shadow: 0 0 0 3px var(--stop);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
 }

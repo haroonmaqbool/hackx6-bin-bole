@@ -26,6 +26,7 @@ const silentMode = {
   },
 
   apply() {
+    if (this.wanted || this.hidden) stopGlides();
     document.body.classList.toggle('silent', this.wanted || this.hidden);
     $('cover').hidden = !this.hidden;
   },

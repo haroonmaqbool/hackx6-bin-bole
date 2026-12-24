@@ -6,7 +6,6 @@
   background: #000;
   overflow: hidden;
   container-type: size;
-  animation: rise 0.2s ease-out;
 }
 #cameraStage,
 #cameraStage video,
@@ -73,6 +72,10 @@
 #camera[data-mode='still'] .still,
 #camera[data-mode='file'] .file {
   display: flex;
+  animation: settle 240ms var(--soft);
+}
+#camera[data-mode='live'] video {
+  animation: appear 200ms ease-out;
 }
 #cameraShoot {
   width: 72px;

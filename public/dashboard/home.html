@@ -7,6 +7,7 @@
   <meta name="description" content="Explore Bin Bole, a picture-based emergency call prototype that speaks to a demo operator in Urdu.">
   <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
   <link rel="preload" href="/brand/Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/shared/motion.css">
   <link rel="stylesheet" href="/dashboard/home.css">
 </head>
 <body>
@@ -52,9 +53,9 @@
   <h2>From a tap to a <em>conversation.</em></h2>
   <div class="explain">
     <div class="steps">
-      <button aria-pressed="true" data-step="0"><span>01</span><div><strong>Choose a picture</strong><p>Select fire, medical, accident or violence. Review your choice before you call.</p></div></button>
-      <button aria-pressed="false" data-step="1"><span>02</span><div><strong>Mark the location</strong><p>Tap the map or use GPS. You can start without a location and flag another person during the call.</p></div></button>
-      <button aria-pressed="false" data-step="2"><span>03</span><div><strong>Answer without speaking</strong><p>When the operator asks a question, tap an answer or choose “Not sure.” The voice assistant relays your response in Urdu.</p></div></button>
+      <button aria-pressed="true" data-step="0"><span>01</span><div><strong>Choose a picture</strong><div class="description"><p>Select fire, medical, accident or violence. Review your choice before you call.</p></div></div></button>
+      <button aria-pressed="false" data-step="1"><span>02</span><div><strong>Mark the location</strong><div class="description"><p>Tap the map or use GPS. You can start without a location and flag another person during the call.</p></div></div></button>
+      <button aria-pressed="false" data-step="2"><span>03</span><div><strong>Answer without speaking</strong><div class="description"><p>When the operator asks a question, tap an answer or choose “Not sure.” The voice assistant relays your response in Urdu.</p></div></div></button>
     </div>
     <div class="story">
       <div class="scene" id="choiceScene"><div id="chosen"></div><div class="statement"><i data-icon="voice"></i><div><b id="translation"></b><span id="phrase" lang="ur" dir="rtl"></span></div></div></div>
@@ -92,5 +93,6 @@
 <footer><div class="frame"><img src="/brand/reverse.svg" width="132" alt="Bin Bole"><span>Made in Lahore · HackX 2026</span><a href="#start">Back to top ↑</a></div></footer>
 <audio id="voice" preload="none"></audio>
 <div id="toast" role="status" hidden></div>
+  <script src="/shared/motion.js"></script>
 <script src="/shared/icons.js"></script><script src="/shared/drawings.js"></script><script src="/dashboard/art.js"></script><script src="/dashboard/home.js"></script>
 </body></html>

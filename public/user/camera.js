@@ -149,6 +149,7 @@ function makeCamera({ find, send }) {
     marks = marks.filter((mark) => !mark.lostFor);
     layer.replaceChildren(...marks.map((mark) => mark.element));
     marks.forEach(placeMark);
+    if (seen && marks.length) scheduleFrame();
   }
   const middleOf = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 });
   const footOf = ({ x, y, w, h }) => ({ x: x + w / 2, y: Math.min(0.97, y + h) });
@@ -182,18 +183,28 @@ function makeCamera({ find, send }) {
     placeRescuer(guide, place);
   }
 
+  const canWalk = () => !calm.matches && !screen.closest('.silent');
+
+  // A still photo needs frames only while the guide walks. Live tracking continues after it stops.
+  function scheduleFrame() {
+    if (frame == null) frame = requestAnimationFrame(animate);
+  }
+
   // Comes in from the nearer side, and only once there is somewhere to go.
   function walkTo(place) {
     from = flag ? drawn : { x: place.x < 0.5 ? -0.25 : 1.25, y: place.y };
     flag = place;
     if (isLive()) followFlag = makeTracker(place, see(ratio()));
     began = performance.now();
-    draw(from);
-    guide.className = 'guide walking';
+    if (!canWalk()) from = null;
+    draw(from ?? flag);
+    guide.className = from ? 'guide walking' : 'guide planted';
     screen.classList.add('flagged');
+    if (from || isLive()) scheduleFrame();
   }
 
   function animate(now) {
+    frame = null;
     if (isLive() && (flag || marks.length)) {
       const picture = see(ratio());
       if (flag) flag = followFlag(picture);
@@ -204,14 +215,15 @@ function makeCamera({ find, send }) {
       marks.forEach(placeMark);
     }
     if (flag) {
-      const t = from && !calm.matches ? Math.min(1, (now - began) / WALK_MS) : 1;
-      draw(t < 1 ? { x: from.x + (flag.x - from.x) * t, y: from.y + (flag.y - from.y) * t } : flag);
+      const t = from && canWalk() ? Math.max(0, Math.min(1, (now - began) / WALK_MS)) : 1;
+      const progress = t * t * (3 - 2 * t);
+      draw(t < 1 ? { x: from.x + (flag.x - from.x) * progress, y: from.y + (flag.y - from.y) * progress } : flag);
       if (t === 1 && from) {
         from = null;
         guide.className = 'guide planted';
       }
     }
-    frame = requestAnimationFrame(animate);
+    if (from || (isLive() && (flag || marks.length))) scheduleFrame();
   }
 
   function begin() {
@@ -220,7 +232,7 @@ function makeCamera({ find, send }) {
     guide.className = 'guide';
     screen.classList.remove('flagged');
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(animate);
+    frame = null;
   }
 
   // --- Opening, the photo, and closing ---
@@ -253,6 +265,7 @@ function makeCamera({ find, send }) {
   function close() {
     opening += 1;
     cancelAnimationFrame(frame);
+    frame = null;
     stopVideo();
     screen.hidden = true;
   }

@@ -64,6 +64,7 @@
 }
 #settings {
   position: relative;
+  z-index: 5;
 }
 #settings summary {
   cursor: pointer;
@@ -349,7 +350,8 @@
 }
 #meter {
   height: 100%;
-  width: 0;
+  transform-origin: left;
+  transform: scaleX(0);
   background: var(--go);
 }
 .quiet {
@@ -596,37 +598,62 @@
   display: none;
 }
 
-/* Motion: things ease into place, and nothing jumps. */
-.desk button {
-  transition:
-    transform 0.3s var(--soft),
-    background 0.35s ease-out,
-    opacity 0.35s ease-out;
+/* Keep the desk still between updates. Warnings always appear at full contrast. */
+.desk .panel,
+#ring,
+#incoming,
+#resolve,
+#crewCard,
+#endCall,
+#micOn,
+#log:empty::before {
+  animation: settle var(--settle) var(--soft);
 }
-.desk button:active {
-  transform: scale(0.97);
+.desk .incident {
+  animation-delay: 45ms;
+  animation-fill-mode: backwards;
 }
 #status,
 .band,
 .theySee {
-  transition: background 0.5s ease-out;
+  transition:
+    background-color var(--settle) ease-out,
+    color var(--quick) ease-out;
 }
-#ring,
-#photo,
-.notice,
-#settings[open] > div {
-  animation: appear 0.5s ease-out;
+@media screen and (prefers-reduced-motion: no-preference) {
+  #settings::details-content {
+    opacity: 0;
+    transition:
+      opacity var(--quick) ease-out,
+      content-visibility var(--quick) allow-discrete;
+  }
+  #settings[open]::details-content {
+    opacity: 1;
+  }
+  #settings:not([open]) > div {
+    pointer-events: none;
+  }
+}
+#mic > .icon,
+#micState {
+  transition: color var(--quick) ease-out;
 }
 #meter {
-  transition: width 0.12s linear;
+  transition: transform 120ms linear;
 }
-#bigPhoto[open] {
-  animation: enlarge 0.4s var(--soft);
+#photo .frame {
+  animation: appear 220ms ease-out;
 }
-@keyframes enlarge {
-  from {
-    opacity: 0;
-    transform: scale(0.94);
+@media (hover: hover) and (pointer: fine) {
+  .desk :is(.quiet, #suggest button):hover {
+    background: var(--line);
+  }
+  #incoming button:enabled:hover {
+    border-color: var(--ink-3);
+  }
+  .desk :is(.actions button, #accept, .tools button):enabled:hover,
+  #crewCard:hover {
+    box-shadow: inset 0 0 0 80px #ffffff15;
   }
 }
 

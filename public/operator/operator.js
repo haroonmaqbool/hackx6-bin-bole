@@ -128,7 +128,7 @@ function closeMicrophone() {
   release(microphone);
   microphone = null;
   $('mic').classList.remove('on', 'rec');
-  $('meter').style.width = 0;
+  $('meter').style.transform = 'scaleX(0)';
   $('micState').textContent = 'Microphone turns on when you accept';
 }
 
@@ -173,7 +173,7 @@ function listen() {
     // Higher while the AI is speaking, so its own voice from the speaker doesn't start a turn.
     threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.playing ? 3 : 1),
     onLevel: (level) => {
-      $('meter').style.width = `${Math.min(100, level * 1000)}%`;
+      $('meter').style.transform = `scaleX(${Math.min(1, level * 10)})`;
     },
     onHearing,
     onTurn: (blob) => live || !onTheLine() || sendTurn(blob),
@@ -314,9 +314,7 @@ function renderIncident(call) {
       `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd></div>`,
     );
   if (call.status !== 'idle') cells.push(locationCell(call));
-  const before = new Set([...$('card').children].map((cell) => cell.textContent));
-  if (put($('card'), cells.join('')))
-    for (const cell of $('card').children) if (!before.has(cell.textContent)) glide(cell, { y: 6 });
+  putFacts($('card'), cells.join(''));
   // Only what matters for this emergency: a fire call is not asked about bleeding.
   const matters = call.matters ?? slots;
   const unknown = slots.filter((slot) => !showing(slot) && matters.includes(slot)).map((slot) => FACTS[slot].label);
@@ -327,7 +325,7 @@ function renderIncident(call) {
 function renderSuggestions({ suggestions = [] }) {
   $('suggest').hidden = !suggestions.length;
   const chip = ({ slot, text }) => `<button data-slot="${slot}" lang="ur">${escapeHtml(text)}</button>`;
-  put($('suggest'), suggestions.map(chip).join(''));
+  put($('suggest'), suggestions.map(chip).join(''), { y: 4, duration: 220 });
 }
 $('suggest').onclick = async ({ target }) => {
   const slot = target.closest('button')?.dataset.slot;
@@ -363,7 +361,7 @@ function renderTheirScreen({ status, screen, message }) {
 // Callers behind this one. The one who waited longest rings when this call ends.
 function renderWaiting({ waiting }) {
   const kinds = waiting.map(({ type }) => KINDS[type]).join(', ');
-  put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '');
+  put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '', { y: 3 });
 }
 
 // Everyone who is calling, with where they are: the operator chooses whom to take. Only until a call is
@@ -456,7 +454,10 @@ function renderLog({ id, log, facts }) {
       .map((line) => logLine(line, facts))
       .join(''),
   );
-  [...$('log').children].slice(from).forEach((line, i) => glide(line, { y: 12, delay: i * 70 }));
+  // A reconnect can bring an entire transcript. Only ease in the last few new lines.
+  [...$('log').children].slice(Math.max(from, log.length - 3)).forEach((line, i) => {
+    if (!line.matches('.gate')) glide(line, { y: 7, delay: i * 35 });
+  });
   $('log').scrollTo({ top: $('log').scrollHeight, behavior: from && !calm.matches ? 'smooth' : 'auto' });
 }
 
