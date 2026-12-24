@@ -8,7 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { quickSlot } from './ai/quick.js';
+import { quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -268,6 +268,14 @@ async function handleQuestion(input) {
     if (state !== call) return NO_CALL; // it ended while the clip was being heard
     if (text === '') return { sound: 'noise' };
     if (text) input = { text };
+  }
+  // What operators say to the agent itself (hello? who is this? hold on) has a set answer: no AI, no wait.
+  const chat = input.text && quickSay(input.text);
+  if (chat) {
+    console.log(`quick: "${input.text}" -> ${chat.say ?? chat.slot}`);
+    state.log.push({ who: 'operator', text: input.text });
+    await speak(call, [agent.composeReply(state, chat).say]);
+    return { text: input.text, slot: chat.slot };
   }
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   const quick = input.text && quickSlot(input.text);

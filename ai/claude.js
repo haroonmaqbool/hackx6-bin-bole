@@ -1,7 +1,7 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { QUESTIONS, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
+import { QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
@@ -10,6 +10,8 @@ export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
 // Live mode: the same plan the Gemini planner returns (ai/live-mode.js), from the operator's words as text.
 // Claude takes no audio, so a spoken clip still goes to Gemini.
 // One fixed schema and a fixed system prompt, so both are prepared once and reused on every turn.
+// Claude writes no words of its own here (no talk, no copy of what was heard): it only chooses, so the
+// answer is short and comes back sooner.
 const text = { type: 'string' };
 const SHOW = {
   icons: { type: 'array', items: text },
@@ -27,19 +29,18 @@ const SHOW = {
 const PLAN = jsonSchemaOutputFormat({
   type: 'object',
   properties: {
-    heard: text,
     slot: { type: 'string', enum: SLOTS },
+    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
     facts: {
       type: 'array',
       items: { type: 'string', enum: ['emergency_type', ...Object.keys(QUESTIONS), 'location'] },
     },
-    talk: text,
     ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
     recall: { type: 'array', items: { type: 'integer' } },
     repeat: { type: 'boolean' },
     show: { type: 'object', properties: SHOW, required: ['icons', 'answers', 'options'], additionalProperties: false },
   },
-  required: ['heard', 'slot', 'facts', 'talk', 'ask', 'recall', 'repeat', 'show'],
+  required: ['slot', 'say', 'facts', 'ask', 'recall', 'repeat', 'show'],
   additionalProperties: false,
 });
 

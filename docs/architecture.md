@@ -46,6 +46,7 @@ It returns:
 | `talk`  | Its own few words around them (greeting, "one moment", "I don't know that")  |
 | `ask`   | The picture questions to put to the user: none, one or several               |
 | `recall` | Answers the user already gave on a screen of words, to tell again, by number |
+| `say`   | A set line about the agent or the call, by name, or `summary` for every fact |
 | `repeat` | True when the operator repeats the question still waiting on the phone       |
 | `slot`  | What was asked, so code can answer or ask even if the AI forgot to           |
 

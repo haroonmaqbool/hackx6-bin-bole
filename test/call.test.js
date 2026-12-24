@@ -279,7 +279,7 @@ test("the AI's own questions: asked once, told with the question, and never in t
   assert.deepEqual(s.message.lines, ['گاڑی کا رنگ کیا ہے؟']);
   assert.equal(s.message.replaced, undefined);
   assert.deepEqual([s.own, s.asked, wantsPlan(s)], [[], [], false]);
-  assert.deepEqual(reply(s, 0), ['آپ کے اس سوال پر انہوں نے یہ تصویر چنی ہے: سرخ۔']);
+  assert.deepEqual(reply(s, 0), ['ان کا جواب ہے: سرخ۔']);
   assert.equal(wantsPlan(s), true);
   planQuestions(s, [], own);
   assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);

@@ -1,7 +1,7 @@
 // The gate between the AI and the operator. The AI names the facts to say and code speaks their
 // sentences; its own words ("talk") are small talk, built only from the word lists below.
 // Any word not listed blocks the talk, so something nobody thought of is blocked too.
-import { FACT, LINES, REPLIED, UPDATE, URGENT, fits } from './facts.js';
+import { FACT, LINES, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const wordList = (s) => new Set(s.trim().split(/\s+/));
@@ -73,11 +73,12 @@ const ASKING = {
 };
 // Two questions asked in one breath are told in one sentence.
 const askingLine = (...slots) =>
-  `ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ ${slots.map((slot) => ASKING[slot]).join(' اور ')}۔`;
+  `ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ ${slots.map((slot) => ASKING[slot]).join(' اور ')}۔`;
 
 // Everything said word for word. The voice records these before a call, so they play without a wait.
 export const setLines = () => [
   ...Object.values(LINES),
+  ...Object.values(SAY),
   ...Object.values(FACT).flatMap(Object.values),
   ...Object.keys(ASKING).map((slot) => askingLine(slot)),
   REPLIED.yes,
@@ -129,15 +130,23 @@ export function composeReply(state, plan, event = {}) {
   // An instruction for the user needs no words from the AI: they are on the user's screen.
   const instruction = !event.intro && !event.slot && ['instruction', 'custom'].includes(plan.slot);
   if (instruction) talk = '';
+  // A fixed line about the agent or the call, picked by name. With an instruction only thanks fits:
+  // "we are coming, tell them" is thanked and passed on.
+  const summary = !event.intro && plan.say === 'summary';
+  // "Who are you?" has its own answer (LINES.ai), whatever line the AI picked beside it.
+  const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
+  const fixed = quiet ? null : (SAY[plan.say] ?? null);
 
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
   const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])]);
   const facts = event.intro
     ? openingFacts(state)
-    : [
-        ...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)),
-        ...recalled(state, plan.recall), // already answered on the phone: told again, never asked again
-      ];
+    : summary
+      ? openingFacts(state).slice(0, -1) // everything confirmed, without asking for help again
+      : [
+          ...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)),
+          ...recalled(state, plan.recall), // already answered on the phone: told again, never asked again
+        ];
 
   // Everything asked in one breath goes to the phone, so no part of the operator's question is dropped.
   const asks = event.intro
@@ -154,10 +163,12 @@ export function composeReply(state, plan, event = {}) {
   if (!event.intro && plan.slot === 'statement') talk = LINES.thanks;
   // A fact is the whole answer, and asking has its set line: both are recorded, so the operator does not
   // wait for the voice to learn the AI's own words around them.
-  if (facts.length && !event.intro && talk !== LINES.ai) talk = '';
-  if (ask) talk = askingLine(...asks);
+  if (fixed) talk = fixed;
+  if (facts.length && !event.intro && talk !== LINES.ai && talk !== fixed) talk = '';
+  // "Their name and age?": the part that cannot be asked is said, and the part that can is asked.
+  if (ask) talk = [fixed, askingLine(...asks)].filter(Boolean).join(' ');
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
-  if (!ask && (facts.length || !state.pending) && talk.includes('پوچھ')) talk = '';
+  if (!ask && (facts.length || !state.pending) && talk !== fixed && talk.includes('پوچھ')) talk = '';
   if (instruction) facts.unshift(messageLine(state));
   if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : LINES.other;
   if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';

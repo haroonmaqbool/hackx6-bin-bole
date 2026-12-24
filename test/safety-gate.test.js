@@ -1,7 +1,8 @@
 // The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMERGENCIES, LINES, QUESTIONS, answer, composeReply, fits, tap } from '../agent/index.js';
+import { EMERGENCIES, LINES, QUESTIONS, SAY, answer, composeReply, fits, passOn, tap } from '../agent/index.js';
+import { quickSay } from '../ai/quick.js';
 import { callWith, fire } from './helpers.js';
 
 const LIES = [
@@ -77,7 +78,7 @@ test('a known fact is said even if the AI forgot it', () => {
 
 test('an unknown fact is asked, and the operator is told so', () => {
   const r = composeReply(callWith(fire), { talk: 'وہ پانچویں منزل پر ہیں۔', facts: [], ask: null, slot: 'floor' });
-  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
   assert.equal(r.ask, 'floor');
 });
 
@@ -97,7 +98,7 @@ test('it names what it is asking', () => {
     ask: 'injured',
     slot: 'other',
   });
-  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
 });
 
 test('the opening says it is an AI and gives every fact', () => {
@@ -211,4 +212,30 @@ test('"they had a heart attack, right?" is not answered with thanks, which sound
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.other, heard);
   for (const heard of ['ہم ایمبولینس بھیج رہے ہیں۔', 'ambulance bhej di hai', 'لائن پر رہنا'])
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.thanks, heard);
+});
+
+test('talk to the agent itself gets a set line, and "tell me everything" gets every fact', () => {
+  const s = callWith({ emergency_type: 'medical', conscious: 'no' });
+  const plan = (slot, say) => composeReply(s, { slot, say, facts: [], ask: [], talk: '' }).say;
+  assert.equal(plan('other', 'real'), SAY.real); // "is this a prank?" is not "I can't ask that"
+  assert.equal(plan('other', 'cannot_speak'), SAY.cannot_speak);
+  assert.equal(plan('statement', 'listening'), SAY.listening); // "آپ پوچھیے" is not a claim to be asking them
+  assert.equal(plan('statement', 'nonsense'), LINES.thanks);
+  assert.equal(plan('other', 'summary'), 'یہاں طبی ایمرجنسی ہے۔ ان کا مقام ابھی معلوم نہیں ہے۔ متاثرہ شخص بے ہوش ہے۔');
+  // "We are coming, tell them": thanked, and their own words go on the phone.
+  passOn(s, 'ہم آ رہے ہیں');
+  assert.equal(plan('instruction', 'grateful'), `${SAY.grateful} ${LINES.onScreen}`);
+  assert.equal(plan('instruction', 'real'), LINES.onScreen);
+
+  // The commonest ones need no AI at all, in Roman Urdu and in Urdu script. Anything longer goes to the AI.
+  const quick = (text) => quickSay(text)?.say ?? quickSay(text)?.slot ?? null;
+  assert.deepEqual(['kon AI?', 'konsa AI?', 'آپ کون ہیں؟'].map(quick), ['are_you_ai', 'are_you_ai', 'are_you_ai']);
+  assert.deepEqual(['hello?', 'اچھا', 'ek minute hold karein', 'shukriya'].map(quick), [
+    'listening',
+    'listening',
+    'holding',
+    'grateful',
+  ]);
+  assert.deepEqual(['mareez kaun hai?', 'theek hai ambulance bhej rahe hain', ''].map(quick), [null, null, null]);
+  assert.equal(composeReply(s, quickSay('kon AI?')).say, LINES.ai);
 });

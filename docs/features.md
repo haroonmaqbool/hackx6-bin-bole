@@ -129,6 +129,20 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 
 **Change it:** how many questions is `MOST_EXTRA` and `MOST_PLANNED` in `agent/call.js`; what a dispatcher asks is the guide at the end of `FOLLOW_UP_PROMPT`.
 
+## 20. Talking to the agent
+
+**What the operator hears:** when they talk to the agent itself, it answers like a person on the line would. "Who is this? Which AI?" gets its name and whose voice it is. "Is this a prank?", "why doesn't the patient speak?", "how do you know?", "hello, can you hear me?", "hold on" and "tell me everything again" each get their own answer. What is meant for the caller ("don't be afraid, we are coming", "the police will be there in ten minutes") goes on their phone in the operator's words.
+
+**Why:** an operator who doubts the call, or hears the same stiff line twice, loses time and trust.
+
+**How it works:**
+
+- The answers are set lines (`SAY` in `agent/facts.js`). The AI only picks one by name (`say` in its plan), so each is true of every call and can't carry an invented fact. `summary` makes code say every confirmed fact.
+- The commonest ones (a greeting, "who is this?", "hold on", thanks) are recognised by their words and answered without asking the AI (`quickSay` in `ai/quick.js`).
+- Every set line is short, so the operator is not kept waiting for the end of a sentence. The operator's browser plays the voice a little faster than recorded (`PACE` in `public/operator/operator-audio.js`).
+
+**Change it:** the wording is `SAY` and `LINES` in `agent/facts.js`; when each is used is the `say` list in `ROLE` (`ai/prompts.js`).
+
 ## How files are named
 
 - **The name says what is inside**, in lowercase with hyphens: `safety-gate.js`, `picture-questions.js`.
