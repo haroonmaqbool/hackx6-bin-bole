@@ -146,9 +146,33 @@
   visibility: hidden;
 }
 
-/* The way in, among the buttons. Shows the photo once it is sent. */
+/* The way in: a wide row above the news buttons, with its words. Shows the photo once it is sent. */
 #openCamera {
-  background: var(--ink-2) center / cover;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 60px;
+  margin-bottom: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 30px;
+}
+#openCamera[hidden] {
+  display: none;
+}
+#openCamera small {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.85;
+  white-space: nowrap;
+}
+#openCamera img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
 }
 #openCamera.sent .icon {
   font-size: 18px;
@@ -156,6 +180,7 @@
   box-sizing: content-box;
   border-radius: 8px;
   background: var(--go);
+  color: #fff;
 }
 
 /* One place is marked: the other boxes step back, but can still be tapped. */
@@ -164,4 +189,14 @@
 }
 #camera.flagged #cameraMarks .mark {
   opacity: 0.25;
+}
+
+/* The scene cannot be followed for a moment: the marks come back on their spot, never on a wrong one. */
+#cameraMarks,
+#cameraStage .photoHighlight,
+#cameraStage .guide {
+  transition: opacity 160ms ease-out;
+}
+#camera.adrift :is(#cameraMarks, .photoHighlight, .guide) {
+  opacity: 0;
 }

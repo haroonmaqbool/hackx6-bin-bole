@@ -35,6 +35,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 
 ## Known limits
 
+- **The camera cannot tell a real scene from a picture of one.** For the demo that is useful: a printed or on-screen photo works. Before real use it needs protection against pranks.
 - **The AI is sometimes slow.** A reply to a common question starts in under a second. A question that needs the AI takes 1–3 s, and new words take the voice a few seconds more. On the free tier we saw spikes to 33 s and "model overloaded" errors. A backup model and the 8 s cutoff (then the fixed sentences) hide most of this.
 - **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
 - **Voice quota.** ElevenLabs bills per character and Uplift's free plan is 10 minutes in total. If the chosen voice fails, the operator's browser reads the line in its own voice.

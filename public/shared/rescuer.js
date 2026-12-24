@@ -287,9 +287,9 @@ function photoHighlight(standing = false) {
   return el;
 }
 
-function placeHighlight(el, { x, y, w, h, box, side }, point) {
+const isWide = ({ x, w, box }) => box && x < 0.24 && x + w > 0.76;
+function placeHighlight(el, { x, y, w, h, box, side, wide = isWide({ x, w, box }) }, point) {
   // Point selections use the tap itself. Preserve the rim for detected boxes.
-  const wide = box && x < 0.24 && x + w > 0.76;
   const across = !box && point ? (point.x - x) / w : wide || !box ? 0.5 : side === -1 ? 0 : 1;
   const down = !box && point ? (point.y - y) / h : wide ? 0.97 : box ? 0.85 : 0.5;
   const anchor = { x: x + across * w, y: y + down * h };
@@ -308,8 +308,9 @@ function placeHighlight(el, { x, y, w, h, box, side }, point) {
 }
 
 // A free tap marks a point. A selected detection keeps its full bounds, including after tracking.
-function focusRegion(point, mark, aspect, side, manual) {
-  const limit = (v, max) => Math.max(0, Math.min(max, v));
+// loose: it may reach outside the picture, so that it stays on its spot when the phone turns away.
+function focusRegion(point, mark, aspect, side, manual, loose = false) {
+  const limit = (v, max) => (loose ? v : Math.max(0, Math.min(max, v)));
   const w = mark ? Math.min(1, mark.w + 0.04) : 0.29 * Math.min(1, 1 / aspect);
   const h = mark ? Math.min(1, mark.h + 0.04 * aspect) : 0.29 * Math.min(1, aspect);
   const x = limit(mark ? mark.x - 0.02 : point.x - w / 2, 1 - w);

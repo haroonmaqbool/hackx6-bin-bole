@@ -284,15 +284,17 @@ function sayGoodbye(lastCall) {
 }
 $('again').onclick = () => show('pick');
 
-// The way into the camera, showing the photo already sent.
+// The way into the camera. In a row of its own, in the same place for the whole call: it is not one more piece of news.
+// Which calls have it is decided in one place, mayPhotograph in agent/call.js.
 function renderCamera() {
   const { photo } = call;
   if (!call.camera) camera.close();
   else sight.load(); // only in a call that may use the camera, and never before help is called
   $('openCamera').hidden = !call.camera;
   $('openCamera').className = photo ? 'sent' : '';
-  put($('openCamera'), icon(photo ? 'check' : 'camera') + caption('تصویر'));
-  $('openCamera').style.backgroundImage = photo ? `url(/photo/${photo.id}.jpg)` : '';
+  // Sent: the photo itself, a tick, and that another one may follow.
+  const shown = photo ? `<img src="/photo/${photo.id}.jpg" alt="">${icon('check')}` : icon('camera');
+  put($('openCamera'), shown + caption(photo ? 'ایک اور تصویر بھیجیں' : 'تصویر بھیجیں'));
 }
 
 function renderCall() {
