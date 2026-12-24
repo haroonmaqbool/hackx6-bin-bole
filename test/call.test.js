@@ -8,6 +8,7 @@ import {
   UPDATE,
   URGENT,
   answer,
+  canDecide,
   composeReply,
   intro,
   newState,
@@ -185,6 +186,12 @@ test('the call is placed once the first pictures are answered, or sooner for a l
   assert.equal(readyToCall(s, 0), true); // unconscious: ring now, keep asking meanwhile
   assert.equal(readyToCall(callWith(fire, 'preparing'), 0), true); // fire has no first pictures
   assert.equal(readyToCall(callWith(fire, 'ringing'), 0), false);
+});
+
+test('help is decided only once the operator has picked up and heard the situation', () => {
+  for (const status of ['idle', 'preparing', 'ringing']) assert.equal(canDecide({ status }), false, status);
+  // After a decision too: the operator may change their mind.
+  for (const status of ['active', 'approved', 'rejected']) assert.equal(canDecide({ status }), true, status);
 });
 
 test('the opening greets, then tells the situation in flowing sentences of fixed words', () => {

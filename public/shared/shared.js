@@ -16,8 +16,9 @@ const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '
 
 // Live updates from the server. handlers: { state(call), say(line) }.
 // If the connection drops, the page says so, and the browser keeps retrying by itself.
-function connect(handlers) {
-  const events = new EventSource('/events');
+// role: 'user' on the caller's phone, so the server can tell the operator when that phone is gone.
+function connect(handlers, role = '') {
+  const events = new EventSource(`/events?role=${role}`);
   events.onerror = () => document.body.classList.add('offline');
   events.onopen = () => document.body.classList.remove('offline');
   for (const [name, handle] of Object.entries(handlers)) {

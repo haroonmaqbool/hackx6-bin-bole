@@ -280,7 +280,8 @@ function render(call) {
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
   renderTheirScreen(call);
   renderLog(call);
-  $('approve').disabled = $('reject').disabled = call.status === 'idle';
+  // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
+  $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
   $('endCall').hidden = call.status === 'idle';
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);

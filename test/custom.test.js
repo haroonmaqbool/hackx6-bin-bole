@@ -67,6 +67,10 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'کیا کوئی زخمی ہے؟': 'injured',
     'saans le rahe hain?': 'breathing',
     'kahan par hain?': 'location',
+    'kitni manzil par hain?': 'floor',
+    'کتنی منزل پر ہیں؟': 'floor',
+    'aag kahan lagi hai?': 'location',
+    'kya khoon beh raha hai?': 'bleeding',
   };
   for (const [said, slot] of Object.entries(quick)) assert.equal(quickSlot(said), slot, said);
   for (const said of [
@@ -75,6 +79,18 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'zakhm par kapra dabayein',
     'kitne log hain aur kaunsi manzil?',
     'shukriya',
+    // The same words, but about something else: a fixed answer here would mislead the operator.
+    'khoon ka group kya hai?',
+    'خون کا گروپ کیا ہے؟',
+    'building kitni manzil ki hai?',
+    'عمارت کتنی منزل کی ہے؟',
+    'عمارت میں کتنی منزلیں ہیں؟',
+    'zakhm kahan par hai?',
+    'hamla awar kahan hai?',
+    'حملہ آور کہاں ہے؟',
+    'hospital kahan hai?',
+    'dard kahan ho raha hai?',
+    'saans ki bimari hai?',
   ])
     assert.equal(quickSlot(said), null, said);
 });

@@ -16,7 +16,7 @@ The eleven items we promised to show:
 | 6   | AI asks the user with a picture when it doesn't know          | Done: floor, people, who needs help, conscious, breathing, heavy bleeding, injured, trapped. For medical and accident calls the first ones are asked before the call rings |
 | 7   | Check that only confirmed facts are spoken                    | Done: `composeReply`: the AI can't write a fact, tested by `npm test`                                                                                                      |
 | 8   | Urgent "I can't breathe" interrupts                           | Done                                                                                                                                                                       |
-| 9   | Sound recognition for a smoke alarm                           | Not started                                                                                                                                                                |
+| 9   | Sound recognition for a smoke alarm                           | Done for the common 3 kHz beeping alarms: the phone listens during the call and the operator hears it as "not confirmed". Not tested with a real alarm yet                 |
 | 10  | Incident card filled in by the AI                             | Done: basic                                                                                                                                                                |
 | 11  | Operator approval, status and simulated help on the map       | Done: simulated ambulance moves to the flag on both maps after approval                                                                                                    |
 
@@ -54,7 +54,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 2. Done: Pictures, confirmed summary and location (and map)
 3. Done: AI asks the user when it doesn't know
 4. Done: Lahore map with the flag and moving ambulance (Leaflet + OpenStreetMap) (character not done)
-5. Smoke-alarm detection in the browser (MediaPipe audio classifier), spoken as "not confirmed"
+5. Done: Smoke-alarm detection in the browser (a check for the beep pattern, `public/user/alarm.js`), spoken as "not confirmed"
 6. Extras: small dashboard, special-needs picture, linking reports from the same place
 
 **Open decisions**
