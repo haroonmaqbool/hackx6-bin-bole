@@ -276,11 +276,12 @@ export function passOn(state, text, { icons = [], answers = null, options = [] }
 // What the AI wants beside the operator's words: pictures (emoji, which every phone can draw) and, for a
 // question, the answer buttons. Anything that isn't a picture or a short label is dropped.
 const isPicture = (s) => typeof s === 'string' && s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s);
-// A label names the picture in one or two words. It is spoken as the user's choice, so it may not tell a story.
-const TELLS = /(^| )(ہے|ہیں|ہو|ہوا|ہوئی|ہوئے|تھا|تھی|تھے|گیا|گئی|گئے|رہا|رہی|رہے|نہیں)( |$)/;
+// A label names the picture in up to three words ("کئی دنوں سے", "کوئی نہیں"). It is spoken as the user's
+// choice, so it may not be a sentence that tells a story: no "is", "was", "went", "is doing".
+const TELLS = /(^| )(ہے|ہیں|ہو|تھا|تھی|تھے|گیا|گئی|گئے|رہا|رہی|رہے)( |$)/;
 const isLabel = (s) =>
   typeof s === 'string' &&
-  /^\S+( \S+)?$/.test(s.trim()) &&
+  /^\S+( \S+){0,2}$/.test(s.trim()) &&
   s.trim().length <= 24 &&
   !/[۔؟!?.\n]/.test(s) &&
   !TELLS.test(s.trim());

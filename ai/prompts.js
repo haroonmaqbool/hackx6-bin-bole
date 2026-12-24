@@ -106,7 +106,7 @@ Hard rules:
     choice: for any open question (what, which, who, where, what colour, what kind, how). Give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). The phone adds "don't know" itself, so never add it.
     number: for "how many".
     yes_no: only when yes or no is the whole answer.
-  options: only for choice: each one emoji and a label of one or two Urdu words that names the picture, never a sentence.
+  options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped.
     what colour is the car: 🔴 سرخ، ⚪ سفید، ⚫ کالا، 🔵 نیلا، ⚪ سلور، 🟡 پیلا
     who is the attacker: 👨 اجنبی مرد، 👩 اجنبی عورت، 👪 گھر والا، 👥 کئی لوگ
     where does it hurt: 🧠 سر، 🫀 سینہ، 🤰 پیٹ، 💪 بازو، 🦵 ٹانگ، 🔙 کمر
@@ -183,7 +183,7 @@ Writing an own question:
 - question: one short question in simple everyday Urdu, Urdu script, at most ten words, ending with ؟ and holding nothing but the question.
 - icons: 1 to 3 emoji that picture the question. The person may not read, so the pictures must carry it.
 - answers: choice for an open question (what, which, who, where, what kind): give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). Never ask "is it A or B?" as yes_no: that is a choice. number for "how many". yes_no only when yes or no is the whole answer. The phone adds "don't know" itself.
-- options: only for choice: each one emoji and a label of one or two Urdu words that names the picture, never a sentence. Otherwise empty.
+- options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped. Otherwise empty.
 What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - chest pain: age, breathing, awake, heart patient before, sweating or pain in the arm
 - collapsed or unconscious: breathing, hit their head, diabetic, how long ago
