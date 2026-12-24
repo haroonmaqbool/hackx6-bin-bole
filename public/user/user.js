@@ -173,7 +173,7 @@ function lastLine() {
 }
 
 // Not knowing what happens next is the worst part of waiting: calling, talking, help approved.
-const STEP = { ringing: 1, active: 2, approved: 3, rejected: 2 };
+const STEP = { preparing: 1, ringing: 1, active: 2, approved: 3, rejected: 2 };
 function renderProgress() {
   [...$('progress').children].forEach((part, index) => {
     part.className = index < STEP[call.status] - 1 || call.status === 'approved' ? 'done' : '';

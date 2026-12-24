@@ -12,7 +12,7 @@ const FIRST_QUESTIONS = {
 };
 
 export const newState = () => ({
-  status: 'idle', // idle, ringing, active, approved or rejected
+  status: 'idle', // idle, preparing (the user answers the first pictures), ringing, active, approved or rejected
   facts: {}, // what the user has tapped, by slot
   location: null, // { lat, lng, accuracy, confirmed }
   help: null, // the simulated ambulance: { from, route, startedAt, duration }
@@ -85,6 +85,44 @@ export function openingFacts(state) {
 
 // What the agent says when the operator picks up.
 export const intro = (state) => [LINES.intro, ...openingFacts(state)];
+
+// Fixed sentences joined into one, the way a person tells it: "a۔ b۔ c۔" -> "a، b اور c۔"
+const flow = (sentences) => {
+  const parts = sentences.map((s) => s.replace(/۔$/, ''));
+  const last = parts.pop();
+  return `${parts.length ? `${parts.join('، ')} اور ` : ''}${last}۔`;
+};
+
+// The opening as it is spoken: the greeting, the situation in flowing sentences of up to three facts,
+// then where, and the request for help. Every word still comes from the fixed sentences.
+export function situation(state) {
+  const kind = state.facts.emergency_type;
+  const told = [
+    factLine('emergency_type', kind),
+    ...byUrgency(state)
+      .filter((slot) => slot !== 'emergency_type')
+      .map((slot) => factLine(slot, state.facts[slot])),
+  ];
+  const sentences = [];
+  for (let i = 0; i < told.length; i += 3) sentences.push(flow(told.slice(i, i + 3)));
+  return [
+    LINES.intro,
+    ...sentences,
+    ...(kind === 'violence' ? [LINES.doNotCall] : []),
+    locationLine(state),
+    ...(state.photo ? [LINES.photo] : []),
+    LINES.plea,
+  ].join(' ');
+}
+
+// The call is placed once the operator can be told enough: the first pictures are answered or skipped,
+// a life-threatening answer came in, or time is up. Fire and danger have no first pictures: they ring at once.
+export const PREPARE_MS = 30000;
+export const readyToCall = (state, waited) =>
+  state.status === 'preparing' &&
+  (!state.pending ||
+    waited >= PREPARE_MS ||
+    Object.entries(state.facts).some(([slot, value]) => isUrgent(slot, value)));
 
 // The operator wants the user to know or do something: "tell them to come outside". The user reads the
 // operator's own words, never the AI's version of them. Lines not read yet stay on the screen.
@@ -162,7 +200,7 @@ export function setLocation(state, { lat, lng, accuracy, confirmed }) {
 
 // No camera for someone who should be getting out of a fire or staying hidden from a person.
 export function mayPhotograph({ status, facts }) {
-  if (!['ringing', 'active', 'approved'].includes(status)) return false;
+  if (!['preparing', 'ringing', 'active', 'approved'].includes(status)) return false;
   if (facts.emergency_type === 'fire') return facts.trapped === 'yes';
   return facts.emergency_type !== 'violence';
 }

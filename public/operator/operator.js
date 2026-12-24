@@ -8,6 +8,7 @@ const KINDS = {
 };
 const STATUS = {
   idle: 'No call',
+  preparing: 'Caller is answering',
   ringing: 'Incoming call',
   active: 'On call',
   approved: 'Help approved',

@@ -48,7 +48,7 @@ function summary(call) {
 function archive() {
   if (!state.id) return;
   const item = summary(state);
-  if (['active', 'ringing'].includes(item.status)) item.status = 'ended';
+  if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
   history.unshift({ ...item, endedAt: Date.now() });
   history.length = Math.min(history.length, 100);
 }
@@ -67,9 +67,16 @@ const view = () => {
     camera: agent.mayPhotograph(state),
   };
 };
-const publish = () => send('state', view());
+// Every change passes through here, so this is where a prepared call starts to ring.
+const publish = () => {
+  if (agent.readyToCall(state, Date.now() - state.startedAt)) state.status = 'ringing';
+  send('state', view());
+};
 
 async function speak(lines, urgent = false) {
+  // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
+  // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
+  if (voice !== 'gemini' && !retell) lines = [lines.join(' ')];
   if (retell) {
     // Retell speaks it. During the operator's turn the words are the answer to that turn;
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
@@ -229,7 +236,7 @@ function answerCall() {
   state.status = 'active';
   state.answeredAt = Date.now();
   publish();
-  return mode === 'live' ? live({ intro: true }, () => agent.intro(state)) : speak(agent.intro(state));
+  return speak([agent.situation(state)]); // fixed words: no AI to wait for, and always the same greeting
 }
 
 // One turn of a Retell call: run the operator's words through the same agent, collect what it says,
@@ -257,8 +264,10 @@ const routes = {
     try {
       agent.setLocation(state, location);
     } catch {} // no usable location must never stop the call
-    state.status = 'ringing';
+    state.status = 'preparing';
     agent.nextQuestion(state);
+    const call = state;
+    setTimeout(() => state === call && publish(), agent.PREPARE_MS); // ring by then, answered or not
     armWaitTimer();
     state.log.push({ who: 'user', text: `emergency: ${emergency_type}${state.location ? ', location shared' : ''}` });
     publish();
