@@ -52,8 +52,7 @@ function openTunnel(port) {
   return new Promise((resolve, reject) => {
     const tunnel = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`]);
     const stop = () => tunnel.kill();
-    process.on('exit', stop);
-    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit());
+    process.on('exit', stop); // Ctrl-C and a stop end with process.exit (server.js), so this runs then too
     const timer = setTimeout(() => reject(Error('the tunnel did not open in 30 s')), 30000);
     tunnel.on('error', (e) => reject(Error(`cloudflared: ${e.message} (brew install cloudflared)`)));
     tunnel.stderr.on('data', (chunk) => {

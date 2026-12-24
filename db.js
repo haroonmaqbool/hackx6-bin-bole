@@ -26,7 +26,7 @@ export async function saveCall(row) {
 // The latest ended calls, newest first, in the shape the dashboard reads (times in ms).
 export async function recentCalls(limit = 100) {
   if (!keeping) return [];
-  const columns = 'id,started_at,answered_at,ended_at,status,emergency_type,point,flags';
+  const columns = 'id,started_at,answered_at,ended_at,status,emergency_type,point,flags,operator,facts,log';
   const rows = await (await rest(`calls?select=${columns}&order=started_at.desc&limit=${limit}`)).json();
   const ms = (t) => (t ? Date.parse(t) : null);
   return rows.map((r) => ({
@@ -38,5 +38,8 @@ export async function recentCalls(limit = 100) {
     type: r.emergency_type,
     point: r.point,
     flags: r.flags,
+    operator: r.operator,
+    facts: r.facts ?? {},
+    log: r.log ?? [],
   }));
 }

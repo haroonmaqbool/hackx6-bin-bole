@@ -52,10 +52,11 @@ let mode = 'live';
 const clients = new Map(); // each open page: the phone it is, or null for the operator's side
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
-// Calls that have ended. Keep only summaries, never transcripts, in the city view.
+// Calls that have ended, newest first, with their facts and log. The city view's list gets the summary only;
+// the facts and the log go only to a signed-in operator who opens the call.
 const history = [];
-function summary(call) {
-  const { id, startedAt, answeredAt, status, facts, location, flags } = call;
+function detail(call) {
+  const { id, startedAt, answeredAt, status, facts, location, flags, log } = call;
   const coarse = (n) => Math.round(n * 100) / 100;
   return {
     id,
@@ -65,28 +66,33 @@ function summary(call) {
     type: facts.emergency_type,
     point: location ? [coarse(location.lat), coarse(location.lng)] : null,
     flags: flags.length,
+    operator: acceptedBy.get(call) ?? null,
+    facts,
+    log,
   };
 }
+const summary = ({ facts, log, ...rest }) => rest;
+// Every call is kept, however it ends: End call, Resolve, or the server stopping with the call still going (stop).
 function archive(call, outcome) {
   if (!call.id) return;
-  const item = summary(call);
+  const item = { ...detail(call), endedAt: Date.now() };
   if (outcome) item.status = outcome;
   else if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
-  history.unshift({ ...item, endedAt: Date.now() });
+  history.unshift(item);
   history.length = Math.min(history.length, 100);
   const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
-  saveCall({
+  return saveCall({
     id: item.id,
     started_at: iso(item.startedAt),
     answered_at: iso(item.answeredAt),
-    ended_at: iso(history[0].endedAt),
+    ended_at: iso(item.endedAt),
     status: item.status,
     emergency_type: item.type ?? null,
     point: item.point,
     flags: item.flags,
-    facts: call.facts,
-    log: call.log,
-    operator: acceptedBy.get(call) ?? null,
+    facts: item.facts,
+    log: item.log,
+    operator: item.operator,
   }).catch((e) => console.error(e.message)); // a lost row must never hold up the next call
 }
 // Who accepted each call: kept off the call itself, which is also sent to the caller's phone.
@@ -671,6 +677,10 @@ const routes = {
   'POST /resolve': ({ id }) => {
     if (agent.canResolve(state)) closeCall(id, 'resolved');
   },
+  // Operator accounts (auth.js). Anyone signed in may add or remove one, but not their own.
+  'GET /dashboard/operators': () => auth.operators(),
+  'POST /dashboard/operators': ({ email, password }) => auth.addOperator(email, password),
+  'POST /dashboard/operators/remove': ({ id }, _, __, operator) => auth.removeOperator(id, operator),
 };
 function closeCall(id, outcome) {
   if (id && id !== state.id) return;
@@ -694,6 +704,20 @@ async function readFields(req, limit) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new agent.Refused('unreadable data');
   return body;
 }
+
+// A deploy, a restart or a crash stops the server: the calls still going are saved first, as ended.
+// A second Ctrl-C does not wait.
+async function stop(code) {
+  const saving = Promise.all([...calls.values()].map((call) => archive(call)));
+  await Promise.race([saving, new Promise((done) => setTimeout(done, 4000))]); // the host waits only a few seconds
+  process.exit(code); // also stops the Retell tunnel (retell.js)
+}
+process.once('SIGTERM', () => stop(0));
+process.once('SIGINT', () => stop(0));
+process.on('uncaughtException', (e) => {
+  console.error('crashed:', problem(e));
+  stop(1);
+});
 
 function readBody(req, limit = 5e6) {
   return new Promise((resolve, reject) => {
@@ -785,6 +809,9 @@ const STAFF_CALLS = new Set([
   '/speech-token',
   '/handover',
   '/dashboard/activity',
+  '/dashboard/call',
+  '/dashboard/operators',
+  '/dashboard/operators/remove',
 ]);
 const forStaff = (pathname, searchParams) =>
   STAFF_PAGES.has(pathname) ||
@@ -830,7 +857,12 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
-      return json(200, [...[...calls.values()].reverse().map(summary), ...history]);
+      return json(200, [...[...calls.values()].reverse().map(detail), ...history].map(summary));
+    }
+    // One call, still going or ended, with what the caller told and what was said.
+    if (pathname === '/dashboard/call') {
+      const found = [...[...calls.values()].map(detail), ...history].find((r) => r.id === searchParams.get('id'));
+      return found ? json(200, found) : json(404, { error: 'This call is no longer kept.' });
     }
     if (pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -943,6 +975,7 @@ server.listen(PORT, async () => {
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
   console.log(`agent: ${mode}, voice: ${voice}`);
   if (voice === 'elevenlabs') record(agent.setLines());
+  if (auth.required) auth.operators().catch((e) => console.error(e.message)); // who may still sign in
   if (!retellReady()) return;
   try {
     retellAgent = await setupRetell(PORT);
