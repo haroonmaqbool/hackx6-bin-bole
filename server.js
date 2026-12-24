@@ -20,7 +20,8 @@ let state = agent.newState();
 let waitTimer;
 // 'retell': Retell carries the call's audio (retell.js); the others: we make each clip and the browser plays it.
 const VOICES = retellReady() ? ['retell', ...VOICE_PROVIDERS] : VOICE_PROVIDERS;
-let voice = VOICES[0]; // switchable from the operator page, to compare voices
+// VOICE in .env picks the starting voice (e.g. azure for testing, to save Retell credits).
+let voice = VOICES.includes(process.env.VOICE) ? process.env.VOICE : VOICES[0]; // switchable from the operator page
 let retell = null; // the live Retell call: { line, turn } while connected
 let retellAgent = null; // filled in once the tunnel and agent are ready
 // live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
