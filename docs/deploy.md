@@ -49,7 +49,7 @@ Operators sign in with an account in Supabase. Callers never sign in.
 **Set both `SUPABASE_` settings before deploying this version:** without them nobody can open the operator's pages.
 
 1. Make a project at supabase.com.
-2. **Authentication → Sign In / Providers:** keep Email on, and turn **off** "Allow new users to sign up". Otherwise anyone could make an account. The server's log warns when it is still on.
+2. **Authentication → Sign In / Providers:** keep Email on, and turn **off** "Allow new users to sign up". Otherwise anyone could make an account, so the server refuses every sign-in while it is on.
 3. **Authentication → Users → Add user → Create new user:** an email and a strong password for each operator, with **Auto Confirm User** on.
 4. **Project Settings → API Keys:** copy the publishable key, and the project URL. The secret key is not needed: never put it here.
 

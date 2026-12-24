@@ -24,6 +24,13 @@ const supabase = (path, body) =>
     signal: AbortSignal.timeout(10000),
   });
 
+// Accounts are made by the team only. While anyone could make one, an account proves nothing, so nobody gets in.
+// null: Supabase refused the request, which the sign-in itself then reports.
+async function signUpClosed() {
+  const response = await supabase('settings');
+  return response.ok ? (await response.json()).disable_signup === true : null;
+}
+
 // Returns { session } or { status, error }. The password goes to Supabase and nowhere else: not kept, not logged.
 export async function signIn(email, password, address) {
   if (!loginReady()) return { status: 503, error: 'Sign-in is not set up on this server yet.' };
@@ -41,15 +48,24 @@ export async function signIn(email, password, address) {
 
   let response;
   let answer;
+  let closed;
   try {
-    response = await supabase('token?grant_type=password', { email: email.trim(), password });
+    [response, closed] = await Promise.all([
+      supabase('token?grant_type=password', { email: email.trim(), password }),
+      signUpClosed(),
+    ]);
     answer = await response.json();
   } catch (e) {
     forgive();
     console.error('sign-in: Supabase did not answer:', e.name);
     return { status: 502, error: 'The sign-in service did not answer. Try again.' };
   }
-  if (response.ok && answer.access_token) {
+  if (closed === false) {
+    forgive();
+    console.error('sign-in: refused, because anyone can sign up in Supabase');
+    return { status: 503, error: 'Sign-in is locked: turn off "Allow new users to sign up" in Supabase first.' };
+  }
+  if (closed && response.ok && answer.access_token) {
     tries.delete(address);
     for (const [old, until] of sessions) if (until < now) sessions.delete(old);
     const session = randomBytes(32).toString('hex');
@@ -68,16 +84,15 @@ export async function signIn(email, password, address) {
 export const signOut = (session) => sessions.delete(session);
 export const signedIn = (session) => sessions.get(session) > Date.now();
 
-// Accounts must be made by the team. If anyone can sign up, the login keeps nobody out.
+// Said at the start, so the team sees it before an operator does.
 export async function checkLogin() {
   if (!loginReady())
     return console.error('login: SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are missing: no operator can sign in');
   try {
-    const response = await supabase('settings');
-    if (!response.ok) return console.error(`login: Supabase refused the key (${response.status})`);
-    const { disable_signup } = await response.json();
-    if (disable_signup) console.log('login: ready');
-    else console.error('login: WARNING: anyone can sign up. Turn off "Allow new users to sign up" in Supabase');
+    const closed = await signUpClosed();
+    if (closed === null) console.error('login: Supabase refused the key');
+    else if (closed) console.log('login: ready');
+    else console.error('login: LOCKED: anyone can sign up. Turn off "Allow new users to sign up" in Supabase');
   } catch (e) {
     console.error('login: Supabase did not answer:', e.name);
   }

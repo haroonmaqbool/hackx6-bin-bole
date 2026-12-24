@@ -13,6 +13,7 @@ const PASSWORD = 'correct horse';
 const SECRET = 'socket-secret';
 let server;
 let supabase;
+let signUpOpen = false; // the switch in Supabase
 let port;
 let logged = '';
 let desk; // the signed-in operator's cookie
@@ -59,7 +60,7 @@ before(async () => {
     for await (const chunk of req) body += chunk;
     const answer = (code, data) => res.writeHead(code).end(JSON.stringify(data));
     if (req.headers.apikey !== 'test-key') return answer(401, { message: 'Invalid API key' });
-    if (req.url === '/auth/v1/settings') return answer(200, { disable_signup: true });
+    if (req.url === '/auth/v1/settings') return answer(200, { disable_signup: !signUpOpen });
     const { email, password } = JSON.parse(body);
     if (email === EMAIL && password === PASSWORD) return answer(200, { access_token: 'supabase-token' });
     answer(400, { error_code: 'invalid_credentials' });
@@ -98,6 +99,15 @@ test('only the right password signs in, and guessing is stopped', async () => {
   for (let i = 0; i < 8; i++) assert.equal((await signIn('wrong', '9.9.9.9:1000')).status, 401);
   assert.equal((await signIn(PASSWORD, '9.9.9.9:2000')).status, 429, 'the same address, from another port');
   assert.equal((await signIn(PASSWORD, '8.8.8.8')).status, 200, 'other operators are not locked out');
+});
+
+test('while anyone can sign up in Supabase, no account opens the desk', async () => {
+  signUpOpen = true;
+  const refused = await signIn(PASSWORD, '7.7.7.7');
+  signUpOpen = false;
+  assert.equal(refused.status, 503);
+  assert.equal(cookieOf(refused), undefined);
+  assert.equal((await signIn(PASSWORD, '7.7.7.7')).status, 200);
 });
 
 test('without signing in, nothing of the operator opens', async () => {
