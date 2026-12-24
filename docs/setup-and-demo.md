@@ -1,11 +1,11 @@
 # Setup and demo
 
-To start the app, see [Run it](../README.md#run-it). This page covers the rest.
+The app runs on Azure: see [Open it](../README.md#open-it) for the links and [deploy.md](deploy.md) for how it gets there. This page covers the rest.
 
 ## On the operator page
 
-- Press **Accept** and allow the microphone, then just speak.
-- If background noise starts turns, or your voice is missed, adjust the **sensitivity** slider.
+- Press **Accept** and allow the microphone, then just speak. **Hearing: …** shows your words as they are heard.
+- If the AI seems to hear itself, or your voice is missed while it speaks, adjust the **sensitivity** slider.
 - **Mute** pauses listening.
 - **End call** hangs up: the AI stops mid-sentence and the phone shows the call has ended.
 - **Settings → Voice** picks who speaks. `retell` is a full voice call with its own listening (see [retell.md](retell.md)); the others use the built-in call.
@@ -13,7 +13,9 @@ To start the app, see [Run it](../README.md#run-it). This page covers the rest.
 
 ## On a real phone
 
-With the app running, open a second terminal:
+Open https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/user.html on the phone and allow location and the camera when asked. Any network works.
+
+**If the Azure host is down**, run the app on the laptop (`npm start`) and open a second terminal:
 
 ```sh
 npm run phone
@@ -33,12 +35,13 @@ npm run phone
 - Use your own phone hotspot, not the venue Wi-Fi.
 - Use headphones on the operator laptop if the AI ever cuts itself off.
 - **New call** (top right of the operator page) starts a new call.
-- Retell bills per minute and Uplift's free plan is 10 minutes of speech in total. Rehearse with Azure (`VOICE=azure` in `.env`, or the Voice dropdown) and switch to `retell` only for the real demo.
-- With Retell, run the operator page on the laptop itself (`localhost`), and keep Azure ready as the backup if Retell or the tunnel fails.
+- ElevenLabs bills per character and Uplift's free plan is 10 minutes of speech in total. Rehearse with `azure` in the Voice dropdown, which is free, and switch to `elevenlabs` for the real demo.
+- Do not deploy or change a setting in Azure during a demo: the app restarts and the call ends.
+- Retell is switched off on the Azure host. It only works from a laptop: see [retell.md](retell.md).
 
 ## Settings
 
-All in `.env` (never committed).
+On the Azure host they are in the portal (see [deploy.md](deploy.md#settings)). On a laptop they are in `.env` (never committed).
 
 | Name                                   | Default                                       | Notes                                                                                          |
 | -------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -46,7 +49,7 @@ All in `.env` (never committed).
 | `GEMINI_MODELS`                        | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota             |
 | `UPLIFTAI_API_KEY`                     |                                               | First built-in voice when set (free plan: 10 minutes of audio in total)                        |
 | `UPLIFTAI_VOICE_ID`                    | `v_8eelc901`                                  | Uplift voice                                                                                   |
-| `AZURE_SPEECH_KEY`                     |                                               | Backup voice (free tier F0: 500,000 characters a month)                                        |
+| `AZURE_SPEECH_KEY`                     |                                               | Hears the operator, and the free `azure` voice (tier F0)                                       |
 | `AZURE_SPEECH_REGION`                  |                                               | e.g. `eastus`                                                                                  |
 | `AZURE_VOICE`                          | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                                 |
 | `ELEVENLABS_API_KEY`                   |                                               | Optional built-in voice (free plan: 10,000 characters a month)                                 |

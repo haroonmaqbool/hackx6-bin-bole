@@ -61,7 +61,7 @@ When the AI's words are blocked, the facts are still spoken and the operator log
 | `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest                        |
 | `fixed`          | The AI only sorts the question into a slot; code answers with one of the fixed sentences. A safe backup for the demo |
 
-**How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: the operator page detects speech in the browser by watching the microphone level, and when the operator pauses for 0.9 s, the clip is uploaded. Each reply is made as one clip, so the voice carries on through its sentences.
+**How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: Azure turns the operator's speech into text inside the operator page while they speak, and after a 0.7 s pause the text is posted. If that cannot start, the page watches the microphone level and uploads a clip at each 0.9 s pause. Each reply is made as one clip, so the voice carries on through its sentences.
 
 ## Retell: another way to carry the audio
 

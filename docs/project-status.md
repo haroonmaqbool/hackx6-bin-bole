@@ -24,14 +24,14 @@ The eleven items we promised to show:
 
 Everything in the call is live. Nothing is pre-recorded.
 
-| Part                                         | How                                                                                                                                                                    |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hearing the operator                         | Gemini hears each real audio clip. With the Retell voice, Retell turns the speech into text                                                                            |
-| What the agent says                          | Planned fresh by the AI each turn; the facts in it are fixed sentences. The opening is fixed sentences only                                                            |
-| The agent's voice                            | Each reply is spoken fresh when it is said: by Retell on a Retell call, otherwise by Uplift, Azure or ElevenLabs as one clip, kept in memory only, never saved to disk |
-| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                                                                              |
-| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text                                                                       |
-| Urgent interruption, incident card, approval | Live                                                                                                                                                                   |
+| Part                                         | How                                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hearing the operator                         | Azure turns the speech into text as it is spoken; a recorded clip is the backup. With the Retell voice, Retell does it                                        |
+| What the agent says                          | Planned fresh by the AI each turn; the facts in it are fixed sentences. The opening is fixed sentences only                                                   |
+| The agent's voice                            | Each reply is spoken fresh when it is said: by Retell on a Retell call, otherwise by the chosen voice as one clip. A sentence already made is kept and reused |
+| Picture questions                            | The AI decides when to ask, and the user's phone shows them straight away                                                                                     |
+| The user's screen                            | Code picks pictograms and a short Urdu line from the call's state, and the call is shown as text                                                              |
+| Urgent interruption, incident card, approval | Live                                                                                                                                                          |
 
 ## Known limits
 

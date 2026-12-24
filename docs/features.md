@@ -233,11 +233,13 @@ Each step sends the whole call to both pages again, so they always show the same
 
 **How it works:**
 
-- Listening is a loudness check in the browser. The sensitivity slider sets how loud counts as speech.
-- The voice tries the chosen service first, then the others: Uplift, Azure, ElevenLabs, Gemini, and last the browser's own voice. A reply is one clip, so the voice does not stop between sentences.
+- Azure hears the words while they are spoken, through Microsoft's Speech SDK in the browser. A pause of 0.7 s ends the turn and the text goes to the agent. The page shows what is being heard.
+- While the agent is speaking, words only count if the operator's own voice was loud, so the agent does not answer itself. The sensitivity slider sets how loud that is.
+- If live listening cannot start, a loudness check cuts a clip at each pause and the server turns the clip into text.
+- Only the chosen voice speaks. If it fails, the browser's own voice reads the line. A reply is one clip, so the voice does not stop between sentences.
 - **With the Retell voice** none of this runs: Retell hears the operator, takes turns and speaks, and asks our server for the words of every reply. See [retell.md](retell.md).
 
-**Change it:** listening and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`; the Retell call is `retell.js`.
+**Change it:** listening (`listenLive`, `listenHandsFree`) and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`; the Retell call is `retell.js`.
 
 ## 11. Approval and the ambulance
 

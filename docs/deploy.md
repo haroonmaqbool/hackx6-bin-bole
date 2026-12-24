@@ -35,7 +35,7 @@ Changing a setting restarts the app.
 | Name                                        | Notes                                         |
 | ------------------------------------------- | --------------------------------------------- |
 | `GEMINI_API_KEY`                            | Required                                      |
-| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`   | Required                                      |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`   | Required: Azure hears the operator            |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Required                                      |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`         | Required                                      |
 | `VOICE`                                     | `elevenlabs`                                  |
@@ -58,6 +58,8 @@ This works today, and was used for the first deploy.
    cd /tmp/bin-bole
    npm ci --omit=dev
    rm -rf test docs
+   # Only one file of the Speech SDK is served. Without the rest the zip stays under 10 MB.
+   find node_modules/microsoft-cognitiveservices-speech-sdk -type f ! -name '*bundle-min.js' -delete
    zip -qr ../bin-bole.zip .
    ```
 
@@ -87,7 +89,8 @@ The first request can take up to a minute, and may answer 404 while the app star
 
 1. `/operator.html` and `/user.html` load.
 2. `/config` lists `elevenlabs` under `voices`.
-3. Place a test call from start to end: tap pictures on the user page, accept on the operator page, then ask one typed
+3. `/speech-sdk.js` loads and `/speech-token` answers with a token: live listening needs both.
+4. Place a test call from start to end: tap pictures on the user page, accept on the operator page, then ask one typed
    and one spoken question.
 
 ## Roll back
