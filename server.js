@@ -389,17 +389,20 @@ function planFollowUps(call) {
 // Only for a recorded clip: live words are checked on the desk (operator-audio.js), which knows when the AI was speaking,
 // so an operator who repeats a fact to be sure is still answered.
 function isEcho(call, text) {
-  const words = text
-    .replace(/[۔؟،!?.]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-  if (words.length < 4) return false;
-  const said = call.log
-    .filter((l) => l.who === 'ai')
-    .slice(-3)
-    .map((l) => l.text)
-    .join(' ');
-  return words.filter((w) => said.includes(w)).length / words.length >= 0.7;
+  const split = (t) =>
+    t
+      .replace(/[۔؟،!?.:]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+  const words = split(text);
+  if (words.length < 6) return false; // a short question shares too many everyday words with what was said
+  const said = new Set(
+    call.log
+      .filter((l) => l.who === 'ai')
+      .slice(-3)
+      .flatMap((l) => split(l.text)),
+  );
+  return words.filter((w) => said.has(w)).length / words.length >= 0.85;
 }
 
 // Words count only on a call that was picked up: the microphone may still hear the room before and after it.
