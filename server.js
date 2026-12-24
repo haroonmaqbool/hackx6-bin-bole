@@ -14,7 +14,6 @@ import { roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
 
 const PORT = process.env.PORT || 3000;
-const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question
 
 // ponytail: one global call, since the demo runs one. Key state by call id for real use.
 let state = agent.newState();
@@ -29,6 +28,7 @@ let retellAgent = null; // filled in once the tunnel and agent are ready
 const MODES = ['live', 'fixed'];
 let mode = 'live';
 const clients = new Set();
+const phones = new Set(); // the user's page among them: when the last one goes, the phone is gone
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
 // One shared demo call. Keep only summaries, never transcripts, in the city view.
@@ -101,11 +101,42 @@ async function speak(lines, urgent = false) {
 }
 
 // The user doesn't know, or ran out of time: tell the operator if they were waiting, and move on.
-async function skipQuestion() {
+async function skipQuestion(timedOut = false) {
+  if (timedOut) agent.missed(state);
   const say = agent.skip(state);
   armWaitTimer();
   publish();
   if (say.length) await speak(say);
+  if (timedOut) await tellContact();
+}
+
+// The caller went quiet, their phone went away, or they are back: the operator hears it at once.
+async function tellContact() {
+  const before = state.contact;
+  const { say, urgent } = agent.checkContact(state, Date.now());
+  if (state.contact === before) return;
+  const words = { quiet: 'not answering, not touched', lost: 'disconnected', here: 'in contact again' };
+  state.log.push({ who: 'user', text: `phone: ${words[state.contact]}` });
+  publish();
+  if (say.length) await speak(say, urgent);
+}
+setInterval(tellContact, 3000).unref(); // a phone that went away is noticed without anyone tapping
+
+// A question in the operator's own words gets the same time as a picture question, then counts as unanswered.
+let replyTimer;
+function armReplyTimer() {
+  clearTimeout(replyTimer);
+  const message = state.message;
+  if (!message?.answers || message.read) return;
+  replyTimer = setTimeout(async () => {
+    if (state.message !== message || message.read) return;
+    agent.missed(state);
+    const say = agent.reply(state, null);
+    state.log.push({ who: 'user', text: 'answer: none in time' });
+    publish();
+    if (say.length) await speak(say);
+    await tellContact();
+  }, agent.answerWait(state));
 }
 
 // If the user never answers, say so instead of leaving the operator hanging.
@@ -115,8 +146,8 @@ function armWaitTimer() {
   if (!slot) return;
   waitTimer = setTimeout(() => {
     if (state.pending !== slot) return;
-    skipQuestion();
-  }, ANSWER_WAIT_MS);
+    skipQuestion(true);
+  }, agent.answerWait(state));
 }
 
 // Live mode: the AI plans the reply and agent.composeReply builds what is spoken from it.
@@ -134,6 +165,7 @@ async function live(event, fallback) {
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
     if (['instruction', 'custom'].includes(r.slot) && !event.intro && !event.slot) {
       agent.passOn(state, r.heard, agent.cleanShow(r.show, r.slot === 'custom'));
+      armReplyTimer();
       publish(); // the user reads it at once; the voice follows
     }
     const { say, ask, blocked } = agent.composeReply(state, r, event);
@@ -181,6 +213,7 @@ async function handleQuestion(input) {
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);
   if (slot === 'custom') agent.passOn(state, transcript, agent.cleanShow(null, true)); // no AI pictures here: yes or no
+  armReplyTimer();
   publish();
   // No answer in time, or nothing heard: ask to repeat rather than guess.
   await speak(slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
@@ -277,12 +310,13 @@ async function retellTurn(line, id, run) {
 }
 
 const routes = {
-  'POST /start': ({ emergency_type, ...location }) => {
+  'POST /start': ({ emergency_type, scanning, ...location }) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
     archive();
     clearTimeout(waitTimer);
     state = agent.newState();
     Object.assign(state, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
+    state.scanning = scanning === true; // set before the first question, so it gets the longer time
     agent.tap(state, 'emergency_type', emergency_type); // validates the value
     try {
       agent.setLocation(state, location);
@@ -324,6 +358,7 @@ const routes = {
     if (location.session && location.session !== state.id) throw Error('Session closed');
     if (state.status === 'idle') return;
     const say = agent.setLocation(state, location);
+    if (location.confirmed) agent.touched(state); // a pin set by hand; GPS alone is not a touch
     if (location.confirmed) state.log.push({ who: 'user', text: 'location confirmed on the map' });
     if (say.length) state.help = null; // the place moved: find a new way there
     dispatchHelp();
@@ -342,6 +377,25 @@ const routes = {
   'POST /skip': ({ slot }) => {
     if (slot === state.pending) return skipQuestion();
   }, // the user tapped "don't know"
+  'POST /alive': () => {}, // any touch on the phone during a call (see TOUCHES)
+  // The phone heard the beeps of an alarm (public/user/alarm.js). Told as heard, never as a fire.
+  'POST /heard': async () => {
+    const say = agent.heardAlarm(state, Date.now());
+    if (!state.alarm || state.alarm.told) return;
+    state.alarm.told = true;
+    state.log.push({ who: 'user', text: 'phone: hears an alarm (not confirmed)' });
+    publish();
+    if (say.length) await speak(say);
+  },
+  // Answers light up one by one, and a blink or one touch picks (public/user/scanning.js).
+  'POST /scanning': async ({ on }) => {
+    if (state.status === 'idle') return;
+    const say = agent.setScanning(state, on);
+    state.log.push({ who: 'user', text: `answering: ${on ? 'by blinking or one touch' : 'by tapping'}` });
+    armWaitTimer(); // the question on the screen gets the new time
+    publish();
+    if (say.length) await speak(say);
+  },
   'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
   'POST /decision': ({ approve }) => {
     if (state.status === 'idle') return;
@@ -383,6 +437,7 @@ const routes = {
   'POST /reset': () => {
     archive();
     clearTimeout(waitTimer);
+    clearTimeout(replyTimer);
     state = agent.newState();
     publish();
   },
@@ -419,6 +474,7 @@ const PAGES = {
   '/user.html': 'user/user.html',
   '/operator.html': 'operator/operator.html',
   '/demo.html': 'demo.html',
+  '/crew.html': 'operator/crew.html',
   '/home': 'dashboard/home.html',
   // The landing page and the city view lead to the same two pages: one design for the caller and the operator.
   '/dashboard': 'demo.html',
@@ -442,6 +498,9 @@ function findFile(pathname) {
   return null;
 }
 
+// What the user does by hand. Each one shows they are still there.
+const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
+
 const server = createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) =>
@@ -454,7 +513,12 @@ const server = createServer(async (req, res) => {
     if (pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       clients.add(res);
-      req.on('close', () => clients.delete(res));
+      const phone = searchParams.get('role') === 'user';
+      if (phone) (phones.add(res), (state.goneAt = null));
+      req.on('close', () => {
+        clients.delete(res);
+        if (phones.delete(res) && !phones.size && state.status !== 'idle') state.goneAt = Date.now();
+      });
       return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
     }
     if (pathname === '/speech-token') {
@@ -469,6 +533,10 @@ const server = createServer(async (req, res) => {
         }).catch(() => null));
       return pass?.ok ? json(200, { token: await pass.text(), region }) : json(404, { error: 'no live listening' });
     }
+    if (pathname === '/handover') {
+      res.setHeader('Cache-Control', 'no-store');
+      return json(200, agent.handover(state, Date.now()));
+    }
     if (pathname === '/config')
       return json(200, {
         emergencies: agent.EMERGENCIES,
@@ -479,6 +547,10 @@ const server = createServer(async (req, res) => {
         modes: MODES,
         mode,
       });
+    if (req.method === 'POST' && TOUCHES.has(pathname)) {
+      agent.touched(state);
+      tellContact();
+    }
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
       return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));

@@ -49,6 +49,14 @@ export const LINES = {
   asked: 'آپ کا سوال تصویروں کے ساتھ ان کے فون پر بھیج دیا گیا ہے۔ جیسے ہی وہ جواب دیں گے، میں آپ کو بتاؤں گا۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
+  replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
+  // What the phone itself measured. Never what the AI thinks it means.
+  quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
+  touching: 'انہوں نے ابھی فون کو چھوا ہے۔',
+  phoneLost: 'ان کے فون سے رابطہ ٹوٹ گیا ہے۔',
+  phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',
+  alarm: 'ان کے فون کو الارم جیسی آواز سنائی دے رہی ہے۔ اس کی تصدیق نہیں ہوئی۔',
+  scanning: 'وہ اب آنکھ جھپک کر یا اسکرین کو ایک بار چھو کر جواب دے رہے ہیں۔ جواب میں زیادہ وقت لگ سکتا ہے۔',
 };
 // The answer to a question the AI drew pictures for. The operator hears which button was pressed,
 // never the AI's reading of it.

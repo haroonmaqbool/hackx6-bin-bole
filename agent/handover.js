@@ -1,0 +1,59 @@
+// The call on one screen for the crew that is sent: what the user confirmed, what they could not answer,
+// and what nobody asked. Built by code from the taps, so it holds nothing the AI said.
+import { isUrgent } from './facts.js';
+
+const KINDS = {
+  fire: 'Fire',
+  medical: 'Medical emergency',
+  accident: 'Road accident',
+  violence: 'Danger from a person',
+};
+const YES_NO = { yes: 'Yes', no: 'No' };
+// ponytail: the same names as FACTS in public/operator/operator.js; share one list if they drift apart.
+const FACTS = {
+  patient: { label: 'Needs help', words: { me: 'The caller', other: 'Someone else' } },
+  conscious: { label: 'Conscious', words: YES_NO },
+  breathing: { label: 'Breathing', words: { yes: 'Normal', no: 'Not normal' } },
+  bleeding: { label: 'Bleeding', words: { yes: 'Heavy', no: 'Not heavy' } },
+  people_count: { label: 'People', words: { 4: '4 or more' } },
+  injured: { label: 'Injured', words: YES_NO },
+  trapped: { label: 'Trapped', words: YES_NO },
+  floor: { label: 'Floor', words: { 0: 'Ground', 6: '6 or above' } },
+};
+const CONTACT = {
+  quiet: 'The caller has stopped answering and is not touching the phone.',
+  lost: "The caller's phone is disconnected.",
+};
+
+export function handover(state, now) {
+  const kind = state.facts.emergency_type;
+  const slots = Object.keys(FACTS);
+  const known = (slot) => Object.hasOwn(state.facts, slot);
+  const confirmed = slots
+    .filter(known)
+    .map((slot) => {
+      const value = state.facts[slot];
+      return { label: FACTS[slot].label, value: FACTS[slot].words[value] ?? value, urgent: isUrgent(slot, value) };
+    })
+    .sort((a, b) => b.urgent - a.urgent); // what can kill first
+  const skipped = slots.filter((slot) => !known(slot) && state.skipped.includes(slot));
+  return {
+    id: state.id?.slice(0, 8) ?? null,
+    status: state.status,
+    kind: kind ?? null,
+    title: KINDS[kind] ?? 'No call',
+    minutes: state.startedAt ? Math.floor((now - state.startedAt) / 60000) : 0,
+    confirmed,
+    couldNotAnswer: skipped.map((slot) => FACTS[slot].label),
+    notAsked: slots.filter((slot) => !known(slot) && !skipped.includes(slot)).map((slot) => FACTS[slot].label),
+    place: state.location,
+    photo: state.photo?.id ?? null,
+    warnings: [
+      ...(kind === 'violence' ? ['Do not call this phone. A ring could give the caller away.'] : []),
+      ...(CONTACT[state.contact] ? [CONTACT[state.contact]] : []),
+      ...(state.status === 'approved' && !state.location ? ['Help is approved, but there is no location yet.'] : []),
+      ...(state.alarm ? ["The caller's phone hears an alarm. Not confirmed."] : []),
+      ...(state.scanning ? ['The caller answers by blinking or with one touch: slow, but they are answering.'] : []),
+    ],
+  };
+}
