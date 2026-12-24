@@ -54,14 +54,15 @@ function openTunnel(port) {
     tunnel.stderr.on('data', (chunk) => {
       // Not api.trycloudflare.com: cloudflared names its own service there when it is slow to start.
       const url = String(chunk).match(/https:\/\/(?!api\.)[\w-]+\.trycloudflare\.com/)?.[0];
-      if (url) clearTimeout(timer), resolve(url);
+      if (url) (clearTimeout(timer), resolve(url));
     });
   });
 }
 
 // Make the agent the first time, then only point it at this run's address.
-// On a host with its own https address (PUBLIC_HOST, or Render's / Railway's own variable) no tunnel is needed.
-const publicHost = () => env.PUBLIC_HOST || env.RENDER_EXTERNAL_HOSTNAME || env.RAILWAY_PUBLIC_DOMAIN;
+// On a host with its own https address (PUBLIC_HOST, or Render's / Railway's / Azure's own variable) no tunnel is needed.
+const publicHost = () =>
+  env.PUBLIC_HOST || env.RENDER_EXTERNAL_HOSTNAME || env.RAILWAY_PUBLIC_DOMAIN || env.WEBSITE_HOSTNAME; // the last is Azure's
 
 export async function setupRetell(port) {
   const host = publicHost() || (await openTunnel(port)).replace('https://', '');
@@ -106,7 +107,8 @@ export function attachRetell(server, handlers) {
         return;
       }
       if (event.interaction_type === 'ping_pong') sendJson({ response_type: 'ping_pong', timestamp: event.timestamp });
-      else if (event.interaction_type === 'reminder_required') line.respond(event.response_id, ''); // stay quiet
+      else if (event.interaction_type === 'reminder_required')
+        line.respond(event.response_id, ''); // stay quiet
       else if (event.interaction_type === 'response_required') {
         const said = event.transcript.findLast((u) => u.role === 'user')?.content?.trim() ?? '';
         handlers.onTurn(said, line, event.response_id);

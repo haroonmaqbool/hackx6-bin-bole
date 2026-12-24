@@ -9,7 +9,7 @@ import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
 import { quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
-import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
+import { tts, hear, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
 
@@ -152,6 +152,11 @@ async function live(event, fallback) {
 }
 
 async function handleQuestion(input) {
+  if (input.audio) {
+    const text = await hear(input); // Azure, with its key: then the clip is handled as typed words
+    if (text === '') return { sound: 'noise' };
+    if (text) input = { text };
+  }
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   const quick = input.text && quickSlot(input.text);
   if (quick) {

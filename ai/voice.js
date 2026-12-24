@@ -91,6 +91,35 @@ const askElevenlabs = async (text) =>
     'elevenlabs',
   );
 
+// Azure also listens, free (5 hours a month): the operator's clip becomes text in about half a second, so a
+// spoken question takes the same fast path as a typed one (ai/quick.js, then Claude).
+// '' means nobody spoke; null means it could not listen, and Gemini listens instead.
+export async function hear({ audio, mime }) {
+  if (!env.AZURE_SPEECH_KEY) return null;
+  const form = new FormData();
+  form.set('audio', new Blob([audio], { type: mime.split(';')[0] }), 'clip');
+  form.set('definition', JSON.stringify({ locales: ['ur-IN'] })); // Azure hears Urdu as ur-IN only; ur-PK is a voice
+  try {
+    const r = await fetch(
+      `https://${env.AZURE_SPEECH_REGION || 'eastus'}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2024-11-15`,
+      {
+        method: 'POST',
+        headers: { 'Ocp-Apim-Subscription-Key': env.AZURE_SPEECH_KEY },
+        body: form,
+        signal: AbortSignal.timeout(4000), // leaves Gemini time to listen instead
+      },
+    );
+    if (!r.ok) throw new Error(`${r.status}: ${await r.text()}`);
+    return (await r.json()).combinedPhrases
+      .map((phrase) => phrase.text)
+      .join(' ')
+      .trim();
+  } catch (e) {
+    console.error('azure hearing:', e.message);
+    return null;
+  }
+}
+
 // Two halves at a sentence end, as even as possible: "a۔ b۔ c۔" -> ["a۔ b۔", "c۔"].
 export function halves(text) {
   const sentences = text.split(/(?<=[۔؟!?.])\s+/);
