@@ -80,6 +80,11 @@
   font-size: 14px;
   background: var(--ink-3);
 }
+#waiting {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--coral);
+}
 #status[data-status='ringing'] {
   background: var(--coral);
   color: var(--ink);

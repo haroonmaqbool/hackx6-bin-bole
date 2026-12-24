@@ -372,7 +372,8 @@ export const known = (state, slot) => slot === 'location' || Object.hasOwn(state
 
 // What the user's phone tells them to do: pictograms (names from public/shared/icons.js) and a short line.
 // Written by code, so it can't promise help or give new advice.
-export function screenLine(state) {
+// waiting: the operator is still on someone else's call.
+export function screenLine(state, waiting = false) {
   const line = (icons, text) => ({ icons, text });
   if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے، حوصلہ رکھیں');
   // Not the end: the call is still open, and anything new they tap is told to the operator.
@@ -381,6 +382,8 @@ export function screenLine(state) {
   if (state.pending) return line(['tap'], 'تصویر چنیں');
   if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
+  if (state.status === 'ringing' && waiting)
+    return line(['call'], 'آپریٹر ابھی دوسری کال پر ہیں۔ آپ کی کال انتظار میں ہے');
   if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں');
   return line(['call'], 'ہم آپ کے ساتھ ہیں، بات ہو رہی ہے');
 }

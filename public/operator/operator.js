@@ -176,10 +176,12 @@ $('mute').onclick = () => {
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
 // Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
-$('newCall').onclick = $('endCall').onclick = () => {
+// Someone who waited is on the desk at once, so a double click must not hang up on them too.
+$('newCall').onclick = $('endCall').onclick = ({ detail: clicks }) => {
+  if (clicks > 1) return;
   speaker.stop();
   retellCall?.end();
-  post('/reset');
+  post('/reset', { id: current.id });
 };
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
@@ -263,6 +265,12 @@ function renderTheirScreen({ status, screen, message }) {
   $('theySee').classList.toggle('unread', unread);
 }
 
+// Callers behind this one. The one who waited longest rings when this call ends.
+function renderWaiting({ waiting }) {
+  const kinds = waiting.map(({ type }) => KINDS[type]).join(', ');
+  put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '');
+}
+
 // The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
 let shownPhoto;
 function renderPhoto({ photo }) {
@@ -321,6 +329,7 @@ function render(call) {
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
+  renderWaiting(call);
   renderTheirScreen(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
