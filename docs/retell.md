@@ -30,6 +30,17 @@ Open http://localhost:3000/operator.html. With **Voice** set to `retell` (the de
 
 The agent can also be changed in the Retell dashboard (Agents → Bin Bole), but `npm start` resets the fields in `AGENT` in `retell.js`.
 
+## Hosting (Render or Railway, not Vercel)
+
+Vercel runs short functions per request: no WebSocket server, no live `/events` stream, no call kept in memory. This server needs one process that stays up.
+
+1. New web service from this repo and branch. Build: `npm ci`. Start: `node server.js` (there is no `.env` on a host, so not `npm start`). Node 22.
+2. Set the `.env` values as environment variables, plus `RETELL_AGENT_ID` (the id in `.retell-agent`). Render and Railway give their own address to the server, so no tunnel opens; elsewhere set `PUBLIC_HOST`.
+3. In Retell, add the host's domain to the public key's allowed domains.
+4. Only one server at a time: each start points the Retell agent at itself, so a laptop running `npm start` takes the calls away from the host.
+
+Render's free plan sleeps after 15 minutes without visits and takes about a minute to wake: open the page before a demo.
+
 ## Limits
 
 - **New address each start.** The tunnel address changes every time, and the agent is updated to match. A named tunnel or a hosted server would keep one address.

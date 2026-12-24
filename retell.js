@@ -56,10 +56,14 @@ function openTunnel(port) {
 }
 
 // Make the agent the first time, then only point it at this run's address.
+// On a host with its own https address (PUBLIC_HOST, or Render's / Railway's own variable) no tunnel is needed.
+const publicHost = () => env.PUBLIC_HOST || env.RENDER_EXTERNAL_HOSTNAME || env.RAILWAY_PUBLIC_DOMAIN;
+
 export async function setupRetell(port) {
-  const host = (await openTunnel(port)).replace('https://', '');
+  const host = publicHost() || (await openTunnel(port)).replace('https://', '');
   const response_engine = { type: 'custom-llm', llm_websocket_url: `wss://${host}/llm-websocket` };
-  let agentId = (await readFile(AGENT_FILE, 'utf8').catch(() => '')).trim();
+  // A host forgets files on every deploy: RETELL_AGENT_ID keeps one agent instead of making a new one each time.
+  let agentId = env.RETELL_AGENT_ID || (await readFile(AGENT_FILE, 'utf8').catch(() => '')).trim();
   if (agentId) {
     await api('PATCH', `/update-agent/${agentId}`, { ...AGENT, response_engine });
   } else {
