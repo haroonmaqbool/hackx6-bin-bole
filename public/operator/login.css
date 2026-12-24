@@ -49,7 +49,9 @@
   font-weight: 850;
   line-height: 0.95;
   letter-spacing: -0.035em;
-  text-shadow: 0 0 40px #0b1530, 0 0 12px #0b1530;
+  text-shadow:
+    0 0 40px #0b1530,
+    0 0 12px #0b1530;
 }
 .night small {
   position: absolute;
