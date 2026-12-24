@@ -1,4 +1,5 @@
-/* The user's phone. */
+/* The user's phone. The colour is the call: a tap floods the screen with that emergency's colour, and it stays
+   until help is approved, when everything turns green. */
 .phone {
   background: var(--ink);
   color: #fff;
@@ -9,7 +10,7 @@
   overflow: hidden;
 }
 html:has(.phone) {
-  background: #0a171f;
+  background: #070f22;
 }
 .phone section {
   height: 100%;
@@ -19,71 +20,121 @@ html:has(.phone) {
   padding: 10px;
 }
 .phone button {
-  border-radius: 22px;
+  border-radius: 24px;
 }
 
+.phone #pick {
+  gap: 0;
+  padding: 0;
+}
 .hello {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 8px 0;
+  padding: 8px 18px 10px;
 }
 .hello h1 {
   margin: 0;
   text-align: right;
-  font-size: 14px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.2;
-  color: #cbd7db;
 }
 .hello [lang='ur'] {
   display: block;
-  font-size: 27px;
+  font-size: 34px;
   font-weight: 700;
-  line-height: 1.75;
-  color: #fff;
+  line-height: 1.7;
 }
 
+/* Four road signs, edge to edge: one huge shape and one huge word each. No gaps: there is nowhere to miss. */
 .signs {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template: 1fr 1fr / 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
 }
-.sign {
-  background: var(--paper);
+.phone .sign {
+  background: var(--sign);
   color: var(--ink);
+  border-radius: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 0;
-  padding: 14px 12px 12px;
+  padding: 0 26px 0 18px;
+}
+.phone .sign:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: -12px;
+  box-shadow: inset 0 0 0 8px var(--blue);
 }
 .sign .drawing {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  flex: none;
+  width: min(30vw, 144px);
+  max-height: 74%;
+}
+.sign .name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
 }
 .sign [lang='ur'] {
-  order: 1;
-  font-size: 24px;
+  font-size: clamp(36px, min(14.5vw, 7.4dvh), 66px);
   font-weight: 700;
-  line-height: 1.8;
+  line-height: 1.75;
+  white-space: nowrap;
+}
+/* The longest name, still on one line on the smallest phone. */
+.sign[data-kind='medical'] [lang='ur'] {
+  font-size: clamp(28px, 9.2vw, 42px);
 }
 .sign small {
-  order: 2;
-  font-size: 14px;
-  font-weight: 650;
-  color: var(--mute);
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 .ease {
   margin: 0;
+  padding: 4px 12px 10px;
   text-align: center;
-  font-size: 16px;
-  font-weight: 500;
-  color: #cbd7db;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* The flood: the tapped field grows from its own corner until it is the whole screen. */
+#confirm,
+#live,
+#overlay {
+  background: var(--sign);
+  color: var(--ink);
+}
+#confirm {
+  --corner: inset(0 0 0 0);
+  animation: flood 420ms var(--soft);
+}
+#confirm[data-kind='fire'] {
+  --corner: inset(10% 0 70% 0);
+}
+#confirm[data-kind='medical'] {
+  --corner: inset(31% 0 49% 0);
+}
+#confirm[data-kind='accident'] {
+  --corner: inset(52% 0 28% 0);
+}
+@keyframes flood {
+  from {
+    clip-path: var(--corner);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 .phone #ended {
@@ -92,6 +143,7 @@ html:has(.phone) {
   gap: 26px;
   padding: 24px;
   text-align: center;
+  background: var(--go);
 }
 #ended .friend {
   width: min(230px, 30dvh);
@@ -99,9 +151,12 @@ html:has(.phone) {
 }
 #ended p {
   margin: 0;
-  max-width: 300px;
-  font-size: 25px;
+  max-width: 320px;
+  font-size: 28px;
   font-weight: 700;
+}
+#ended .bb-portrait-note {
+  color: #fff !important;
 }
 #ended button {
   width: 100%;
@@ -109,7 +164,8 @@ html:has(.phone) {
   display: grid;
   place-items: center;
   font-size: 48px;
-  color: #fff;
+  background: #fff;
+  color: var(--go);
 }
 .hello,
 .ease,
@@ -135,21 +191,23 @@ html:has(.phone) {
 /* One plain line at the top: what this call is about. */
 .phone .band {
   background: none;
-  color: #fff;
-  min-height: 60px;
-  padding: 0 4px;
+  color: inherit;
+  min-height: 78px;
+  padding: 0 6px;
 }
 .phone .band .drawing {
-  width: 66px;
+  width: 68px;
+  margin-left: 6px;
 }
 .phone .band .title {
-  font-size: 15px;
-  color: #cbd7db;
+  font-size: 18px;
+  color: inherit;
 }
 .phone .band .title [lang='ur'] {
-  font-size: 21px;
+  font-size: clamp(25px, 7.6vw, 32px);
   line-height: 1.75;
-  color: #fff;
+  white-space: nowrap;
+  color: inherit;
 }
 .phone .band .state {
   padding-right: 8px;
@@ -158,30 +216,34 @@ html:has(.phone) {
   animation: pulse 1s infinite alternate;
 }
 #fixPin {
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   display: grid;
   place-items: center;
-  background: var(--ink-2);
+  background: var(--ink);
   color: #fff;
   font-size: 22px;
   border-radius: 50%;
 }
 #fixPin.wait {
-  background: var(--accident);
-  color: var(--ink);
+  background: #fff;
+  color: var(--stop);
 }
 
 .phone .leaflet-container {
   flex: 1;
   min-height: 0;
-  border-radius: 22px;
+  border-radius: 24px;
   z-index: 0;
   color: var(--ink);
 }
 .pair {
   display: flex;
   gap: 10px;
+}
+/* Yes is the likelier answer, so it is the larger one. */
+#confirm .pair .yes {
+  flex: 1.7;
 }
 .pair button {
   flex: 1;
@@ -190,6 +252,11 @@ html:has(.phone) {
   place-items: center;
   font-size: 60px;
   color: #fff;
+}
+
+/* A white edge, so red is clear on orange and green on green. Not in silent mode: no extra light. */
+.phone:not(.silent) .pair button:not(:focus-visible) {
+  box-shadow: inset 0 0 0 4px #fff;
 }
 
 /* What is happening now: how far the call is, one sentence, and the last thing said. */
@@ -203,8 +270,8 @@ html:has(.phone) {
 .now .icons {
   display: flex;
   gap: 10px;
-  font-size: 44px;
-  margin-top: 14px;
+  font-size: 54px;
+  margin-top: 16px;
 }
 .now .icons,
 #screen {
@@ -214,28 +281,46 @@ html:has(.phone) {
   display: none;
 }
 #screen {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 700;
+  line-height: 1.8;
+  text-wrap: balance;
   margin-top: 6px;
 }
-.approved #screen,
-.approved .icons {
-  color: var(--mint);
+/* Help is approved: the whole screen turns green. */
+#live {
+  transition:
+    background-color 700ms ease-out,
+    color 300ms ease-out;
+}
+#live.approved {
+  background: var(--go);
+  color: #fff;
 }
 .progress {
   display: flex;
+  direction: rtl; /* the steps run the way Urdu is read */
   gap: 6px;
   width: 100%;
 }
-.progress i {
+.progress > span {
   flex: 1;
-  height: 5px;
-  border-radius: 5px;
-  background: var(--ink-3);
+}
+/* The step in words: did my call go through, is someone talking, is help coming. */
+.progress b {
+  display: block;
+  font-size: 18px;
+  line-height: 1.75;
+}
+.progress i {
+  display: block;
+  height: 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 24%, transparent);
   transition: background-color var(--settle) ease-out;
 }
-.progress .here {
-  background: #fff;
+.progress .here i {
+  background: currentColor;
   animation: breathe 2.6s ease-in-out infinite alternate; /* slow, like calm breathing: something is happening */
 }
 @keyframes breathe {
@@ -243,16 +328,29 @@ html:has(.phone) {
     opacity: 0.45;
   }
 }
-.progress .done {
-  background: var(--mint);
+.progress .done i {
+  background: currentColor;
 }
-.progress.speaking .here {
+.progress.speaking .here i {
   animation: speaking 0.9s ease-in-out infinite alternate;
 }
 @keyframes speaking {
   to {
-    background: var(--coral);
+    background: #fff;
   }
+}
+/* How long until help. */
+#eta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 2px 20px 6px;
+  border-radius: 99px;
+  background: #fff;
+  color: var(--go);
+  font-size: 23px;
+  font-weight: 700;
 }
 /* They can't hear the call, so they read it: the last thing said, large, up to three lines. */
 #said {
@@ -262,11 +360,11 @@ html:has(.phone) {
   align-items: flex-start;
   gap: 10px;
   margin-top: 10px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--ink-2);
-  color: #e6eef1;
-  font-size: 18px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
   text-align: start;
 }
 #said:empty {
@@ -275,7 +373,7 @@ html:has(.phone) {
 #said .icon {
   flex: none;
   margin-top: 0.6em;
-  color: var(--mint);
+  color: var(--go);
 }
 #said [lang='ur'] {
   display: -webkit-box;
@@ -286,20 +384,29 @@ html:has(.phone) {
 }
 /* Once the place is confirmed, the map steps back and the call takes the room. */
 #live[data-placed='true'] .leaflet-container {
-  flex: 0 0 34vh;
+  flex: 1 1 0;
+  min-height: 110px;
+  max-height: 34vh;
 }
 #live[data-placed='true'] .now {
-  flex: 1;
+  flex: 1 0 auto;
   justify-content: center;
+}
+#live .bar {
+  flex: none; /* one-tap updates stay on the screen, however long the text above is */
 }
 /* While the AI speaks for them: moving bars, so a person who can't hear knows it is happening. */
 #talking {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 8px;
-  color: var(--coral);
-  font-size: 16px;
+  margin-top: 10px;
+  padding: 3px 18px 5px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font-size: clamp(14.5px, 4.3vw, 17px);
+  white-space: nowrap;
   font-weight: 700;
   animation: settle 220ms var(--soft);
 }
@@ -367,29 +474,44 @@ html:has(.phone) {
 }
 .bar button {
   position: relative;
-  background: var(--ink-2);
+  background: var(--ink);
   color: #fff;
-  height: 84px;
-  display: grid;
-  place-items: center;
-  font-size: 36px;
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 2px 4px;
+  font-size: 38px;
   min-width: 0;
+}
+/* Under every picture, its word. */
+.bar small {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.85;
+  white-space: nowrap;
 }
 #updates {
   display: contents;
 }
 .bar .struck::after {
-  box-shadow: 0 0 0 3px var(--ink-2);
+  box-shadow: 0 0 0 3px var(--ink);
 }
 .bar .sent {
-  background: var(--ink-3);
+  background: #fff;
+  color: var(--ink);
+}
+.bar .sent .struck::after {
+  box-shadow: 0 0 0 3px #fff;
 } /* tapped, and passed on */
 .told {
   position: absolute;
   top: 9px;
   right: 9px;
-  font-size: 15px;
-  color: var(--mint);
+  font-size: 18px;
+  color: var(--go);
 }
 .told,
 #openCamera.sent .icon {
@@ -400,7 +522,6 @@ html:has(.phone) {
   position: absolute;
   inset: 0;
   z-index: 5;
-  background: var(--ink);
   display: none;
   flex-direction: column;
   gap: 12px;
@@ -430,7 +551,10 @@ html:has(.phone) {
   font-size: min(150px, 24dvh);
 }
 #overlay .asked [lang='ur'] {
-  font-size: 26px;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.8;
+  font-size: clamp(28px, 9vw, 36px);
   font-weight: 700;
 }
 #overlay .asked:has(+ .tower),
@@ -454,7 +578,7 @@ html:has(.phone) {
   gap: 10px;
 }
 .grid button {
-  background: var(--card);
+  background: #fff;
   color: var(--ink);
   display: flex;
   flex-direction: column;
@@ -468,7 +592,7 @@ html:has(.phone) {
   line-height: 1.15;
 }
 .grid small {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.9;
 }
@@ -499,14 +623,14 @@ html:has(.phone) {
   font-size: 0.36em;
   right: -0.35em;
   top: 0.75em;
-  background: var(--card);
+  background: #fff;
   border-radius: 4px;
 }
 .faint {
   opacity: 0.22;
 }
 #overlay .unsure {
-  background: var(--ink-2);
+  background: var(--ink);
   color: #fff;
   min-height: 64px;
   display: flex;
@@ -516,7 +640,7 @@ html:has(.phone) {
   font-size: 30px;
 }
 #overlay .unsure [lang='ur'] {
-  font-size: 20px;
+  font-size: 22px;
 }
 
 /* "Which floor?" is a building: tap the storey you are on. */
@@ -532,14 +656,14 @@ html:has(.phone) {
 .tower::before {
   content: '';
   height: 22px;
-  background: var(--ink-3);
+  background: var(--ink);
   clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
 }
 .tower button {
   flex: 1;
   min-height: 0;
   border-radius: 6px;
-  background: var(--card);
+  background: #fff;
   color: var(--ink);
   display: flex;
   align-items: center;
@@ -559,7 +683,7 @@ html:has(.phone) {
   background: repeating-linear-gradient(90deg, var(--blue) 0 22px, transparent 22px 36px);
 }
 .tower button:last-child {
-  background: #dcd8c9;
+  background: #d3dcea;
 }
 .tower button:last-child::after {
   background: linear-gradient(var(--ink), var(--ink)) center bottom / 34px 100% no-repeat;
@@ -578,7 +702,7 @@ html:has(.phone) {
   gap: 10px;
 }
 .crowd button {
-  background: var(--card);
+  background: #fff;
   color: var(--ink);
   display: flex;
   align-items: center;
@@ -648,10 +772,81 @@ html:has(.phone) {
     min-height: 52px;
   }
   .bar button {
-    height: 70px;
-    font-size: 32px;
+    height: 76px;
+    font-size: 28px;
+    padding-top: 6px;
+  }
+  .bar small {
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .progress b {
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  #eta {
+    font-size: 18px;
+    margin-top: 4px;
+  }
+  .now .icons {
+    font-size: 38px;
+    margin-top: 8px;
+  }
+  #said {
+    font-size: 17px;
+    padding-block: 4px;
+  }
+  #said [lang='ur'] {
+    -webkit-line-clamp: 2;
+  }
+  #overlay .pair button {
+    height: 130px;
   }
   #screen {
-    font-size: 20px;
+    font-size: 24px;
   }
+}
+
+/* Pictures from the library: as large as the button allows, with their word underneath. */
+.grid .picture:has(.pic) {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.grid .picture .pic {
+  position: absolute;
+  inset: 2px 0 0;
+}
+.grid button:has(.pic) small {
+  line-height: 1.6;
+}
+#overlay .asked > .pic {
+  width: auto;
+  height: min(230px, 32dvh);
+  padding: 12px;
+  border-radius: 26px;
+  background: #fff;
+}
+#overlay .pair button.pictured {
+  position: relative;
+  background: #fff;
+}
+#overlay .pair .pictured .pic {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+}
+/* The same pictures, without a bright tile in a dark room. */
+.silent #overlay .asked > .pic,
+.silent #overlay .pictured,
+.silent .grid button:has(.pic),
+.silent #operatorMessage .pictured,
+.silent #operatorMessage .pictures .pic {
+  background: #59636b;
+  color: #000;
+}
+.silent .pic {
+  filter: brightness(0.62) saturate(0.7);
 }

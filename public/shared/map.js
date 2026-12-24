@@ -45,7 +45,7 @@ const ambulanceIcon = () =>
     iconAnchor: [15, 27],
     html: `<svg width="30" height="54" viewBox="0 0 30 54"><rect x="3" y="2" width="24" height="50" rx="7" fill="#fff" stroke="#0a171f" stroke-width="2"/><path fill="#20333f" d="M6 14q9-5 18 0l-1.5 7h-15z"/><path fill="#e5392f" d="M6 24h9v4H6z"/><path fill="#2f6bff" d="M15 24h9v4h-9z"/><path fill="#e5392f" d="M13 33h4v4h4v4h-4v4h-4v-4H9v-4h4z"/></svg>`,
   });
-const ROAD = '#35e0a8';
+const ROAD = '#0a9c6b';
 
 // options.onPick(latlng): set on a map where the user can tap or drag to place the pin.
 // No animated zooming: browsers pause it in a background tab, which leaves the map half drawn.
@@ -133,8 +133,8 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     const total = reached.at(-1);
 
     const line = (options) => L.polyline(points, { className: 'route', color: ROAD, interactive: false, ...options });
-    const ahead = line({ weight: 4 });
-    road = L.layerGroup([line({ weight: 4, opacity: 0.25 }), line({ weight: 14, opacity: 0.12 }), ahead]).addTo(map);
+    const ahead = line({ weight: 6 });
+    road = L.layerGroup([line({ weight: 6, opacity: 0.3 }), line({ weight: 14, opacity: 0.12 }), ahead]).addTo(map);
     van = L.marker(points[0], { icon: ambulanceIcon(), zIndexOffset: 1000, interactive: false }).addTo(map);
     map.invalidateSize({ pan: false });
     map.fitBounds(ahead.getBounds(), { padding: [44, 44], animate: false });

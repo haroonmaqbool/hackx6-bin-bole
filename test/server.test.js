@@ -179,6 +179,21 @@ test('a phone is shown nothing about anyone else, and one without a call cannot 
   assert.equal(desk.location.lat, 31.47);
 });
 
+test('phones that keep no cookies each have their own call', async () => {
+  await clearDesk();
+  const visit = async () => (await (await fetch(`${address}/config`)).json()).phone;
+  const [first, second] = [await visit(), await visit()];
+  assert.ok(first && second && first !== second);
+  await post('/start', { emergency_type: 'fire', lat: 31.47, lng: 74.41, confirmed: true }, { 'x-phone': first });
+  assert.equal((await call(`?role=user&phone=${first}`)).facts.emergency_type, 'fire');
+  assert.equal((await call(`?role=user&phone=${second}`)).status, 'idle');
+  // A page with no id at all still places its call, and nobody else is shown it.
+  await post('/start', { emergency_type: 'medical' });
+  assert.equal((await call('?role=user')).status, 'idle');
+  assert.equal((await call()).incoming.length, 2);
+  await clearDesk();
+});
+
 test('when a call ends, the caller who waited longest rings next, with what they already answered', async () => {
   const { first, second } = await twoCallers();
   const third = await newPhone();

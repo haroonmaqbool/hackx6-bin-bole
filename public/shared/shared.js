@@ -1,16 +1,24 @@
 // Shared by the user's page and the operator's page.
 const $ = (id) => document.getElementById(id);
 
+// Who this phone is, for a browser that keeps no cookies. Unused where the cookie works.
+let phoneId;
+const asPhone = (headers = {}) => (phoneId ? { ...headers, 'x-phone': phoneId } : headers);
+
 const post = async (path, body = {}) => {
   const response = await fetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: asPhone({ 'content-type': 'application/json' }),
     body: JSON.stringify(body),
   });
   return response.json();
 };
 
-const getConfig = async () => (await fetch('/config')).json();
+const getConfig = async () => {
+  const config = await (await fetch('/config')).json();
+  phoneId = config.phone;
+  return config;
+};
 
 const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
@@ -18,7 +26,7 @@ const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '
 // If the connection drops, the page says so, and the browser keeps retrying by itself.
 // role: 'user' on the caller's phone, so the server can tell the operator when that phone is gone.
 function connect(handlers, role = '') {
-  const events = new EventSource(`/events?role=${role}`);
+  const events = new EventSource(`/events?role=${role}${role && phoneId ? `&phone=${phoneId}` : ''}`);
   events.onerror = () => document.body.classList.add('offline');
   events.onopen = () => document.body.classList.remove('offline');
   for (const [name, handle] of Object.entries(handlers)) {

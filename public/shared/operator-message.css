@@ -10,8 +10,8 @@
   flex-direction: column;
   align-items: center;
   gap: 18px;
-  background: var(--message, #faf8f2);
-  color: var(--message-ink, #10222e);
+  background: var(--message, #fff);
+  color: var(--message-ink, #101d3a);
 }
 #operatorMessage[hidden] {
   display: none;
@@ -113,4 +113,69 @@
   border: 2px solid currentColor;
   font-size: 22px;
   opacity: 0.75;
+}
+
+/* Pictures from the library (pictures.js). */
+#operatorMessage .pictures {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+#operatorMessage .pictures .pic {
+  width: auto;
+  height: min(150px, 17dvh);
+  padding: 6px;
+  border-radius: 20px;
+  background: #fff;
+}
+#operatorMessage button.pictured {
+  padding: 6px;
+  background: #fff;
+  color: #101d3a;
+  border: 3px solid currentColor;
+}
+#operatorMessage button.pictured .pic {
+  display: block;
+  height: min(92px, 11dvh);
+}
+/* Three answers or more: the answers and the question must all fit on a small phone, so the rest gives way. */
+#operatorMessage:has(.answers button:nth-child(4)) {
+  gap: 8px;
+  padding: 12px 14px;
+}
+#operatorMessage:has(.answers button:nth-child(4)) > .icon {
+  font-size: 26px;
+}
+#operatorMessage:has(.answers button:nth-child(4)) .pictures .pic {
+  height: min(110px, 11dvh);
+  padding: 2px;
+}
+#operatorMessage:has(.answers button:nth-child(4)) .words {
+  flex: 1 0 auto;
+  max-height: 34dvh;
+}
+#operatorMessage:has(.answers button:nth-child(4)) p {
+  font-size: 24px;
+  line-height: 1.9;
+}
+#operatorMessage:has(.answers button:nth-child(4)) .answers {
+  gap: 8px;
+}
+#operatorMessage:has(.answers button:nth-child(4)) .answers button {
+  min-height: 0;
+  padding-block: 4px;
+}
+#operatorMessage .answers button.pictured small {
+  font-size: 18px;
+  line-height: 1.7;
+}
+#operatorMessage .answers.many button.pictured .pic {
+  height: min(76px, 9.5dvh);
+}
+/* A long question on a small phone: smaller letters, so that no line is hidden. */
+@media (max-height: 700px) {
+  #operatorMessage:has(.answers) p[lang='ur'] {
+    font-size: 27px;
+    line-height: 1.9;
+  }
 }

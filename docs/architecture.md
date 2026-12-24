@@ -70,7 +70,7 @@ When the AI's words are blocked, the facts are still spoken and the operator log
 | `live` (default) | The AI chooses the facts and writes the small talk; code speaks the facts and checks the rest                        |
 | `fixed`          | The AI only sorts the question into a slot; code answers with one of the fixed sentences. A safe backup for the demo |
 
-**More than one caller:** `/config` gives each phone a random cookie, and the server keeps one call per phone. A phone sees and changes only its own call. The first call is on the operator's desk; later ones wait, can already answer pictures, and ring in turn when the desk is free.
+**More than one caller:** `/config` gives each phone a random cookie (a browser that keeps none sends the same id by hand), and the server keeps one call per phone. A phone sees and changes only its own call. The first call is on the operator's desk; later ones wait, can already answer pictures, and ring in turn when the desk is free.
 
 **How the browsers talk:** pages send actions with plain `POST` requests. The server pushes updates back with Server-Sent Events (`GET /events`). In the built-in call there is no WebRTC and no phone line: Azure turns the operator's speech into text inside the operator page while they speak, and after a 0.7 s pause the text is posted. If that cannot start, the page watches the microphone level and uploads a clip at each 0.9 s pause. Each reply is made as one clip, so the voice carries on through its sentences.
 
@@ -155,6 +155,7 @@ sequenceDiagram
 | `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start |
 | `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                             |
 | `POST /decision`           | operator   | Approve or reject help                                                                  |
+| `POST /here`               | user       | The phone is still there: sent every 4 s, so a frozen connection is noticed within about 15 s |
 | `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie |
 | `GET /logout`              | operator   | Signs out                                                                               |
 | `POST /mode`               | operator   | `live` or `fixed`                                                                       |

@@ -1,5 +1,8 @@
 // Every instruction given to the AI.
-import { PHRASES, QUESTIONS, confirmed, fits } from '../agent/index.js';
+import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits } from '../agent/index.js';
+
+// Every picture the AI may choose. Written out: from the schema alone it picks badly.
+const LIBRARY = `The library: ${PICTURES.join(', ')}. Plain colours, for anything but a car: ${COLOURS.join(' ')}`;
 
 // Fixed mode: sort the operator's question into a slot.
 export const GUIDE = `A Pakistani emergency operator is asking a question, in Urdu (Urdu script or Roman Urdu), often mixed with English.
@@ -108,17 +111,19 @@ Hard rules:
 - slot is instruction when the operator wants the person to be told something or to do something, even without "tell them" (ان کو بولو باہر آئیں، دروازہ بند کریں، زخم پر کپڑا دبائیں، انہیں بتا دیں ہم نہیں آ رہے). Code shows the operator's exact words on the person's phone, so leave talk empty. Fill ask only if the operator also asked a question.
 - slot is custom when the operator asks the person something that is NOT one of the names you can ask (آس پاس کوئی کھڑکی ہے؟ دھواں نظر آ رہا ہے؟ دروازہ بند ہے؟ گاڑی کا رنگ کیا ہے؟ حملہ آور کتنے ہیں؟). Code shows the operator's exact words on the phone with your pictures and answer buttons, and tells the operator which button was pressed. Leave talk empty and ask empty. Never use custom for name, age, phone number, or for something you can already ask by name.
 - show: the pictures for an instruction or a custom question. The person may not read, so the pictures must carry it.
-  icons: 1 to 3 emoji that picture it (🪟 for a window, 🚪🏃 for get out, 🩸✋ for press on the wound).
+  Pictures are chosen by name from a fixed library. Anyone must understand them in one second: a child, someone in panic, someone who cannot read. Prefer a picture of the thing happening (chest_pain, go_out) over an object. Never use a picture that only loosely fits: something_else is better.
+  ${LIBRARY}
+  icons: 1 or 2 pictures of it (window for a window, go_out for get out, bandage for press on the wound).
   answers: none for an instruction. For custom, think about every answer the person might need, and choose:
-    choice: for any open question (what, which, who, where, what colour, what kind, how). Give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). The phone adds "don't know" itself, so never add it.
+    choice: for any open question (what, which, who, where, what colour, what kind, how). Give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (none کوئی نہیں). Every option has a different picture. The phone adds "don't know" itself, so never add it.
     number: for "how many".
     yes_no: only when yes or no is the whole answer.
-  options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped.
-    what colour is the car: 🔴 سرخ، ⚪ سفید، ⚫ کالا، 🔵 نیلا، ⚪ سلور، 🟡 پیلا
-    who is the attacker: 👨 اجنبی مرد، 👩 اجنبی عورت، 👪 گھر والا، 👥 کئی لوگ
-    where does it hurt: 🧠 سر، 🫀 سینہ، 🤰 پیٹ، 💪 بازو، 🦵 ٹانگ، 🔙 کمر
-    where in the house is the fire: 🍳 باورچی خانہ، 🛏️ کمرہ، 🛋️ لاؤنج، 🚗 گیراج، 🏠 چھت
-    which way did they go: ⬅️ بائیں، ➡️ دائیں، ⬆️ سیدھا، 🏠 اندر
+  options: only for choice: each one picture and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped.
+    what colour is the car: car_red سرخ، car_white سفید، car_black کالا، car_blue نیلا، car_silver سلور، car_yellow پیلا (for clothes or other things, the plain colours: 🔴 🔵 ⚫)
+    who is the attacker: man اجنبی مرد، woman اجنبی عورت، family گھر والا، people کئی لوگ
+    where does it hurt: head_pain سر، chest_pain سینہ، belly_pain پیٹ، arm_pain بازو، leg_pain ٹانگ، back_pain کمر
+    where in the house is the fire: kitchen باورچی خانہ، bedroom کمرہ، living_room لاؤنج، garage گیراج، roof چھت
+    which way did they go: left بائیں، right دائیں، go_in اندر، go_out باہر
 - Asking YOU to wait or stay on the line is a statement with say holding, not an instruction.`;
 
 const WHO = { ai: 'you', operator: 'operator', user: 'deaf person tapped' };
@@ -188,9 +193,9 @@ Rules:
 - Ask only about what the person can see or knows right now. Never give advice, never tell them what to do, and never ask the same thing in two ways.
 Writing an own question:
 - question: one short question in simple everyday Urdu, Urdu script, at most ten words, ending with ؟ and holding nothing but the question.
-- icons: 1 to 3 emoji that picture the question. The person may not read, so the pictures must carry it.
-- answers: choice for an open question (what, which, who, where, what kind): give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). Never ask "is it A or B?" as yes_no: that is a choice. number for "how many". yes_no only when yes or no is the whole answer. The phone adds "don't know" itself.
-- options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped. Otherwise empty.
+- icons: 1 or 2 pictures of the question, by name from the fixed library. The person may be in panic, a child, or unable to read: they must understand it in one second. Prefer a picture of the thing happening over an object, and never one that only loosely fits. ${LIBRARY}
+- answers: choice for an open question (what, which, who, where, what kind): give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (none کوئی نہیں). Every option has a different picture; when no picture fits an option, use something_else for that one only. Never ask "is it A or B?" as yes_no: that is a choice. number for "how many". yes_no only when yes or no is the whole answer. The phone adds "don't know" itself.
+- options: only for choice: each one picture and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped. Otherwise empty.
 What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - chest pain: age, breathing, awake, heart patient before, sweating or pain in the arm
 - collapsed or unconscious: breathing, hit their head, diabetic, how long ago
