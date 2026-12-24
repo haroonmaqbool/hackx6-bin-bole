@@ -25,7 +25,7 @@ const AGENT = {
   interruption_sensitivity: 0.8,
   enable_backchannel: false,
   // Billed per minute: a call left open would otherwise run up to 1 hour (Retell's default).
-  end_call_after_silence_ms: 2 * 60_000, // the operator says nothing for 2 minutes
+  end_call_after_silence_ms: 15_000, // nobody speaks for 15 s after the agent (Retell allows 10 s at least)
   max_call_duration_ms: 10 * 60_000, // longer than any demo call
 };
 
