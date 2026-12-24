@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { problem } from '../log.js';
 import { TIMEOUT_MS, gemini } from './gemini.js';
 
@@ -17,17 +18,31 @@ export const VOICE_PROVIDERS = [
 ].filter(Boolean);
 const SPEAK = { uplift, azure, elevenlabs, gemini: geminiVoice };
 
-// Only the chosen voice speaks: no other service steps in when it fails.
-// Returns null then, and the operator's browser uses its own voice so the line is not lost.
-export async function tts(text, provider = VOICE_PROVIDERS[0]) {
+// The chosen voice speaks, and Azure steps in for a line it cannot say in time: the browser's own voice, used
+// when this returns null, sounds like a machine.
+// moodOf: the feeling of a sentence (agent/manner.js), for the voices that can act it.
+export async function tts(text, provider = VOICE_PROVIDERS[0], moodOf = () => null) {
   const name = SPEAK[provider] ? provider : VOICE_PROVIDERS[0]; // 'retell' with no Retell call connected
-  try {
-    return await SPEAK[name](text);
-  } catch (e) {
-    console.error(`${name}:`, problem(e));
-    return null;
-  }
+  const speak = (service) =>
+    SPEAK[service](text, moodOf).catch((e) => {
+      console.error(`${service}:`, problem(e));
+      return null;
+    });
+  const chosen = speak(name);
+  if (name === 'azure' || !SPOKEN_BY_AZURE) return chosen;
+  // Failed, or slower than anyone waits on a call: Azure says it in about a second. The clip that comes late
+  // is kept, so the chosen voice says it the next time.
+  let timer;
+  const late = new Promise((next) => (timer = setTimeout(next, PATIENCE_MS, null)));
+  const made = await Promise.race([chosen, late]);
+  clearTimeout(timer);
+  if (made) return made;
+  // Whichever is ready first now; null only when both have failed.
+  const said = (clip) => clip ?? Promise.reject(new Error('no clip'));
+  return Promise.any([speak('azure').then(said), chosen.then(said)]).catch(() => null);
 }
+const PATIENCE_MS = 4500;
+const SPOKEN_BY_AZURE = Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION);
 
 // Clips ready to play, by id.
 // ponytail: unbounded map, fine for a demo call; cap it for long-running use.
@@ -36,7 +51,7 @@ const clipId = (key) => createHash('sha1').update(key).digest('hex');
 
 // The service is asked only the first time this voice says these words, ever: clips are kept in
 // .voice-cache/, so the set sentences play at once and cost nothing after a restart.
-const SAVED = new URL('../.voice-cache/', import.meta.url);
+const SAVED = env.VOICE_CACHE ? pathToFileURL(`${env.VOICE_CACHE}/`) : new URL('../.voice-cache/', import.meta.url);
 const saved = new Set(await readdir(SAVED).catch(() => []));
 const recorded = (key) => CLIPS.has(clipId(key)) || saved.has(`${clipId(key)}.mp3`);
 const MAKING = new Map(); // words asked for twice at the same moment are made once
@@ -93,13 +108,35 @@ function uplift(text) {
 // That is too slow to wait for in a call, so a reply is built from recordings (pieces, below).
 const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
 
-const askElevenlabs = async (text) =>
+// The plan allows three requests at once, and one more fails. So they take turns: what the operator is waiting
+// for goes first, and recording ahead gets what is left.
+const MOST_AT_ONCE = 3;
+let busy = 0;
+const queue = [];
+async function inTurn(ask, soon) {
+  if (busy >= MOST_AT_ONCE) await new Promise((go) => (soon ? queue.unshift(go) : queue.push(go)));
+  else busy++;
+  try {
+    return await ask();
+  } finally {
+    if (queue.length) queue.shift()();
+    else busy--;
+  }
+}
+
+// How each feeling is asked for: a cue in the text, acted and not read aloud.
+const CUES = { urgent: '[urgent]', worried: '[worried]', warm: '[warmly]', gentle: '[gently]' };
+const cued = (text, mood) => (CUES[mood] ? `${CUES[mood]} ${text}` : text);
+const LONGEST_MS = 20000; // a late clip is still kept for the next time (tts does not wait for it)
+
+const askElevenlabs = (text, soon = true) => inTurn(() => requestElevenlabs(text), soon);
+const requestElevenlabs = async (text) =>
   audioOf(
     await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
       body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v3' }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(LONGEST_MS),
     }),
     'elevenlabs',
   );
@@ -147,25 +184,30 @@ export function pieces(text, known) {
   return found;
 }
 
-// The set lines are recorded whole before the first call, so each keeps its flow. One at a time, so a
-// call in progress is not held up. Recordings are kept: this costs credits once and is instant after that.
-export async function record(lines) {
+// The set lines are recorded whole before the first call, so each keeps its flow. A call in progress
+// is not held up. Recordings are kept: this costs credits once and is instant after that.
+export async function record(lines, moodOf = () => null) {
   let ready = 0;
-  for (const line of lines)
-    await audio(ELEVENLABS_VOICE + line, () => askElevenlabs(line)).then(
-      () => ready++,
-      (e) => console.error('elevenlabs:', e.message),
-    );
+  const left = lines.map((text) => cued(text, moodOf(text)));
+  const work = async () => {
+    for (let line = left.shift(); line; line = left.shift())
+      await audio(ELEVENLABS_VOICE + line, () => askElevenlabs(line, false)).then(
+        () => ready++,
+        (e) => console.error('elevenlabs:', problem(e)),
+      );
+  };
+  await Promise.all([work(), work()]); // two at a time: the third place is for a call in progress
   console.log(`voice: ${ready} of ${lines.length} set lines recorded`);
 }
 
-function elevenlabs(text) {
+async function elevenlabs(text, moodOf) {
+  const script = (words) => cued(words, moodOf(words));
   const say = (words) => audio(ELEVENLABS_VOICE + words, () => askElevenlabs(words));
-  return clip(ELEVENLABS_VOICE + text, async () => {
-    const parts = pieces(text, (words) => recorded(ELEVENLABS_VOICE + words));
+  const parts = pieces(text, (words) => recorded(ELEVENLABS_VOICE + script(words))).map(script);
+  return clip(ELEVENLABS_VOICE + parts.join(' '), async () =>
     // New pieces are made at the same moment. MP3 files joined end to end play as one.
-    return parts.length < 2 ? askElevenlabs(text) : Buffer.concat(await Promise.all(parts.map(say)));
-  });
+    parts.length < 2 ? askElevenlabs(parts[0]) : Buffer.concat(await Promise.all(parts.map(say))),
+  );
 }
 
 // --- Azure: any sentence in about a second, free up to 500,000 characters a month.
@@ -173,7 +215,23 @@ const AZURE_VOICE = env.AZURE_VOICE || 'ur-PK-AsadNeural';
 const AZURE_TRIES = 3; // the free tier allows about 20 sentences a minute
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const askAzure = (text) =>
+// Azure's Urdu voice has no acted styles, so the feeling is in the pace and the pitch of each sentence.
+const PROSODY = {
+  urgent: 'rate="+8%" pitch="+4%"',
+  worried: 'rate="+2%" pitch="+3%"',
+  warm: 'rate="-5%" pitch="+2%"',
+  gentle: 'rate="-4%" pitch="-1%"',
+};
+// A set line may be more than one sentence, so the longest run with a feeling of its own is taken first.
+const acted = (text, moodOf) =>
+  pieces(text, moodOf)
+    .map((words) => {
+      const style = PROSODY[moodOf(words)];
+      return style ? `<prosody ${style}>${xml(words)}</prosody>` : xml(words);
+    })
+    .join(' ');
+
+const askAzure = (ssml) =>
   fetch(`https://${env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
     method: 'POST',
     headers: {
@@ -182,16 +240,17 @@ const askAzure = (text) =>
       'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
       'User-Agent': 'bin-bole',
     },
-    body: `<speak version="1.0" xml:lang="ur-PK"><voice name="${AZURE_VOICE}">${xml(text)}</voice></speak>`,
+    body: `<speak version="1.0" xml:lang="ur-PK"><voice name="${AZURE_VOICE}">${ssml}</voice></speak>`,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
-function azure(text) {
-  return clip(AZURE_VOICE + text, async () => {
-    let response = await askAzure(text);
+async function azure(text, moodOf) {
+  const ssml = acted(text, moodOf);
+  return clip(AZURE_VOICE + ssml, async () => {
+    let response = await askAzure(ssml);
     for (let tries = 1; response.status === 429 && tries < AZURE_TRIES; tries++) {
       await sleep(1000);
-      response = await askAzure(text);
+      response = await askAzure(ssml);
     }
     return audioOf(response, 'azure');
   });

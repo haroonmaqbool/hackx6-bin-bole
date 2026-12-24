@@ -8,7 +8,8 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { meantForThem, offlinePlan } from './ai/offline.js';
+import { offlinePlan } from './ai/offline.js';
+import { secondLook } from './ai/second-look.js';
 import { looksAsked, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
@@ -147,7 +148,7 @@ const viewFor = (phone) =>
 const publish = () => {
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
-  if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
+  if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice, agent.moodOf);
   for (const call of calls.values()) {
     planFollowUps(call);
     armReplyTimer(call);
@@ -157,11 +158,12 @@ const publish = () => {
 };
 
 // Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
-async function speak(call, lines, urgent = false) {
+async function speak(call, lines, urgent = false, about = {}) {
   if (call !== state) return;
-  // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
-  // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
-  if (voice !== 'gemini' && !retell) lines = [lines.join(' ')];
+  // Said the way a person would, for this moment of this call (agent/manner.js).
+  if (voice !== 'gemini' || retell) lines = [agent.natural(call, lines.join(' '), about)];
+  // That is one clip, so the voice carries on through the sentences. Gemini's free voice keeps one saved clip
+  // for each set sentence instead (about 10 new ones a day).
   if (retell) {
     // Retell speaks it. During the operator's turn the words are the answer to that turn;
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
@@ -173,7 +175,7 @@ async function speak(call, lines, urgent = false) {
   }
   for (const text of lines) {
     state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
-    const audio = await tts(text, voice);
+    const audio = await tts(text, voice, agent.moodOf);
     if (state !== call) return;
     for (const [client, phone] of clients)
       if (phone === null || callOf(phone) === call) sendTo(client, 'say', { text, audio, urgent });
@@ -185,7 +187,7 @@ async function speak(call, lines, urgent = false) {
 // The user doesn't know, or ran out of time: tell the operator if they were waiting, and move on.
 async function skipQuestion(call, timedOut = false) {
   if (timedOut) agent.missed(call);
-  const say = agent.skip(call);
+  const say = agent.skip(call, { tapped: !timedOut });
   armWaitTimer(call);
   publish();
   if (say.length) await speak(call, say);
@@ -240,7 +242,7 @@ function armWaitTimer(call) {
 async function live(event) {
   const call = state;
   try {
-    const r = await think(state, event);
+    let r = await think(state, event);
     if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
     if (r.sound === 'noise') return r; // nobody spoke: say nothing
     if (r.sound === 'unclear') {
@@ -248,6 +250,7 @@ async function live(event) {
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
+    r = secondLook(r, state);
     // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
     // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
     // second again. Queue the second screen if operators do ask two such things at once.
@@ -258,10 +261,12 @@ async function live(event) {
     // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
     // operator was talking to it, so their words are not put on the person's phone as a question.
     if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
-    if (r.slot === 'statement' && meantForThem(r.heard)) r.slot = 'instruction';
     // The operator repeated the question the person is still looking at: it stays as it is.
     const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
-    if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {
+    if (r.book?.length) {
+      agent.askFromBook(state, r.book, r.ask.length ? null : r.heard);
+      publish();
+    } else if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {
       agent.passOn(state, r.heard, agent.cleanShow(r.show, r.slot === 'custom'));
       publish(); // the user reads it at once; the voice follows
     }
@@ -571,7 +576,7 @@ const routes = {
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
     publish();
-    await speak(call, say, urgent);
+    await speak(call, say, urgent, { tapped: slot });
   },
   'POST /skip': ({ slot }, call) => {
     if (slot === call.pending) return skipQuestion(call);
@@ -599,10 +604,13 @@ const routes = {
     slot == null ? handleQuestion({ text: String(text ?? '').trim() }) : askSuggested(slot),
   'POST /decision': ({ approve }) => {
     if (!agent.canDecide(state)) return;
-    state.status = approve ? 'approved' : 'rejected';
+    const next = approve ? 'approved' : 'rejected';
+    const decided = state.status !== next; // a second press is not news
+    state.status = next;
     if (!approve) state.help = null;
     dispatchHelp();
     publish();
+    if (decided) speak(state, [agent.LINES[next]]); // thanked, or told that nothing is lost
   },
   // The user has seen the operator's message.
   'POST /read': async (_, call) => {
@@ -616,7 +624,7 @@ const routes = {
   // The user tapped an answer under the operator's own question (null: they don't know).
   'POST /reply': async ({ value }, call) => {
     const { message } = call;
-    const say = agent.reply(call, value ?? null);
+    const say = agent.reply(call, value ?? null, { tapped: true });
     if (!message?.read) return;
     const tapped =
       value == null
@@ -894,7 +902,7 @@ attachRetell(server, {
 server.listen(PORT, async () => {
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
   console.log(`agent: ${mode}, voice: ${voice}`);
-  if (voice === 'elevenlabs') record(agent.setLines());
+  if (voice === 'elevenlabs') record(agent.toRecord(agent.setLines()), agent.moodOf);
   if (!retellReady()) return;
   try {
     retellAgent = await setupRetell(PORT);

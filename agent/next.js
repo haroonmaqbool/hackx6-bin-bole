@@ -61,6 +61,7 @@ export function nextFromBook(state) {
 export function askFromBook(state, slots, words) {
   const [first, ...rest] = slots.map(screenOf);
   if (!first) return;
-  passOn(state, words && !rest.length ? words : first.question, first);
+  const theirs = words && !rest.length && /[\u0600-\u06ff]/.test(words); // Roman Urdu would be read out badly
+  passOn(state, theirs ? words : first.question, first);
   state.own.push(...rest);
 }

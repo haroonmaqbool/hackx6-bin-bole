@@ -76,6 +76,8 @@ const TALK = {
   summary: /khulasa|sab kuch|summar|ab tak (kya|kia)|po+ri (baat|tafsil)|tafseel|خلاصہ|سب کچھ|اب تک کیا|پوری (بات|تفصیل)|تفصیل/,
   sure: /maza+[qk]|prank|fake|jho+t|pak+[ai] (ba+t|hai)|yaqe+n|are you sure|مذاق|جھوٹ|پک[یا] (بات|ہے)|یقین/,
   are_you_ai: /\brobot|\bai\b|machine|insa+n|(aap|ap|tum) (kaun|kon)|(kaun|kon) (bol|ba+t)|who (are you|is this|is speaking)|روبوٹ|اے آئی|مشین|انسان|آپ کون|کون (بول|بات)/,
+  patience: /bakwas|vaqt zaya|waqt zaya|time (waste|zaya)|\bitni der|(jaldi|juldi) (bol|bata|kar)o|hurry up|بکواس|وقت ضائع|اتنی دیر|جلدی (بولو|بتاؤ|کرو)/,
+  goodbye: /(allah|khuda) hafiz|\bbye\b|اللہ حافظ|خدا حافظ/,
   language: /english|angre?zi|punjabi|pashto|sindhi|انگریزی|انگلش|پنجابی|پشتو|سندھی/,
   personal: /\bna+m\b|\bname\b|cnic|shana+khti|(phone|mobile|contact) number|(ga+ri|car|bike) ka number|number plate|گاڑی کا نمبر|نمبر پلیٹ|(^| )نام( |$)|شناختی|(فون|موبائل) نمبر/,
 };
@@ -161,6 +163,8 @@ const SAYS = {
   speak_to_them: 'cannot_speak',
   sure: 'real',
   personal: 'cannot_ask',
+  patience: 'patience',
+  goodbye: 'goodbye',
   language: 'language',
 };
 const THANKS = /shukriya|thank|شکریہ|bhej|بھیج|sending|rasta|raste|راستے|rawana|روانہ|way/;
@@ -171,7 +175,7 @@ const HOLD = /hold|ruk|line|لائن|intezar|انتظار/;
 // words then go to the phone as they are.
 export function offlinePlan(text) {
   const plan = { heard: text, slot: 'other', say: 'none', facts: [], ask: [], recall: [], talk: '', book: [] };
-  const found = understood(text);
+  const found = understood(text) ?? (TALK.patience.test(urdu(text)) ? { slot: 'patience' } : null);
   if (!found) return { ...plan, slot: null };
   const { slot, also = [], recheck = false } = found;
   if (slot === 'are_you_ai') return { ...plan, slot };
@@ -195,12 +199,19 @@ export function offlinePlan(text) {
   };
 }
 
+// A question the person can answer with yes or no. Not one for the agent ("can you send me...").
+const YES_OR_NO = /^(kya|kia|کیا) |^(is|are|do|does|did|can|has|have|was) | (hai|hain) (kya|na)$/;
+export const isYesOrNo = (text) => {
+  const said = urdu(text).replace(/[?؟.!۔]+$/, '');
+  return YES_OR_NO.test(said) && !/\b(aap|ap|you) (mujhe|me|bata)|آپ (مجھے|بتا)/.test(said) && !FOR_THEM.test(said);
+};
+
 // Said to the agent, but meant for the person: an order ("don't make a sound") or news ("we'll be there in ten
 // minutes"). The AI sometimes only thanks for these, and someone who cannot hear would never know.
 const ORDER =
   /\b(na|mat) \w+(ein|en|iye|o)\b|\b(daba|rakh|band kar|khol|leta|bitha|chup|lait|leit|baith|nikal|bahar a)\w*( ja| kar| de)?(ein|en|iye|yein|ayein)\b|(^| )(نہ|مت) \S+(یں|یے|و)( |$)|(دبا|رکھ|کھول|لٹا|بٹھا|لیٹ|بیٹھ|نکل)\S*(یں|یے)( |$)|^stay (calm|quiet|low|inside|there|still)\b|^(don't|do not|keep|press|open|close|get|go) /;
 const NEWS =
-  /(aa|pohanch|pahunch|punch|bhej|nikal) ?(rah[eiay]|ja|chuk|di|diya)|(آ|پہنچ|بھیج|نکل) ?(رہ|جا|چک|دی)|\b(coming|on (the|its|our) way|sending|sent|arriv\w+|be there)\b/;
+  /(aa|pohanch|pahunch|punch|bhej|nikal) ?(rah[eiay]|ja|chuk|di|diya|ga[iy])|(آ|پہنچ|بھیج|نکل) ?(رہ|جا|چک|دی)|\b(coming|on (the|its|our) way|sending|sent|arriv\w+|be there)\b/;
 const TO_THE_AGENT = /hold|ruk|rok|line|cut|intezar|minute (dein|de)|لائن|ہولڈ|رک|انتظار|کال/;
 export const meantForThem = (text) => {
   const said = urdu(text)
