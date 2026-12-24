@@ -1,0 +1,43 @@
+# Deploys the retell branch to Azure App Service (see docs/deploy.md).
+# Never run yet: it is skipped until the repository owner adds the three AZURE_ variables below.
+name: Deploy to Azure
+
+on:
+  push:
+    branches: [retell]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # Azure sign-in without a stored password
+  contents: read
+
+jobs:
+  deploy:
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A push that fails the tests is not deployed.
+      - run: npm ci
+      - run: npm test
+
+      # What goes up: the code and the packages it needs to run, nothing else.
+      - run: npm ci --omit=dev
+      - run: rm -rf test docs
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: bin-bole
+          package: .
+
+      # The app takes up to a minute to start, and answers 404 until it has.
+      - run: curl -fsS --retry 10 --retry-delay 15 --retry-all-errors -o /dev/null https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/operator.html
