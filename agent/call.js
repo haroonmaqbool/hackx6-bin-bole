@@ -11,6 +11,16 @@ const FIRST_QUESTIONS = {
   accident: ['people_count', 'conscious', 'bleeding', 'trapped'],
 };
 
+// What matters for each kind of emergency: the questions it asks first and the news the phone offers
+// to tap. The operator's "not known yet" and the crew card list only these.
+const MATTERS = {
+  fire: ['floor', 'people_count', 'trapped', 'injured', 'breathing'],
+  medical: ['patient', 'conscious', 'breathing', 'bleeding'],
+  accident: ['people_count', 'injured', 'conscious', 'bleeding', 'trapped'],
+  violence: ['injured', 'bleeding', 'trapped'],
+};
+export const factsThatMatter = (state) => MATTERS[state.facts.emergency_type] ?? [];
+
 export const newState = () => ({
   status: 'idle', // idle, preparing (the user answers the first pictures), ringing, active, approved or rejected
   facts: {}, // what the user has tapped, by slot

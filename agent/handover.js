@@ -1,6 +1,7 @@
 // The call on one screen for the crew that is sent: what the user confirmed, what they could not answer,
 // and what nobody asked. Built by code from the taps, so it holds nothing the AI said.
 import { isUrgent } from './facts.js';
+import { factsThatMatter } from './call.js';
 
 const KINDS = {
   fire: 'Fire',
@@ -45,7 +46,9 @@ export function handover(state, now) {
     minutes: state.startedAt ? Math.floor((now - state.startedAt) / 60000) : 0,
     confirmed,
     couldNotAnswer: skipped.map((slot) => FACTS[slot].label),
-    notAsked: slots.filter((slot) => !known(slot) && !skipped.includes(slot)).map((slot) => FACTS[slot].label),
+    notAsked: factsThatMatter(state)
+      .filter((slot) => !known(slot) && !skipped.includes(slot))
+      .map((slot) => FACTS[slot].label),
     place: state.location,
     photo: state.photo?.id ?? null,
     warnings: [

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
-import { quickSlot } from './ai/quick.js';
+import { looksAsked, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -66,6 +66,7 @@ const view = () => {
     screen: line.text,
     screenIcons: line.icons,
     camera: agent.mayPhotograph(state),
+    matters: agent.factsThatMatter(state),
   };
 };
 // Every change passes through here, so this is where a prepared call starts to ring.
@@ -83,7 +84,7 @@ async function speak(lines, urgent = false) {
   if (retell) {
     // Retell speaks it. During the operator's turn the words are the answer to that turn;
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
-    for (const text of lines) state.log.push({ who: 'ai', text });
+    for (const text of lines) state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
     const text = lines.join(' ');
     if (retell.turn && !urgent) retell.turn.push(text);
     else retell.line.interrupt(text);
@@ -91,7 +92,7 @@ async function speak(lines, urgent = false) {
   }
   const call = state;
   for (const text of lines) {
-    state.log.push({ who: 'ai', text });
+    state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
     const audio = await tts(text, voice);
     if (state !== call) return;
     send('say', { text, audio, urgent });
@@ -171,7 +172,7 @@ async function live(event, fallback) {
     const { say, ask, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log(`  gate blocked (${blocked})`);
-      state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
+      state.log.push({ who: 'gate', text: r.talk, why: blocked }); // shown to the operator: what was stopped
     }
     if (ask) agent.askUser(state, ask);
     armWaitTimer();
@@ -183,6 +184,16 @@ async function live(event, fallback) {
     if (state === call) await speak(fallback());
     return {};
   }
+}
+
+// The AI failed or was too slow, but the operator's words were heard: show them on the phone as they
+// are, a question with yes and no under it. Saying "I couldn't hear you" would be untrue.
+function showWords(text) {
+  state.log.push({ who: 'operator', text });
+  agent.passOn(state, text, agent.cleanShow(null, looksAsked(text)));
+  armReplyTimer();
+  publish();
+  return [agent.messageLine(state)];
 }
 
 async function handleQuestion(input) {
@@ -204,11 +215,14 @@ async function handleQuestion(input) {
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
-    const r = await live(input, () => [agent.LINES.repeat]);
+    const r = await live(input, () => (input.text ? showWords(input.text) : [agent.LINES.repeat]));
     armWaitTimer();
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
-  const { transcript, slot, sound } = await understand(input);
+  const understood = await understand(input);
+  const { transcript, sound } = understood;
+  // Not sorted (the AI failed), but heard: the words go to the phone, never "please repeat".
+  const slot = understood.slot ?? (transcript && (looksAsked(transcript) ? 'custom' : 'instruction'));
   if (sound === 'noise') return { sound };
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);
@@ -422,7 +436,7 @@ const routes = {
       value == null
         ? "don't know"
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
-    state.log.push({ who: 'user', text: `answer: ${tapped}` });
+    state.log.push({ who: 'user', text: `answer to "${message.lines.at(-1)}": ${tapped}` });
     publish();
     if (say.length) await speak(say);
   },
