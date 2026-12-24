@@ -27,7 +27,7 @@ flowchart LR
 **A turn has three steps.**
 
 1. **Hear.** Azure turns the operator's speech into text while they speak (with the Retell voice, Retell does).
-2. **Understand.** The questions every operator asks (floor, people, injuries, breathing and so on) are recognised by their words in `ai/quick.js`, with no AI. Anything else goes to the planner: Claude Haiku, with Gemini asked too if Claude is slow.
+2. **Understand.** The questions every operator asks (floor, people, injuries, breathing and so on) are recognised by their words in `ai/quick.js`, with no AI. Anything else goes to the planner: Claude Sonnet, with Gemini asked too if Claude is slow.
 3. **Check and speak.** The gate builds the reply and the voice says it.
 
 The planner gets:
@@ -39,16 +39,16 @@ The planner gets:
 
 It returns:
 
-| Field   | What it is                                                                   |
-| ------- | ---------------------------------------------------------------------------- |
-| `heard` | What the operator said, in Urdu script                                       |
-| `facts` | The names of the confirmed facts to say now. Code speaks each one's sentence |
-| `talk`  | Its own few words around them (greeting, "one moment", "I don't know that")  |
-| `ask`   | The picture questions to put to the user: none, one or several               |
+| Field    | What it is                                                                   |
+| -------- | ---------------------------------------------------------------------------- |
+| `heard`  | What the operator said, in Urdu script                                       |
+| `facts`  | The names of the confirmed facts to say now. Code speaks each one's sentence |
+| `talk`   | Its own few words around them (greeting, "one moment", "I don't know that")  |
+| `ask`    | The picture questions to put to the user: none, one or several               |
 | `recall` | Answers the user already gave on a screen of words, to tell again, by number |
-| `say`   | A set line about the agent or the call, by name, or `summary` for every fact |
+| `say`    | A set line about the agent or the call, by name, or `summary` for every fact |
 | `repeat` | True when the operator repeats the question still waiting on the phone       |
-| `slot`  | What was asked, so code can answer or ask even if the AI forgot to           |
+| `slot`   | What was asked, so code can answer or ask even if the AI forgot to           |
 
 **The gate** (`agent.composeReply`) builds what is spoken:
 
@@ -135,35 +135,35 @@ sequenceDiagram
 
 ## Server routes
 
-| Route                      | From       | Does                                                                                    |
-| -------------------------- | ---------- | --------------------------------------------------------------------------------------- |
-| `GET /events`              | both pages | Live updates (state, and lines to speak)                                                |
-| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call       |
-| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered    |
-| `POST /accept`             | operator   | Picks up; the agent opens the call                                                      |
-| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                          |
-| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                 |
-| `POST /skip`               | user       | "Don't know" to the picture question on screen                                          |
-| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                           |
-| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                               |
-| `POST /read`               | user       | The user has seen the operator's message                                                |
-| `POST /reply`              | user       | The user's answer to the operator's own question                                        |
-| `GET /speech-token`        | operator   | A ten-minute pass for Azure's live listening. The key stays on the server               |
-| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                                                       |
-| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                          |
-| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                              |
-| `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start |
-| `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                             |
-| `POST /decision`           | operator   | Approve or reject help                                                                  |
+| Route                      | From       | Does                                                                                          |
+| -------------------------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `GET /events`              | both pages | Live updates (state, and lines to speak)                                                      |
+| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call             |
+| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered          |
+| `POST /accept`             | operator   | Picks up; the agent opens the call                                                            |
+| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                                |
+| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                       |
+| `POST /skip`               | user       | "Don't know" to the picture question on screen                                                |
+| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                                 |
+| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                                     |
+| `POST /read`               | user       | The user has seen the operator's message                                                      |
+| `POST /reply`              | user       | The user's answer to the operator's own question                                              |
+| `GET /speech-token`        | operator   | A ten-minute pass for Azure's live listening. The key stays on the server                     |
+| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                                                             |
+| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                                |
+| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                                    |
+| `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start       |
+| `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                                   |
+| `POST /decision`           | operator   | Approve or reject help                                                                        |
 | `POST /here`               | user       | The phone is still there: sent every 4 s, so a frozen connection is noticed within about 15 s |
-| `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie |
-| `GET /logout`              | operator   | Signs out                                                                               |
-| `POST /mode`               | operator   | `live` or `fixed`                                                                       |
-| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)              |
-| `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next                                                                   |
-| `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                         |
-| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back               |
-| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                               |
+| `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie     |
+| `GET /logout`              | operator   | Signs out                                                                                     |
+| `POST /mode`               | operator   | `live` or `fixed`                                                                             |
+| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)                    |
+| `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next      |
+| `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                               |
+| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back                     |
+| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                                     |
 
 ## Why this design
 
@@ -173,7 +173,7 @@ We researched the options in a separate report, "Urdu voice agent model choice" 
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Hear → think → check → speak**                              | One speech-to-speech model (Gemini Live, OpenAI Realtime, ElevenLabs Agents) | A speech-to-speech model speaks before our code can see its words. With separate steps, code checks every sentence first. That check is the core promise: no invented facts.                                                                                                        |
 | **The AI plans and chats, code states the facts**             | Only fixed sentences                                                         | Fixed sentences sounded like a recording. The AI follows the conversation and phrases the small talk, while facts stay word for word. That keeps the safety promise, and `fixed` mode remains as a backup.                                                                          |
-| **Azure hears, then a text model plans**                      | One model that hears and replies                                             | The words are ready the moment the operator stops, the common questions need no AI at all, and Claude Haiku plans the rest in about a second.                                                                                                                                       |
+| **Azure hears, then a text model plans**                      | One model that hears and replies                                             | The words are ready the moment the operator stops, the common questions need no AI at all, and Claude Sonnet plans the rest in one to three seconds.                                                                                                                                |
 | **A backup model after 2.5 s**                                | One model                                                                    | Model speed swung from 0.6 s to 33 s in our tests. Gemini is only asked when Claude is slow or fails, so nothing is paid twice.                                                                                                                                                     |
 | **Retell carries the sound, our code still writes the words** | Retell's own AI writing the replies                                          | Retell gives natural turn-taking, interruptions and a more human Urdu voice. In its "custom LLM" mode it asks our server for every reply, so the gate still checks each sentence.                                                                                                   |
 | **One chosen voice, switchable on the page**                  | A chain of backup voices                                                     | ElevenLabs sounds the most human in Urdu and is the voice for the demo. Azure's `ur-PK` voice sounded robotic to us but is free, so it is the one for testing. A call that changes voice halfway sounds broken, so if the chosen voice fails the operator's browser reads the line. |

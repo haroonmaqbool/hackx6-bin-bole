@@ -6,11 +6,13 @@ import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
 export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
-// CLAUDE_MODEL in .env picks the planner. No thinking before the answer: every second counts on a live call.
-// ponytail: Sonnet 5.5 names that setting differently from Haiku. A model that cannot switch thinking off
-// (Opus 5.5) would need this line dropped.
-const MODEL = process.env.CLAUDE_MODEL || 'claude-haiku-5-5';
-const NO_THINKING = { type: MODEL.includes('sonnet-5-5') ? 'between_tools' : 'disabled' };
+// CLAUDE_MODEL in .env picks the planner. As little thinking before the answer as the model allows: every second
+// counts on a live call. Haiku can switch it off, Sonnet 5.5 calls that 'between_tools', and newer models
+// (Sonnet 5.6, Opus) always think, so there the low effort below keeps it short.
+const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-6';
+const thinkingFor = (model) =>
+  model.includes('haiku') ? 'disabled' : model.includes('sonnet-5-5') ? 'between_tools' : 'adaptive';
+const THINKING = { type: thinkingFor(MODEL) };
 
 // Live mode: the same plan the Gemini planner returns (ai/live-mode.js), from the operator's words as text.
 // Claude takes no audio, so a spoken clip still goes to Gemini.
@@ -58,7 +60,7 @@ export async function claudePlan(state, event) {
     {
       model: MODEL,
       max_tokens: 1024,
-      thinking: NO_THINKING,
+      thinking: THINKING,
       output_config: { effort: 'low', format: PLAN },
       system: [{ type: 'text', text: ROLE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: turnContext(state, event) }],
@@ -106,7 +108,7 @@ export async function followUps(state) {
     {
       model: MODEL,
       max_tokens: 1024,
-      thinking: NO_THINKING,
+      thinking: THINKING,
       output_config: { effort: 'low', format: FOLLOW_UPS },
       system: [{ type: 'text', text: FOLLOW_UP_PROMPT, cache_control: { type: 'ephemeral' } }],
       messages: [
