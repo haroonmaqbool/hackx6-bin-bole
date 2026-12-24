@@ -48,13 +48,19 @@ body:has(#camera:not([hidden])) #scanToggle {
 .lit {
   outline: 3px solid #fff;
   outline-offset: 5px;
-  box-shadow: 0 0 0 5px var(--coral);
+  box-shadow: 0 0 0 5px var(--blue);
   transform: scale(1.02); /* with the rings, still inside the 10px around every screen */
 }
 /* A whole screen cannot grow: its ring goes inside. */
 #checkIn.lit {
   outline-offset: -14px;
-  box-shadow: inset 0 0 0 10px var(--coral);
+  box-shadow: inset 0 0 0 10px var(--blue);
+  transform: none;
+}
+/* The four first choices touch each other, so their rings go inside too. */
+.sign.lit {
+  outline-offset: -14px;
+  box-shadow: inset 0 0 0 10px var(--blue);
   transform: none;
 }
 /* Danger mode: enough to see in the hand, not enough to light up the room. Nothing moves: silent-mode.css

@@ -42,6 +42,18 @@ test('the flag must be inside the photo', () => {
     assert.throws(() => addPhoto(callWith(medical), { ...photo, ...bad }));
 });
 
+test('the highlighted area travels with the photo and never changes the caller’s facts', () => {
+  const state = callWith({ ...medical });
+  const region = { x: 0.3, y: 0.4, w: 0.4, h: 0.5, box: true, side: -1, manual: true };
+  addPhoto(state, { ...photo, region: { ...region, extra: 'ignore' } });
+  assert.deepEqual(state.photo.region, region);
+  assert.deepEqual(state.facts, medical);
+  for (const bad of [{ x: -0.1 }, { w: 0 }, { h: Infinity }, { y: '0.4' }, { w: 0.9 }, { h: 0.1 }]) {
+    addPhoto(state, { ...photo, region: { ...region, ...bad } });
+    assert.deepEqual(state.photo, { ...photo, marks: [] });
+  }
+});
+
 test('only sensible AI boxes are kept, and they never become facts', () => {
   const box = { kind: 'person', x: 0.2, y: 0.3, w: 0.4, h: 0.2 };
   assert.deepEqual(cleanMarks([box, { ...box, kind: 'dragon' }, { ...box, w: 0 }, { ...box, x: 'a' }, null]), [box]);

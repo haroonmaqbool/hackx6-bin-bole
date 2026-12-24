@@ -1,72 +1,130 @@
-const clips={
-  medical:['627e0abfed06a721f3709e242e9995fa967b268d','یہاں طبی ایمرجنسی ہے۔','There’s a medical emergency here.'],
-  fire:['10ae69a4cef438a9eec783a921fa009c211da499','یہاں آگ لگی ہے۔','There’s a fire here.'],
-  accident:['5587ffc373926b0035b8801d801ee0125b8a62b4','یہاں حادثہ ہوا ہے۔','There’s been an accident here.'],
-  violence:['85d32d5647b9c46279624cfe0a58e4b8c7ada4d9','انہیں کسی سے خطرہ ہے۔','Someone is threatening them.']
+// The landing page. The first screen is one whole example call: tap a picture, hear it, approve it, see help arrive.
+const CALLS = {
+  fire: ['10ae69a4cef438a9eec783a921fa009c211da499', 'یہاں آگ لگی ہے۔', 'There’s a fire here.', 'آگ'],
+  medical: ['627e0abfed06a721f3709e242e9995fa967b268d', 'یہاں طبی ایمرجنسی ہے۔', 'There’s a medical emergency here.', 'طبیعت خراب'],
+  accident: ['5587ffc373926b0035b8801d801ee0125b8a62b4', 'یہاں حادثہ ہوا ہے۔', 'There’s been an accident here.', 'حادثہ'],
+  violence: ['85d32d5647b9c46279624cfe0a58e4b8c7ada4d9', 'انہیں کسی سے خطرہ ہے۔', 'Someone is threatening them.', 'خطرہ'],
 };
-const voice=$('voice');
-let current;
-function select(kind){
-  const [id,text,translation]=clips[kind];
-  const changed=current && current!==kind;
-  current=kind;
-  voice.src='/audio/'+id+'.mp3';
-  $('spoken').textContent=$('phrase').textContent=text;
-  $('translation').textContent=translation;
-  $('chosen').className=kind;
-  $('chosen').innerHTML=drawing(kind);
-  if(changed) glide($('spoken'), {y:4});
-  document.querySelectorAll('#preview button').forEach(b=>b.setAttribute('aria-pressed',b.className===kind));
-}
-async function listen(){
-  try{await voice.play()}catch(e){if(e.name!=='AbortError')notify('Voice preview unavailable. The Urdu text is shown on screen.')}
-}
-for(const kind of ['fire','medical','accident','violence']){
-  const b=document.createElement('button');b.className=kind;
-  b.innerHTML='<strong>'+names[kind][0]+'</strong><span lang="ur">'+names[kind][1]+'</span>'+drawing(kind);
-  b.setAttribute('aria-label','Hear the '+names[kind][0]+' example in Urdu');
-  b.onclick=()=>{select(kind);listen()};$('preview').append(b);
-}
-select('medical');
-document.querySelectorAll('.listen').forEach(b=>b.onclick=()=>voice.paused?listen():voice.pause());
-function reflectAudio(){
-  document.body.classList.toggle('playing',!voice.paused);
-  document.querySelector('.listenLabel').textContent=voice.paused?'Hear the voice':'Pause voice';
-  document.querySelector('.sample button').setAttribute('aria-label',voice.paused?'Play Urdu voice preview':'Pause Urdu voice preview');
-}
-voice.onplay=voice.onpause=voice.onended=reflectAudio;
-for(const wave of document.querySelectorAll('.wave')){
-  wave.innerHTML=[5,11,18,8,14,24,12,6,17,10,5].map((v,i)=>'<i style="height:'+v+'px;animation-delay:-'+i*0.18+'s"></i>').join('');
-}
-// The contour lines follow the uneven profile of a sound wave around the phone.
-for(let i=0;i<26;i++){
-  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-  const points=[];
-  for(let j=0;j<=240;j++){
-    const t=j*Math.PI/120;
-    const r=162+8.8*i+Math.sin(t*3+i*.065)*32+Math.cos(t*5)*13;
-    points.push((345+r*Math.cos(t)).toFixed(1)+','+(353+.87*r*Math.sin(t)).toFixed(1));
-  }
-  path.setAttribute('d','M'+points.join('L')+'Z');$('contours').append(path);
-}
-document.querySelectorAll('[data-step]').forEach(button=>button.onclick=()=>{
-  document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-pressed',b===button));
-  document.querySelectorAll('.scene').forEach((s,i)=>s.hidden=i!==Number(button.dataset.step));
-});
-const menu=$('menu');
-function toggle(open){$('links').classList.toggle('show',open);menu.setAttribute('aria-expanded',open)}
-menu.onclick=()=>toggle(menu.getAttribute('aria-expanded')!=='true');
-$('links').onclick=()=>toggle(false);
-window.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false)});
+const ENGLISH = { fire: 'Fire', medical: 'Medical', accident: 'Accident', violence: 'Danger' };
+const DRIVE = 7000; // how long the ambulance takes, in ms
+const voice = $('voice');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let frame;
 
-// Reveal each group once. Content is visible even without a scroll observer.
-if ('IntersectionObserver' in window && !calm.matches) {
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      observer.unobserve(entry.target);
-      glide(entry.target, { y: 12, duration: 440 });
-    }
-  });
-  document.querySelectorAll('.section h2, .explain, .teamRow p, .desks, .faq > div').forEach(el => observer.observe(el));
+// --- The city: real roads, and one way through them to the phone ------------
+const { big, mid, small, route } = LAHORE_ROADS;
+$('city').innerHTML =
+  `<g fill="none"><path class="small" d="${small}"/><path class="mid" d="${mid}"/><path class="main" d="${big}"/>` +
+  `<path class="way glow" d="${route}"/><path class="way" d="${route}"/></g>` +
+  `<g class="van"><g class="box"><rect x="-19" y="-9.5" width="38" height="19" rx="5" fill="#fff"/><path fill="#c4231a" d="M-7-2h4v-4h4v4h4v4H1v4h-4V2h-4z"/><path fill="#20333f" d="M9-7h5q3 7 0 14H9z"/></g></g>`;
+const ways = [...document.querySelectorAll('.way')];
+const van = document.querySelector('.van');
+const length = ways[0].getTotalLength();
+
+// How much of the road is driven, 0 to 1.
+function place(part) {
+  const at = length * part;
+  const here = ways[0].getPointAtLength(at);
+  const ahead = ways[0].getPointAtLength(Math.min(length, at + 4));
+  const angle = (Math.atan2(ahead.y - here.y, ahead.x - here.x) * 180) / Math.PI;
+  van.setAttribute('transform', `translate(${here.x} ${here.y}) rotate(${angle})`);
 }
+function sendHelp() {
+  $('city').classList.add('coming');
+  if (still.matches) return place(0.7);
+  const start = performance.now();
+  const step = (now) => {
+    const part = Math.min(1, Math.max(0, now - start) / DRIVE);
+    place(0.86 * (1 - (1 - part) ** 1.6)); // slows down as it nears the phone
+    if (part < 1) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+}
+
+// --- The call ----------------------------------------------------------------
+function step(name, status, english) {
+  $('phone').dataset.step = $('desk').dataset.step = name;
+  $('status').textContent = status;
+  $('statusEnglish').textContent = english;
+}
+
+async function listen() {
+  voice.currentTime = 0;
+  try {
+    await voice.play();
+  } catch (e) {
+    if (e.name !== 'AbortError') notify('Voice preview unavailable. The Urdu text is shown on screen.');
+  }
+}
+
+function call(kind) {
+  reset();
+  const [id, text, translation, name] = CALLS[kind];
+  $('phone').dataset.kind = $('desk').dataset.kind = kind;
+  $('chosen').innerHTML = `${drawing(kind)}<strong lang="ur">${name}</strong>`;
+  $('phrase').textContent = text;
+  $('translation').textContent = translation;
+  $('pick').hidden = true;
+  $('live').hidden = $('acts').hidden = false;
+  step('talking', 'اے آئی آپ کی طرف سے بات کر رہا ہے', 'The AI is speaking for you');
+  $('approve').focus({ preventScroll: true });
+  voice.src = `/audio/${id}.mp3`;
+  listen();
+}
+
+function approve() {
+  voice.pause();
+  $('acts').hidden = true;
+  $('restart').hidden = false;
+  $('phrase').textContent = '';
+  $('translation').textContent = 'Help is approved. The caller’s phone shows it at once.';
+  step('approved', 'مدد منظور ہو گئی ہے', 'Help is approved');
+  $('restart').focus({ preventScroll: true });
+  sendHelp();
+}
+
+function reset() {
+  voice.pause();
+  cancelAnimationFrame(frame);
+  $('city').classList.remove('coming');
+  delete $('phone').dataset.kind;
+  delete $('desk').dataset.kind;
+  $('live').hidden = $('acts').hidden = $('restart').hidden = true;
+  $('pick').hidden = false;
+  $('phrase').textContent = '';
+  $('translation').textContent = 'Tap a picture on the phone.';
+  step('pick', '', '');
+}
+
+for (const kind of Object.keys(CALLS)) {
+  const sign = document.createElement('button');
+  sign.className = 'sign';
+  sign.dataset.kind = kind;
+  sign.innerHTML = `${drawing(kind)}<span><b lang="ur">${CALLS[kind][3]}</b><small>${ENGLISH[kind]}</small></span>`;
+  sign.onclick = () => call(kind);
+  $('pick').append(sign);
+}
+$('hear').onclick = () => {
+  call('fire');
+  $('phone').scrollIntoView({ block: 'nearest' });
+};
+$('replay').onclick = listen;
+$('approve').onclick = approve;
+$('restart').onclick = () => {
+  reset();
+  document.querySelector('.sign').focus({ preventScroll: true });
+};
+voice.onplay = voice.onpause = voice.onended = () => $('phone').classList.toggle('playing', !voice.paused);
+document.querySelector('.wave').innerHTML = [0.4, 0.7, 1, 0.55, 0.85, 1, 0.5, 0.75, 0.4]
+  .map((loud, i) => `<i style="--loud:${loud};animation-delay:-${i * 0.17}s"></i>`)
+  .join('');
+
+// --- The problems: choosing one shows its screen --------------------------------
+$('cases').onclick = ({ target }) => {
+  const chosen = target.closest('button')?.parentElement;
+  if (!chosen) return;
+  for (const item of $('cases').children) {
+    item.classList.toggle('on', item === chosen);
+    item.firstElementChild.setAttribute('aria-pressed', item === chosen);
+  }
+};

@@ -1,7 +1,7 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
+import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
@@ -18,14 +18,16 @@ const NO_THINKING = { type: MODEL.includes('sonnet-5-5') ? 'between_tools' : 'di
 // Claude writes no words of its own here (no talk, no copy of what was heard): it only chooses, so the
 // answer is short and comes back sooner.
 const text = { type: 'string' };
+// Only what the picture library holds, so no unclear sign can reach the phone.
+const picture = { type: 'string', enum: [...PICTURES, ...COLOURS] };
 const SHOW = {
-  icons: { type: 'array', items: text },
+  icons: { type: 'array', items: picture },
   answers: { type: 'string', enum: ['none', 'yes_no', 'number', 'choice'] },
   options: {
     type: 'array',
     items: {
       type: 'object',
-      properties: { icon: text, label: text },
+      properties: { icon: picture, label: text },
       required: ['icon', 'label'],
       additionalProperties: false,
     },

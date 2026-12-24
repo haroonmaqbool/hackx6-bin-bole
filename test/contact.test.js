@@ -15,6 +15,7 @@ import {
   messageLine,
   reply,
   screenLine,
+  seen,
   setScanning,
   situation,
   tap,
@@ -42,6 +43,19 @@ test('a phone that goes away is reported, but not for a short gap in the signal'
   assert.deepEqual(checkContact(s, 20000).say, [URGENT, LINES.phoneLost]);
   s.goneAt = null;
   assert.deepEqual(checkContact(s, 21000).say, [UPDATE, LINES.phoneBack]);
+});
+
+test('a phone that stops checking in is lost, even when its connection never closed', () => {
+  const s = callWith(medical);
+  assert.deepEqual(checkContact(s, 90000).say, []); // an older page never checks in: nothing to conclude
+  seen(s, 1000);
+  assert.deepEqual(checkContact(s, 9000).say, []);
+  assert.deepEqual(checkContact(s, 20000).say, [URGENT, LINES.phoneLost]);
+  seen(s, 21000);
+  assert.deepEqual(checkContact(s, 21000).say, [UPDATE, LINES.phoneBack]);
+  seen(s, 30000, true); // behind another app the browser slows the page down: that is not a lost phone
+  assert.deepEqual(checkContact(s, 80000).say, []);
+  assert.deepEqual(checkContact(s, 130000).say, [URGENT, LINES.phoneLost]);
 });
 
 test('silence before the operator picks up is told in the opening', () => {

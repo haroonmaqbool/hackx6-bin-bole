@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bin Bole Operator sign-in</title>
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/shared/motion.css">
 <link rel="stylesheet" href="/operator/login.css">
 </head>
 <body class="signin">
+<div class="night" aria-hidden="true"><svg id="city" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice"></svg><p>They tap.<br>You hear them.</p><small>Map data © OpenStreetMap contributors</small></div>
 <main>
   <img src="/brand/logo.svg" alt="Bin Bole" width="121" height="48">
   <h1>Operator sign-in</h1>
@@ -21,7 +23,12 @@
   </form>
   <a href="/">Back to the home page</a>
 </main>
+<script src="/dashboard/lahore.js"></script>
 <script>
+  const { small, mid, big, route } = LAHORE_ROADS;
+  document.getElementById('city').innerHTML = Object.entries({ small, mid, big, route })
+    .map(([name, path]) => `<path class="${name}" d="${path}"/>`)
+    .join('');
   const $ = (id) => document.getElementById(id);
   // An invite link from the email: #access_token=...&type=invite. Then the operator chooses a password.
   const link = new URLSearchParams(location.hash.slice(1));
