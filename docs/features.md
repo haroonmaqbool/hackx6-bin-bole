@@ -109,6 +109,26 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 
 **Change it:** sign-in is `auth.js` and the page `public/operator/login.html`; what needs it is `STAFF_PAGES` and `STAFF_CALLS` in `server.js`; saving is `db.js`; the table is `db/schema.sql`.
 
+## 19. Questions that fit the call
+
+**What the user sees:** after the first pictures, questions that fit their own emergency. A robbery asks about a weapon and how many robbers; a road crash asks whether fuel is leaking; someone stuck in a fire is asked about smoke in the room. If their emergency was not among the pictures, they are asked what happened, with other pictures to choose from.
+
+**What the operator hears:** every answer, as it comes in. Anything they ask reaches the phone with pictures and answer buttons made for that question, and several things asked in one breath all go out. Nothing is asked twice: an answer already given is told again, also when the operator words the question differently, and a question still on the phone stays there when the operator repeats it.
+
+**Why:** a fixed list can't cover every emergency, and an operator who has to ask twice loses time.
+
+**How it works:**
+
+- **Ready questions** (`QUESTIONS` in `agent/facts.js`) have their own pictures and one fixed Urdu sentence for each answer. Some belong to one emergency only (`ONLY_IN`).
+- **The AI's own questions:** whenever the phone's screen is free and something new is known, Claude reads the call so far and chooses up to three next questions, ready ones or its own (`followUps` in `ai/claude.js`, `FOLLOW_UP_PROMPT` in `ai/prompts.js`). Code checks each one: a single short Urdu question, picture answers with labels of one or two words (`planQuestions`, `cleanQuestion`, `cleanShow` in `agent/call.js`). At most eight unasked-for questions in a call.
+- **What is spoken:** never the AI's reading of an answer. The operator hears the question exactly as the person saw it and the button they pressed (`ANSWERED` in `agent/facts.js`).
+- **Memory:** each answer on a screen of words is kept with its question (`state.answers`). The AI sees the list on every turn and points to an answer by its number (`recall`); code speaks it. Answers given while the phone rang are told in the opening. The operator's card and the crew card show them too.
+- **The operator always comes first:** their question or instruction takes the screen from the AI's question, and the AI then plans again with the new answer.
+
+**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without a Claude key only the ready questions are asked.
+
+**Change it:** how many questions is `MOST_EXTRA` and `MOST_PLANNED` in `agent/call.js`; what a dispatcher asks is the guide at the end of `FOLLOW_UP_PROMPT`.
+
 ## How files are named
 
 - **The name says what is inside**, in lowercase with hyphens: `safety-gate.js`, `picture-questions.js`.
@@ -199,7 +219,8 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 **How it works:**
 
-- The operator's questions come first, then the first things a dispatcher needs (medical and accident calls only, and asked before the call rings). Fire and danger ask nothing on their own: getting out or staying hidden comes first.
+- The operator's questions come first, then the first things a dispatcher needs: what kind of emergency it is (chest pain, a road crash, a robbery and so on) and the signs of life. A medical or accident call asks these before it rings; a danger call rings at once and asks while it rings. A fire asks nothing on its own until the person says they are stuck: getting out comes first.
+- After that the AI chooses what to ask next (section 19).
 - The question on screen never changes until it is answered, so a tap can't land on the wrong one.
 - "Don't know" is always there. After 20 seconds without an answer, the question is skipped.
 

@@ -1,7 +1,7 @@
 // The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LINES, QUESTIONS, answer, composeReply, tap } from '../agent/index.js';
+import { EMERGENCIES, LINES, QUESTIONS, answer, composeReply, fits, tap } from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
 
 const LIES = [
@@ -147,8 +147,10 @@ test('"unconscious?" is asked, never answered without a tap', () => {
 
 test('every question can be asked and answered', () => {
   for (const [slot, values] of Object.entries(QUESTIONS)) {
-    assert.equal(composeReply(callWith(fire), { talk: '', facts: [], ask: slot, slot }).ask, slot);
-    for (const v of values) assert.ok(tap(callWith(fire), slot, v).say.length, `${slot}=${v}`);
+    // Each one in an emergency it fits: "what is burning?" is for a fire, "is the attacker near?" for danger.
+    const emergency_type = EMERGENCIES.find((kind) => fits(slot, kind));
+    assert.equal(composeReply(callWith({ emergency_type }), { talk: '', facts: [], ask: slot, slot }).ask, slot);
+    for (const v of values) assert.ok(tap(callWith({ emergency_type }), slot, v).say.length, `${slot}=${v}`);
   }
 });
 

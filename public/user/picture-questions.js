@@ -11,6 +11,16 @@ const twoPeople = (callerNeedsHelp) => {
   return `<span class="who">${caller}${other}</span>`;
 };
 
+// Several picture answers in two columns: for each value the server allows, an emoji and one or two words.
+const pictures = (shown) => (values) => ({
+  layout: 'grid',
+  answers: values.map((value) => ({
+    value,
+    label: value,
+    picture: `<span class="picture">${shown[value][0]}</span><small lang="ur">${shown[value][1]}</small>`,
+  })),
+});
+
 // Few words, in Urdu: the user may not read, but someone beside them might.
 // choices(values): how to lay out the answers the server allows for this question.
 const PICTURE_QUESTIONS = {
@@ -59,6 +69,65 @@ const PICTURE_QUESTIONS = {
   injured: { text: 'کیا کوئی زخمی ہے؟', picture: 'injured', choices: yesOrNo },
   trapped: { text: 'کیا آپ پھنسے ہوئے ہیں؟', picture: 'trapped', choices: yesOrNo },
   breathing: { text: 'کیا سانس ٹھیک ہے؟', picture: 'lungs', choices: yesOrNo },
+  age_group: {
+    text: 'مریض کون ہے؟',
+    picture: 'people',
+    choices: pictures({ child: ['🧒', 'بچہ'], adult: ['🧑', 'بڑا'], elderly: ['🧓', 'بزرگ'] }),
+  },
+  fire_kind: {
+    text: 'آگ کہاں لگی ہے؟',
+    picture: 'fire',
+    choices: pictures({
+      building: ['🏠', 'گھر یا عمارت'],
+      gas: ['🛢️', 'گیس یا سلنڈر'],
+      electric: ['⚡', 'بجلی'],
+      vehicle: ['🚗', 'گاڑی'],
+      smoke: ['💨', 'صرف دھواں'],
+    }),
+  },
+  medical_kind: {
+    text: 'کیا تکلیف ہے؟',
+    picture: 'medical',
+    choices: pictures({
+      chest: ['💔', 'سینے میں درد'],
+      collapse: ['😵', 'گر گئے'],
+      seizure: ['🥴', 'دورہ یا جھٹکے'],
+      birth: ['🤰', 'بچے کی پیدائش'],
+      poison: ['☠️', 'زہریلی چیز'],
+      burn: ['🔥', 'جل گئے'],
+    }),
+  },
+  accident_kind: {
+    text: 'کیسا حادثہ ہے؟',
+    picture: 'accident',
+    choices: pictures({
+      road: ['🚗', 'سڑک کا حادثہ'],
+      fall: ['🧗', 'اونچائی سے گرے'],
+      drowning: ['🌊', 'پانی میں ڈوبے'],
+      shock: ['⚡', 'کرنٹ لگا'],
+      collapse: ['🏚️', 'چھت یا عمارت گری'],
+      machine: ['⚙️', 'مشین'],
+    }),
+  },
+  danger_kind: {
+    text: 'کیا خطرہ ہے؟',
+    picture: 'violence',
+    choices: pictures({
+      harassment: ['👀', 'پیچھا یا ہراسانی'],
+      robbery: ['💰', 'ڈکیتی یا چوری'],
+      home: ['🏠', 'گھر میں مار پیٹ'],
+      attack: ['👊', 'حملہ'],
+      kidnap: ['🚐', 'اغوا'],
+      breakin: ['🚪', 'گھر میں گھس آیا'],
+    }),
+  },
+  attacker_near: { text: 'کیا وہ شخص ابھی قریب ہے؟', picture: 'violence', choices: yesOrNo },
+  weapon: {
+    text: 'کیا اس کے پاس ہتھیار ہے؟',
+    picture: 'shield',
+    choices: pictures({ none: ['🚫', 'نہیں'], knife: ['🔪', 'چاقو'], gun: ['🔫', 'بندوق'], other: ['🏏', 'کچھ اور'] }),
+  },
+  safe_place: { text: 'کیا آپ محفوظ جگہ پر ہیں؟', picture: 'door', choices: yesOrNo },
 };
 
 function button({ className = '', label, html, onClick }) {

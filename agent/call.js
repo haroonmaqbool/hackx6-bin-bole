@@ -1,15 +1,33 @@
 // One emergency call: what is known, what is being asked, and what to tell the operator next.
 // Plain functions over one state object, with no AI and no network.
-import { EMERGENCIES, LINES, QUESTIONS, REPLIED, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
+import {
+  ANSWERED,
+  EMERGENCIES,
+  LINES,
+  PRESSED,
+  QUESTIONS,
+  REPLIED,
+  UPDATE,
+  URGENT,
+  factLine,
+  fits,
+  isUrgent,
+} from './facts.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
-// What a dispatcher asks first, so the app asks it while the phone is still ringing.
-// Nothing for fire or violence: getting out or staying hidden comes before answering pictures.
+// What a dispatcher asks first: what kind it is, then the signs of life. The call is placed once these
+// are answered (readyToCall). Nothing for fire: getting out comes before answering pictures.
 const FIRST_QUESTIONS = {
-  medical: ['patient', 'conscious', 'breathing', 'bleeding'],
-  accident: ['people_count', 'conscious', 'bleeding', 'trapped'],
+  medical: ['medical_kind', 'patient', 'conscious', 'breathing', 'bleeding'],
+  accident: ['accident_kind', 'people_count', 'conscious', 'bleeding', 'trapped'],
 };
+// Asked too, but the call never waits for them: someone in danger is put through at once.
+const NEXT_QUESTIONS = {
+  violence: ['danger_kind', 'attacker_near'],
+};
+const MOST_PLANNED = 3; // more questions than this is a burden in an emergency
+const MOST_EXTRA = 8; // questions nobody asked for, in one call: the AI's own, and the ready ones it chose
 
 export const newState = () => ({
   status: 'idle', // idle, preparing (the user answers the first pictures), ringing, active, approved or rejected
@@ -22,6 +40,12 @@ export const newState = () => ({
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
   photoAsks: [], // slots worth asking about after seeing the photo
+  plan: [], // slots the AI chose to ask next for this kind of emergency (planQuestions)
+  own: [], // questions the AI wrote itself, waiting for a free screen: { question, icons, answers, options }
+  asked: [], // the AI's own questions that have been on the screen, so none is put there twice
+  answers: [], // what was answered on a screen of words: { question, answer, line }. Never asked again.
+  plannedWith: -1, // how much was known when the AI last planned (learned)
+  extra: 0, // questions the AI has planned without being asked (MOST_EXTRA)
   log: [], // the call as text: { who, text }
   contact: 'here', // here, quiet (questions go unanswered and the phone is not touched) or lost (the phone is gone)
   missed: 0, // questions in a row that ran out of time, with no touch in between
@@ -43,9 +67,44 @@ export function nextQuestion(state) {
   const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
   if (state.pending && open(state.pending)) return;
-  const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[state.facts.emergency_type] ?? [])];
+  const kind = state.facts.emergency_type;
+  const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? []), ...state.plan];
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
+  showOwn(state);
 }
+
+// Someone getting out of a fire should not be reading questions nobody asked. Once they are stuck, or in any
+// other emergency, the AI may ask more.
+const mayAskMore = ({ status, facts }) =>
+  ['preparing', 'ringing', 'active', 'approved'].includes(status) &&
+  (facts.emergency_type !== 'fire' || facts.trapped === 'yes');
+
+// The AI's own question goes on the screen only when nothing else is there: the operator's words and the
+// set pictures always come first.
+function showOwn(state) {
+  if (state.pending || (state.message && !state.message.read) || !mayAskMore(state)) return;
+  const next = state.own.shift();
+  if (!next) return;
+  const { question, ...show } = next;
+  state.asked.push(question);
+  state.message = { lines: [question], read: false, ...show, from: 'ai' };
+}
+
+// How many more questions the AI may put on the phone without being asked.
+export const questionsLeft = (state) => MOST_EXTRA - state.extra;
+// How much is known and has been tried. The AI plans again only when this has grown.
+export const learned = (state) =>
+  Object.keys(state.facts).length + state.answers.length + state.skipped.length + state.asked.length;
+// Is it time for the AI to think of what to ask next? Only when the screen is free, the person is
+// answering, and something has been learned since it last planned.
+export const wantsPlan = (state) =>
+  mayAskMore(state) &&
+  !state.pending &&
+  !state.own.length &&
+  !(state.message && !state.message.read) &&
+  state.missed === 0 &&
+  questionsLeft(state) > 0 &&
+  learned(state) !== state.plannedWith;
 
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
@@ -86,6 +145,7 @@ export function openingFacts(state) {
     ...(kind === 'violence' ? [LINES.doNotCall] : []),
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
+    ...state.answers.map((a) => a.line), // answered while the phone rang: nothing they tapped goes unsaid
     ...(state.photo ? [LINES.photo] : []),
     ...phoneNotes(state),
     LINES.plea,
@@ -124,6 +184,7 @@ export function situation(state) {
   return [
     LINES.intro,
     ...sentences,
+    ...state.answers.map((a) => a.line),
     ...(kind === 'violence' ? [LINES.doNotCall] : []),
     locationLine(state),
     ...(state.photo ? [LINES.photo] : []),
@@ -137,9 +198,43 @@ export function situation(state) {
 export const PREPARE_MS = 30000;
 export const readyToCall = (state, waited) =>
   state.status === 'preparing' &&
-  (!state.pending ||
+  (!FIRST_QUESTIONS[state.facts.emergency_type]?.includes(state.pending) ||
     waited >= PREPARE_MS ||
     Object.entries(state.facts).some(([slot, value]) => isUrgent(slot, value)));
+
+// The AI read the call so far and chose what to ask next: ready picture questions by name, whose answers
+// are fixed sentences, and questions of its own, whose answers are told as the button that was pressed.
+// Its newest plan replaces the last one. Nothing already asked or answered is asked again.
+export function planQuestions(state, slots, own = []) {
+  const kind = state.facts.emergency_type;
+  const usable = (Array.isArray(slots) ? slots : []).filter(
+    (slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot),
+  );
+  state.plan = [...new Set(usable)].slice(0, Math.min(MOST_PLANNED, questionsLeft(state)));
+  const seen = new Set([...state.asked, ...state.answers.map((a) => a.question)]);
+  state.own = [];
+  for (const q of Array.isArray(own) ? own : []) {
+    const question = cleanQuestion(q?.question);
+    if (!question || seen.has(question) || state.plan.length + state.own.length >= questionsLeft(state)) continue;
+    seen.add(question);
+    state.own.push({ question, ...cleanShow(q, true) });
+  }
+  state.extra += state.plan.length + state.own.length;
+  nextQuestion(state);
+}
+
+// The AI's own question: one short question in Urdu and nothing else. It is shown to the person and quoted
+// to the operator with their answer, so it may not carry a statement, advice or a second sentence.
+function cleanQuestion(text) {
+  if (typeof text !== 'string') return null;
+  const question = text
+    .trim()
+    .replace(/[?؟]+$/, '')
+    .trim();
+  if (question.length < 4 || question.length > 70) return null;
+  if (!/[\u0600-\u06ff]/.test(question) || /[۔.!?؟\n:؛]/.test(question)) return null;
+  return `${question}؟`;
+}
 
 // The operator wants the user to know or do something: "tell them to come outside". The user reads the
 // operator's own words, never the AI's version of them. Lines not read yet stay on the screen.
@@ -148,7 +243,20 @@ const MOST_LINES = 3;
 export function passOn(state, text, { icons = [], answers = null, options = [] } = {}) {
   const line = text.trim();
   if (!line) return;
-  const open = state.message && !state.message.read ? state.message : null;
+  let open = state.message && !state.message.read ? state.message : null;
+  if (open?.from === 'ai') {
+    // The operator's words come before the AI's own question, which goes back to wait for a free screen.
+    const { lines, icons: pictures, answers: buttons, options: choices } = open;
+    state.own.unshift({ question: lines[0], icons: pictures, answers: buttons, options: choices });
+    state.asked.pop();
+    open = null;
+  }
+  if (answers) {
+    // The operator has asked something new, so what the AI meant to ask next is out of date: one of its
+    // questions may be this very one. It plans again once this is answered (wantsPlan).
+    state.extra -= state.own.length;
+    state.own = [];
+  }
   const waiting = open?.answers ? open.lines.at(-1) : null; // a question the user has not answered yet
   const unread = open ? open.lines.slice(0, waiting ? -1 : undefined) : []; // instructions not read yet
   if (answers) {
@@ -176,37 +284,52 @@ const isLabel = (s) =>
   s.trim().length <= 24 &&
   !/[۔؟!?.\n]/.test(s) &&
   !TELLS.test(s.trim());
+const MOST_OPTIONS = 6; // two columns of three still fit a small phone
 export function cleanShow(show, isQuestion) {
   const icons = (Array.isArray(show?.icons) ? show.icons : []).filter(isPicture).slice(0, 3);
   if (!isQuestion) return { icons };
   const options = (Array.isArray(show?.options) ? show.options : [])
     .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
-    .slice(0, 4)
+    .slice(0, MOST_OPTIONS)
     .map(({ icon, label }) => ({ icon, label: label.trim() }));
   if (show?.answers === 'choice' && options.length > 1) return { icons, answers: 'choice', options };
   return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
 }
 
-// The user tapped an answer under the operator's question (null: they don't know).
-// Returns what to tell the operator: which button was pressed.
+// The user tapped an answer under a question in words (null: they don't know).
+// Returns what to tell the operator: which button was pressed. The answer is remembered with its question.
 export function reply(state, value) {
   const message = state.message;
   if (!message?.answers || message.read) return [];
-  let line = LINES.noAnswer;
+  const mine = message.from === 'ai'; // nobody is waiting to hear about a question the AI asked by itself
+  let say = mine ? [] : [LINES.noAnswer];
   if (value != null) {
-    if (message.answers === 'yes_no') line = { yes: REPLIED.yes, no: REPLIED.no }[value];
-    else if (message.answers === 'number') line = REPLIED.number[value];
-    else line = message.options[value] && REPLIED.choice(message.options[value].label);
-    if (!line) throw new Error('bad reply');
+    let pressed, line;
+    if (message.answers === 'yes_no') [pressed, line] = [PRESSED[value], REPLIED[value]];
+    else if (message.answers === 'number') [pressed, line] = [PRESSED.number[value], REPLIED.number[value]];
+    else if (message.options[value]) {
+      pressed = message.options[value].label;
+      line = REPLIED.choice(pressed);
+    }
+    if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Error('bad reply');
+    const told = ANSWERED(message.lines.at(-1), pressed);
+    state.answers.push({ question: message.lines.at(-1), answer: pressed, line: told });
+    say = mine ? [UPDATE, told] : [line];
   }
   Object.assign(message, { read: true, answer: value });
-  return onTheLine(state) ? [line] : [];
+  nextQuestion(state);
+  return onTheLine(state) ? say : [];
 }
+
+// What the person already answered on a screen of words, by its number in state.answers (from 1).
+export const recalled = (state, numbers) =>
+  [...new Set(Array.isArray(numbers) ? numbers : [])].map((n) => state.answers[n - 1]?.line).filter(Boolean);
 
 // The user tapped the tick under the message. Returns what to tell the operator.
 export function readMessage(state) {
   if (!state.message || state.message.read || state.message.answers) return [];
   state.message.read = true;
+  nextQuestion(state);
   return onTheLine(state) ? [LINES.messageRead] : [];
 }
 
@@ -224,7 +347,7 @@ export function answer(state, slot) {
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
-  if (Object.hasOwn(QUESTIONS, slot)) {
+  if (fits(slot, state.facts.emergency_type)) {
     askUser(state, slot);
     return { say: [LINES.wait], ask: slot };
   }

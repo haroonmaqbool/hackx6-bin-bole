@@ -27,6 +27,61 @@ const FACTS = {
   people_count: { label: 'People', words: { 4: '4 or more' } },
   injured: { label: 'Injured', words: YES_NO },
   trapped: { label: 'Trapped', words: YES_NO },
+  age_group: { label: 'Age', words: { child: 'Child', adult: 'Adult', elderly: 'Elderly' } },
+  fire_kind: {
+    only: 'fire',
+    label: 'Burning',
+    words: {
+      building: 'House or building',
+      gas: 'Gas or cylinder',
+      electric: 'Electrical',
+      vehicle: 'Vehicle',
+      smoke: 'Smoke only',
+    },
+  },
+  medical_kind: {
+    only: 'medical',
+    label: 'Problem',
+    words: {
+      chest: 'Chest pain',
+      collapse: 'Collapsed',
+      seizure: 'Seizure',
+      birth: 'Childbirth',
+      poison: 'Poisoning',
+      burn: 'Burn',
+    },
+  },
+  accident_kind: {
+    only: 'accident',
+    label: 'Accident',
+    words: {
+      road: 'Road crash',
+      fall: 'Fall from height',
+      drowning: 'Drowning',
+      shock: 'Electric shock',
+      collapse: 'Building collapse',
+      machine: 'Machine',
+    },
+  },
+  danger_kind: {
+    only: 'violence',
+    label: 'Danger',
+    words: {
+      harassment: 'Harassment or being followed',
+      robbery: 'Robbery or theft',
+      home: 'Violence at home',
+      attack: 'Attack',
+      kidnap: 'Kidnapping attempt',
+      breakin: 'Break-in',
+    },
+  },
+  attacker_near: { only: 'violence', label: 'Attacker near', words: YES_NO, urgent: 'yes' },
+  weapon: {
+    only: 'violence',
+    label: 'Weapon',
+    words: { none: 'None seen', knife: 'Knife', gun: 'Gun', other: 'Other' },
+  },
+  safe_place: { only: 'violence', label: 'In a safe place', words: YES_NO },
 };
 
 // --- Talking to the AI -----------------------------------------------------
@@ -232,8 +287,14 @@ function renderIncident(call) {
   $('doNotCall').hidden = kind !== 'violence';
   // What is known or being asked gets a cell. The rest is one quiet line, so the facts stand out.
   const showing = (slot) => call.facts[slot] !== undefined || call.asks.includes(slot) || call.pending === slot;
-  const slots = Object.keys(FACTS);
+  // only: a question for one kind of emergency, as ONLY_IN in agent/facts.js.
+  const slots = Object.keys(FACTS).filter((slot) => !FACTS[slot].only || FACTS[slot].only === kind);
   const cells = slots.filter(showing).map((slot) => factCell(call, slot));
+  // What they answered on a screen of words: the question as they saw it, and the button they pressed.
+  for (const { question, answer } of call.answers ?? [])
+    cells.push(
+      `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd></div>`,
+    );
   if (call.status !== 'idle') cells.push(locationCell(call));
   const before = new Set([...$('card').children].map((cell) => cell.textContent));
   if (put($('card'), cells.join('')))
@@ -260,7 +321,8 @@ function renderTheirScreen({ status, screen, message }) {
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? `${message.icons.join(' ')} ` : '';
   put($('theirScreen'), escapeHtml(unread ? pictures + message.lines.join(' / ') : screen), { y: 4 });
-  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
+  const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
+  const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
   $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
   $('theySee').classList.toggle('unread', unread);
 }

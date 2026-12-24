@@ -1,6 +1,6 @@
 // The call on one screen for the crew that is sent: what the user confirmed, what they could not answer,
 // and what nobody asked. Built by code from the taps, so it holds nothing the AI said.
-import { isUrgent } from './facts.js';
+import { fits, isUrgent } from './facts.js';
 
 const KINDS = {
   fire: 'Fire',
@@ -19,6 +19,53 @@ const FACTS = {
   injured: { label: 'Injured', words: YES_NO },
   trapped: { label: 'Trapped', words: YES_NO },
   floor: { label: 'Floor', words: { 0: 'Ground', 6: '6 or above' } },
+  age_group: { label: 'Age', words: { child: 'Child', adult: 'Adult', elderly: 'Elderly' } },
+  fire_kind: {
+    label: 'Burning',
+    words: {
+      building: 'House or building',
+      gas: 'Gas or cylinder',
+      electric: 'Electrical',
+      vehicle: 'Vehicle',
+      smoke: 'Smoke only',
+    },
+  },
+  medical_kind: {
+    label: 'Problem',
+    words: {
+      chest: 'Chest pain',
+      collapse: 'Collapsed',
+      seizure: 'Seizure',
+      birth: 'Childbirth',
+      poison: 'Poisoning',
+      burn: 'Burn',
+    },
+  },
+  accident_kind: {
+    label: 'Accident',
+    words: {
+      road: 'Road crash',
+      fall: 'Fall from height',
+      drowning: 'Drowning',
+      shock: 'Electric shock',
+      collapse: 'Building collapse',
+      machine: 'Machine',
+    },
+  },
+  danger_kind: {
+    label: 'Danger',
+    words: {
+      harassment: 'Harassment or being followed',
+      robbery: 'Robbery or theft',
+      home: 'Violence at home',
+      attack: 'Attack',
+      kidnap: 'Kidnapping attempt',
+      breakin: 'Break-in',
+    },
+  },
+  attacker_near: { label: 'Attacker near', words: YES_NO },
+  weapon: { label: 'Weapon', words: { none: 'None seen', knife: 'Knife', gun: 'Gun', other: 'Other' } },
+  safe_place: { label: 'In a safe place', words: YES_NO },
 };
 const CONTACT = {
   quiet: 'The caller has stopped answering and is not touching the phone.',
@@ -27,7 +74,7 @@ const CONTACT = {
 
 export function handover(state, now) {
   const kind = state.facts.emergency_type;
-  const slots = Object.keys(FACTS);
+  const slots = Object.keys(FACTS).filter((slot) => fits(slot, kind)); // a fire has no attacker to ask about
   const known = (slot) => Object.hasOwn(state.facts, slot);
   const confirmed = slots
     .filter(known)
@@ -35,7 +82,9 @@ export function handover(state, now) {
       const value = state.facts[slot];
       return { label: FACTS[slot].label, value: FACTS[slot].words[value] ?? value, urgent: isUrgent(slot, value) };
     })
-    .sort((a, b) => b.urgent - a.urgent); // what can kill first
+    .sort((a, b) => b.urgent - a.urgent) // what can kill first
+    // Then what they answered on a screen of words: the question as they saw it, and the button they pressed.
+    .concat(state.answers.map(({ question, answer }) => ({ label: question, value: answer, urgent: false })));
   const skipped = slots.filter((slot) => !known(slot) && state.skipped.includes(slot));
   return {
     id: state.id?.slice(0, 8) ?? null,

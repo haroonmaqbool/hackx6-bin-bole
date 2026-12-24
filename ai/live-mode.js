@@ -19,7 +19,9 @@ function geminiPlan(state, event) {
         slot: { type: 'STRING', enum: SLOTS, description: 'what the operator asked about' },
         facts: { type: 'ARRAY', items: { type: 'STRING', enum: [...Object.keys(state.facts), 'location'] } },
         talk: { type: 'STRING' },
-        ask: { type: 'STRING', enum: ['none', ...Object.keys(QUESTIONS)] },
+        ask: { type: 'ARRAY', items: { type: 'STRING', enum: Object.keys(QUESTIONS) } },
+        recall: { type: 'ARRAY', items: { type: 'INTEGER' } },
+        repeat: { type: 'BOOLEAN' },
         show: {
           type: 'OBJECT',
           properties: {
@@ -33,7 +35,9 @@ function geminiPlan(state, event) {
         },
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
-      ...(event.audio && { propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'show'] }),
+      ...(event.audio && {
+        propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'recall', 'repeat', 'show'],
+      }),
     },
   });
 }
@@ -49,10 +53,13 @@ function plan(state, event) {
   const backup = new Promise((start) => {
     first.catch(start);
     setTimeout(start, HEDGE_MS);
-  }).then(() => {
-    if (answered) throw new Error('not needed');
-    return geminiPlan(state, event);
-  });
+  })
+    .then(() => {
+      if (answered) throw new Error('not needed');
+      return geminiPlan(state, event);
+    })
+    // "I can't ask that" is the one answer worth waiting for Claude to confirm: it knows the phone's screens best.
+    .then((out) => (out.slot === 'other' ? first.catch(() => out) : out));
   return Promise.any([first, backup]);
 }
 
@@ -71,7 +78,9 @@ export async function think(state, event) {
     slot: toSlot(out.slot),
     facts: out.facts ?? [],
     talk: out.talk?.trim() ?? '',
-    ask: out.ask === 'none' ? null : out.ask,
+    ask: [out.ask ?? []].flat().filter((slot) => slot && slot !== 'none'),
+    recall: out.recall ?? [],
+    repeat: out.repeat === true,
     show: out.show,
   };
 }

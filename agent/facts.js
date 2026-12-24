@@ -13,7 +13,29 @@ export const QUESTIONS = {
   injured: ['yes', 'no'],
   trapped: ['yes', 'no'],
   breathing: ['yes', 'no'],
+  age_group: ['child', 'adult', 'elderly'], // of the person who needs help: never an exact age
+  // What kind it is, so the right help is sent. One for each emergency.
+  fire_kind: ['building', 'gas', 'electric', 'vehicle', 'smoke'],
+  medical_kind: ['chest', 'collapse', 'seizure', 'birth', 'poison', 'burn'],
+  accident_kind: ['road', 'fall', 'drowning', 'shock', 'collapse', 'machine'],
+  danger_kind: ['harassment', 'robbery', 'home', 'attack', 'kidnap', 'breakin'],
+  // Danger from a person: what the police ask before they go in.
+  attacker_near: ['yes', 'no'],
+  weapon: ['none', 'knife', 'gun', 'other'],
+  safe_place: ['yes', 'no'],
 };
+
+// Questions that only make sense in one emergency. The rest fit any call.
+const ONLY_IN = {
+  fire_kind: 'fire',
+  medical_kind: 'medical',
+  accident_kind: 'accident',
+  danger_kind: 'violence',
+  attacker_near: 'violence',
+  weapon: 'violence',
+  safe_place: 'violence',
+};
+export const fits = (slot, kind) => Object.hasOwn(QUESTIONS, slot) && (!ONLY_IN[slot] || ONLY_IN[slot] === kind);
 
 // Every kind of operator question the AI may sort a question into. Anything unexpected counts as 'other'.
 export const SLOTS = [
@@ -42,7 +64,7 @@ export const LINES = {
   wait: 'ایک لمحہ ساتھ رہیے، میں ان سے تصویر کے ذریعے پوچھ رہا ہوں۔',
   noAnswer: 'وہ ابھی اس سوال کا جواب نہیں دے سکے۔ براہ کرم ان کے ساتھ رہیے۔',
   other:
-    'معذرت، یہ سوال میں ان سے نہیں پوچھ سکتا۔ میں منزل، لوگوں کی تعداد، ہوش، سانس، خون بہنے، زخمی اور پھنسے ہونے کے بارے میں پوچھ سکتا ہوں۔',
+    'معذرت، یہ سوال تصویروں کے ذریعے نہیں پوچھا جا سکتا۔ براہ کرم ایسا سوال پوچھیے جس کا جواب وہ تصویر چن کر دے سکیں۔',
   thanks: 'آپ کا بہت بہت شکریہ۔ ہم لائن پر آپ کے ساتھ ہیں۔', // the operator told us something
   onScreen: 'آپ کی بات ان کے فون پر لکھ دی گئی ہے۔ جیسے ہی وہ دیکھیں گے، میں آپ کو بتاؤں گا۔', // an instruction for the user
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
@@ -60,12 +82,19 @@ export const LINES = {
 };
 // The answer to a question the AI drew pictures for. The operator hears which button was pressed,
 // never the AI's reading of it.
+const COUNTED = ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'];
 export const REPLIED = {
   yes: 'آپ کے اس سوال پر انہوں نے ہاں کا نشان دبایا ہے۔',
   no: 'آپ کے اس سوال پر انہوں نے نہیں کا نشان دبایا ہے۔',
-  number: ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'].map((n) => `آپ کے اس سوال پر انہوں نے ${n} کا نشان دبایا ہے۔`),
+  number: COUNTED.map((n) => `آپ کے اس سوال پر انہوں نے ${n} کا نشان دبایا ہے۔`),
   choice: (label) => `آپ کے اس سوال پر انہوں نے یہ تصویر چنی ہے: ${label}۔`,
 };
+// The button itself, in a word: for telling an answer together with its question (ANSWERED).
+export const PRESSED = { yes: 'ہاں', no: 'نہیں', number: COUNTED };
+// A question that was on the phone in words, told with its answer when the operator has not just asked it:
+// the AI's own question, or an answer the operator is asking about again. The question is quoted as it was
+// shown, so the operator hears exactly what the person answered.
+export const ANSWERED = (question, answer) => `ان سے پوچھا گیا: ${question} ان کا جواب: ${answer}۔`;
 
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ابھی پتا چلا ہے۔';
@@ -99,6 +128,46 @@ export const FACT = {
   patient: { me: 'مدد اسی شخص کو چاہیے جو یہ تصویریں دبا رہا ہے۔', other: 'مدد کسی اور شخص کو چاہیے۔' },
   conscious: { yes: 'متاثرہ شخص ہوش میں ہے۔', no: 'متاثرہ شخص بے ہوش ہے۔' },
   bleeding: { yes: 'خون بہت زیادہ بہہ رہا ہے۔', no: 'خون زیادہ نہیں بہہ رہا۔' },
+  age_group: { child: 'متاثرہ شخص بچہ ہے۔', adult: 'متاثرہ شخص بالغ ہے۔', elderly: 'متاثرہ شخص بزرگ ہے۔' },
+  fire_kind: {
+    building: 'آگ گھر یا عمارت میں لگی ہے۔',
+    gas: 'آگ گیس یا سلنڈر کی ہے۔',
+    electric: 'آگ بجلی سے لگی ہے۔',
+    vehicle: 'آگ گاڑی میں لگی ہے۔',
+    smoke: 'انہیں صرف دھواں نظر آ رہا ہے۔',
+  },
+  medical_kind: {
+    chest: 'سینے میں درد ہے۔',
+    collapse: 'متاثرہ شخص اچانک گر گیا ہے۔',
+    seizure: 'متاثرہ شخص کو دورہ پڑا ہے۔',
+    birth: 'بچے کی پیدائش کا وقت ہے۔',
+    poison: 'متاثرہ شخص نے کوئی زہریلی چیز کھا یا پی لی ہے۔',
+    burn: 'متاثرہ شخص جل گیا ہے۔',
+  },
+  accident_kind: {
+    road: 'سڑک پر گاڑی کا حادثہ ہوا ہے۔',
+    fall: 'کوئی اونچائی سے گرا ہے۔',
+    drowning: 'کوئی پانی میں ڈوبا ہے۔',
+    shock: 'کسی کو بجلی کا کرنٹ لگا ہے۔',
+    collapse: 'چھت یا عمارت گر گئی ہے۔',
+    machine: 'مشین سے حادثہ ہوا ہے۔',
+  },
+  danger_kind: {
+    harassment: 'کوئی انہیں ہراساں کر رہا ہے یا ان کا پیچھا کر رہا ہے۔',
+    robbery: 'ڈکیتی یا چوری ہو رہی ہے۔',
+    home: 'گھر کے اندر مار پیٹ ہو رہی ہے۔',
+    attack: 'کسی نے ان پر حملہ کیا ہے۔',
+    kidnap: 'اغوا کی کوشش ہو رہی ہے۔',
+    breakin: 'کوئی زبردستی گھر میں گھس آیا ہے۔',
+  },
+  attacker_near: { yes: 'خطرے والا شخص ابھی ان کے قریب ہے۔', no: 'خطرے والا شخص ابھی ان کے قریب نہیں ہے۔' },
+  weapon: {
+    none: 'انہیں اس شخص کے پاس کوئی ہتھیار نظر نہیں آیا۔',
+    knife: 'اس شخص کے پاس چاقو ہے۔',
+    gun: 'اس شخص کے پاس بندوق ہے۔',
+    other: 'اس شخص کے پاس کوئی اور ہتھیار ہے۔',
+  },
+  safe_place: { yes: 'وہ اس وقت محفوظ جگہ پر ہیں۔', no: 'وہ اس وقت محفوظ جگہ پر نہیں ہیں۔' },
 };
 
 // A fact sentence exists only for a slot and value from the lists above.
@@ -109,5 +178,5 @@ export function factLine(slot, value) {
 }
 
 // Signs that can kill in minutes: they interrupt, and come first in the opening.
-const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes' };
+const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes', attacker_near: 'yes' };
 export const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
