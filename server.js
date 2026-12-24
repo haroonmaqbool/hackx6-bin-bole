@@ -160,6 +160,11 @@ const publish = () => {
   for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
 };
 
+// The clips of a call are made at the same time but heard in the order they were said: a slow old line must
+// never come after the news that replaced it. An urgent line does not wait: it cuts off what was not heard yet,
+// as it does on the desk. Two urgent lines are both heard.
+const voices = new WeakMap(); // by call: { last, cuts, urgent }
+
 // Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
 async function speak(call, lines, urgent = false) {
   if (call !== state) return;
@@ -175,13 +180,29 @@ async function speak(call, lines, urgent = false) {
     else retell.line.interrupt(text);
     return publish();
   }
-  for (const text of lines) {
-    state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
-    const audio = await tts(text, voice);
-    if (state !== call) return;
-    for (const [client, phone] of clients)
-      if (phone === null || callOf(phone) === call) sendTo(client, 'say', { text, audio, urgent });
-    urgent = false; // only the first line cuts off what is playing
+  if (!voices.has(call)) voices.set(call, { last: Promise.resolve(), cuts: 0, urgent: 0 });
+  const said = voices.get(call);
+  const cutsIn = urgent;
+  if (said.urgent) urgent = false; // another urgent line is still being made: this one follows it
+  const before = urgent ? null : said.last;
+  if (urgent) said.cuts += 1;
+  const { cuts } = said;
+  let heard;
+  said.last = new Promise((done) => (heard = done));
+  if (cutsIn) said.urgent += 1;
+  try {
+    for (const text of lines) {
+      state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
+      const audio = await tts(text, voice);
+      await before;
+      if (state !== call || said.cuts !== cuts) return;
+      for (const [client, phone] of clients)
+        if (phone === null || callOf(phone) === call) sendTo(client, 'say', { text, audio, urgent });
+      urgent = false; // only the first line cuts off what is playing
+    }
+  } finally {
+    if (cutsIn) said.urgent -= 1;
+    heard();
   }
   publish();
 }
@@ -223,6 +244,7 @@ function armReplyTimer(call) {
     agent.missed(call);
     const say = agent.reply(call, null);
     call.log.push({ who: 'user', text: 'answer: none in time' });
+    armWaitTimer(call); // the picture question behind it can be seen now
     publish();
     if (say.length) await speak(call, say);
     await tellContact(call);
@@ -231,11 +253,17 @@ function armReplyTimer(call) {
 }
 
 // If the user never answers, say so instead of leaving the operator hanging.
+// A question behind a message cannot be seen, so it is not counted as unanswered. Its time starts again when the
+// message is gone. If that message is an instruction nobody ticks, the operator still hears there is no answer.
 function armWaitTimer(call) {
   clearTimeout(waitTimers.get(call));
   const slot = call.pending;
   if (!slot || hasEnded(call)) return;
-  const ask = () => call.pending === slot && skipQuestion(call, true);
+  const ask = () => {
+    if (call.pending !== slot) return;
+    if (!call.message || call.message.read) return skipQuestion(call, true);
+    if (!call.message.answers && call.asks.includes(slot)) return speak(call, [agent.LINES.noAnswer]);
+  };
   waitTimers.set(call, setTimeout(ask, agent.answerWait(call)));
 }
 
@@ -373,7 +401,7 @@ const MOST_LOOKS = 20; // per call, to protect the free quota
 const looks = new WeakMap();
 let looking = false;
 async function lookForProblems(call, jpeg) {
-  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
+  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw new agent.Refused('Not a JPEG photo');
   const used = looks.get(call) ?? 0;
   if (looking || used >= MOST_LOOKS || !agent.mayPhotograph(call)) return [];
   looks.set(call, used + 1);
@@ -412,11 +440,11 @@ async function dispatchHelp() {
 
 // The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question.
 async function receivePhoto(call, jpeg, flag) {
-  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw Error('Not a JPEG photo');
+  if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw new agent.Refused('Not a JPEG photo');
   const say = agent.addPhoto(call, {
     id: randomUUID(),
-    x: Number(flag.get('x') ?? NaN),
-    y: Number(flag.get('y') ?? NaN),
+    x: Number(flag.get('x') || NaN), // '' is no place, and Number('') is 0
+    y: Number(flag.get('y') || NaN),
     marks: readMarks(flag.get('marks')),
     region: readMarks(flag.get('region')),
     sees: flag.get('sees'),
@@ -461,10 +489,12 @@ async function retellTurn(line, id, run) {
   line.respond(id, turn.join(' '));
 }
 
+const LONGEST_WORDS = 2000; // letters in one typed question: it is shown on the phone and sent to the AI
+
 // Each route gets the body, then the call of the phone that sent it. The operator's routes use the call on the desk.
 const routes = {
   'POST /start': ({ emergency_type, scanning, ...location }, _, phone) => {
-    if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
+    if (!agent.EMERGENCIES.includes(emergency_type)) throw new agent.Refused('Unknown emergency');
     if (calls.has(phone)) return publish(); // pressed twice: the call it has goes on
     const call = agent.newState();
     Object.assign(call, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
@@ -496,16 +526,16 @@ const routes = {
   },
   // A caller can mark other people without changing the dispatch location.
   'POST /flag': ({ session, id, remove, lat, lng }, call) => {
-    if (!session || call.id !== session || call.status === 'rejected') throw Error('Session closed');
+    if (!session || call.id !== session || call.status === 'rejected') throw new agent.Refused('Session closed');
     const flag = call.flags.find((f) => f.id === id);
-    if (id != null && !flag) throw Error('Flag no longer exists');
+    if (id != null && !flag) throw new agent.Refused('Flag no longer exists');
     if (remove) {
-      if (!flag) throw Error('Select a flag');
+      if (!flag) throw new agent.Refused('Select a flag');
       call.flags = call.flags.filter((f) => f !== flag);
     } else {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
-        throw Error('Invalid point');
-      if (!flag && call.flags.length >= 20) throw Error('Flag limit reached');
+        throw new agent.Refused('Invalid point');
+      if (!flag && call.flags.length >= 20) throw new agent.Refused('Flag limit reached');
       if (flag) Object.assign(flag, { lat, lng });
       else call.flags.push({ id: call.nextFlag++, lat, lng });
     }
@@ -516,12 +546,12 @@ const routes = {
     publish();
   },
   'POST /location': async (location, call) => {
-    if (location.session && location.session !== call.id) throw Error('Session closed');
+    if (location.session && location.session !== call.id) throw new agent.Refused('Session closed');
     if (call.status === 'idle') return;
     const say = agent.setLocation(call, location);
     if (location.confirmed) agent.touched(call); // a pin set by hand; GPS alone is not a touch
     if (location.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
-    if (say.length) call.help = null; // the place moved: find a new way there
+    if (agent.helpIsOff(call)) call.help = null; // the place moved, by a pin or a better GPS fix: find a new way there
     dispatchHelp();
     publish(); // the map moves at once; the voice follows
     if (say.length) await speak(call, say);
@@ -562,28 +592,36 @@ const routes = {
     publish();
     if (say.length) await speak(call, say);
   },
-  'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
-  'POST /decision': ({ approve }) => {
-    if (!agent.canDecide(state)) return;
+  'POST /ask': ({ text = '' }) => {
+    if (typeof text !== 'string') throw new agent.Refused('No words');
+    if (text.length > LONGEST_WORDS) throw new agent.Refused('Too long. Ask one thing at a time.');
+    return handleQuestion({ text: text.trim() });
+  },
+  // id: the call the operator was looking at, so a late press cannot decide the next one.
+  'POST /decision': ({ approve, id }) => {
+    if (typeof approve !== 'boolean') throw new agent.Refused('Approve or reject?');
+    if (!agent.canDecide(state) || (id && id !== state.id)) return;
     state.status = approve ? 'approved' : 'rejected';
     if (!approve) state.help = null;
     dispatchHelp();
     publish();
   },
-  // The user has seen the operator's message.
-  'POST /read': async (_, call) => {
+  // The user has seen the operator's message. lines: what was on their screen.
+  'POST /read': async ({ lines }, call) => {
     if (!call.message || call.message.read) return;
-    const say = agent.readMessage(call);
+    const say = agent.readMessage(call, lines);
+    if (!call.message.read) return publish(); // more arrived meanwhile: their phone shows it
     call.log.push({ who: 'user', text: 'message: seen' });
     armWaitTimer(call); // the question behind it gets its full time
     publish();
     if (say.length) await speak(call, say);
   },
   // The user tapped an answer under the operator's own question (null: they don't know).
-  'POST /reply': async ({ value }, call) => {
+  // question: the one they were looking at.
+  'POST /reply': async ({ value, question }, call) => {
     const { message } = call;
-    const say = agent.reply(call, value ?? null);
-    if (!message?.read) return;
+    if (!agent.canReply(call, value, question)) return publish(); // their phone shows the question that is open now
+    const say = agent.reply(call, value ?? null, { tapped: true, question });
     const tapped =
       value == null
         ? "don't know"
@@ -616,6 +654,19 @@ function closeCall(id, outcome) {
   for (const [phone, call] of calls) if (call === state) calls.delete(phone);
   state = calls.values().next().value ?? agent.newState();
   publish();
+}
+
+// A request's fields. Anything that is not a JSON object is the sender's mistake.
+async function readFields(req, limit) {
+  let body;
+  try {
+    body = JSON.parse((await readBody(req, limit)).toString() || '{}');
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new agent.Refused('unreadable data');
+    throw e;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new agent.Refused('unreadable data');
+  return body;
 }
 
 function readBody(req, limit = 5e6) {
@@ -732,7 +783,7 @@ const server = createServer(async (req, res) => {
       return json(401, { error: 'Sign in as an operator first.' });
     }
     if (req.method === 'POST' && pathname === '/login') {
-      const { email, password, token, next } = JSON.parse((await readBody(req, 1e4)).toString() || '{}');
+      const { email, password, token, next } = await readFields(req, 1e4);
       if (!auth.required) return json(401, { error: 'Sign-in is not set up here.' });
       // With token: an invited operator choosing a password from the emailed link.
       const who = token ? await auth.choosePassword(token, password) : await auth.signIn(email, password);
@@ -817,7 +868,7 @@ const server = createServer(async (req, res) => {
         .end(photos.get(pictured));
     const route = routes[`${req.method} ${pathname}`];
     if (route) {
-      const body = JSON.parse((await readBody(req, 1e5)).toString() || '{}');
+      const body = await readFields(req, 1e5);
       return json(200, await route(body, callOf(phone), phone, operator));
     }
 
@@ -849,7 +900,7 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     console.error(`${pathname}:`, problem(e));
     if (res.headersSent) return res.end();
-    json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });
+    json(e.code === 'ENOENT' ? 404 : (e.status ?? 500), { error: e.message });
   }
 });
 

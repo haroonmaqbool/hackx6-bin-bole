@@ -54,7 +54,7 @@ test('the desk sends a stranger to sign in, and the phone stays open', async () 
   assert.equal((await get('/dashboard/activity')).status, 401);
   assert.equal((await get('/events')).status, 401); // the operator's view of the call
   assert.equal((await get('/user.html')).status, 200);
-  assert.equal((await post('/start')).status, 500); // reached the route (no emergency given), not refused
+  assert.equal((await post('/start')).status, 400); // reached the route (no emergency given), not refused
   const phone = await get('/events?role=user');
   assert.equal(phone.status, 200);
   await phone.body.cancel();

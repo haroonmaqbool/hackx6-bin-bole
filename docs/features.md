@@ -336,12 +336,12 @@ Three named steps show how far the call is: calling, talking, help. After approv
 
 ## 12. When something fails
 
-| If this fails                | Then                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then a fixed sentence is used |
-| A voice service              | The next one speaks                                                                           |
-| Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                             |
-| A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                             |
-| GPS                          | The call starts without it; the user can tap the map                                          |
-| The microphone               | The call is still answered, and the operator can type                                         |
-| The connection to the server | Both pages say so and keep retrying (a hidden screen stays black)                             |
+| If this fails                | Then                                                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then a fixed sentence is used                           |
+| A voice service              | The next one speaks                                                                                                     |
+| Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                                                       |
+| A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                                                       |
+| GPS                          | The call starts without it; the user can tap the map                                                                    |
+| The microphone               | The call is still answered, and the operator can type                                                                   |
+| The connection to the server | Both pages say so and keep retrying (a hidden screen stays black). What the caller taps is sent once the signal is back |

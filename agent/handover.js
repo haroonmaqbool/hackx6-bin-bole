@@ -7,7 +7,7 @@ import { factsThatMatter } from './call.js';
 const KINDS = {
   fire: 'Fire',
   medical: 'Medical emergency',
-  accident: 'Road accident',
+  accident: 'Accident',
   violence: 'Danger from a person',
 };
 const YES_NO = { yes: 'Yes', no: 'No' };
