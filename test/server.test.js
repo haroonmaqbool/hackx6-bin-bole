@@ -210,6 +210,34 @@ test('a resolved call is counted, and everything else about it is gone', async (
   phone.close();
 });
 
+test('a whole call without any AI: questions, several at once, follow-ups and suggestions reach the right screen', async () => {
+  const phone = await follow('/events?role=user');
+  const later = (...request) => void post(...request).catch(() => {}); // answered once the voice is ready
+  const seen = (check) => until(() => check(phone.state));
+  await post('/start', { emergency_type: 'fire', lat: 31.52, lng: 74.35 }, phone.cookie);
+  await seen((s) => s.status === 'ringing');
+  later('/accept');
+  await seen((s) => s.status === 'active');
+  assert.ok(phone.state.suggestions.length);
+  assert.equal(phone.state.pending, null); // getting out comes first
+
+  later('/ask', { text: 'kya wo phans gaye hain aur dhuan hai?' });
+  await seen((s) => s.pending === 'trapped' && s.asks.includes('smoke'));
+  later('/tap', { slot: 'trapped', value: 'yes' }, phone.cookie);
+  await seen((s) => s.pending === 'smoke');
+  later('/tap', { slot: 'smoke', value: 'yes' }, phone.cookie);
+  await seen((s) => s.followUp && s.pending === s.followUp); // trapped: there is time, and more to know
+  // A suggestion tapped on the desk goes before the follow-up.
+  later('/ask', { slot: 'roof' });
+  await seen((s) => s.pending === 'roof');
+  assert.equal((await post('/ask', { slot: 'constructor' })).status, 500);
+  // Nothing in the book fits and no AI answers: the operator's own words, with yes and no.
+  later('/ask', { text: 'kya kutta bandha hua hai?' });
+  await seen((s) => s.message?.answers === 'yes_no');
+  await post('/reset');
+  phone.close();
+});
+
 test("nobody's words reach the log", async () => {
   const phone = await follow('/events?role=user');
   const operator = await follow('/events', desk);

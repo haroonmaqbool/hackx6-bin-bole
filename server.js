@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { understand } from './ai/fixed-mode.js';
-import { quickSlot } from './ai/quick.js';
+import { fallbackPlan, isYesOrNo, quickPlan } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -78,11 +78,14 @@ const view = (state) => {
     screen: line.text,
     screenIcons: line.icons,
     camera: agent.mayPhotograph(state),
+    suggestions: agent.suggestions(state),
   };
 };
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
   if (agent.readyToCall(state, Date.now() - state.startedAt)) state.status = 'ringing';
+  // Nothing on their screen and nobody waiting: ask what the answers so far have raised.
+  if (agent.followUp(state)) armWaitTimer();
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
   send('state', view(state));
@@ -152,19 +155,24 @@ function armReplyTimer() {
 }
 
 // If the user never answers, say so instead of leaving the operator hanging.
+// The operator's own words cover the picture question, so it gets its time again once they are gone.
 function armWaitTimer() {
   clearTimeout(waitTimer);
   const slot = state.pending;
   if (!slot) return;
-  waitTimer = setTimeout(() => {
-    if (state.pending !== slot) return;
-    skipQuestion(true);
-  }, agent.answerWait(state));
+  const covered = state.message && !state.message.read;
+  waitTimer = setTimeout(
+    () => {
+      if (state.pending !== slot) return;
+      skipQuestion(true);
+    },
+    agent.answerWait(state) * (covered ? 2 : 1),
+  );
 }
 
 // Live mode: the AI plans the reply and agent.composeReply builds what is spoken from it.
-// If the AI fails or is slow, fall back to the fixed sentences.
-async function live(event, fallback) {
+// Returns no sound if the AI fails or is too slow.
+async function live(event) {
   const call = state;
   try {
     const r = await think(state, event);
@@ -175,26 +183,51 @@ async function live(event, fallback) {
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
+    // A yes-or-no question is never refused: the person can always tap one of the two.
+    if (r.slot === 'other' && !r.ask && isYesOrNo(r.heard)) Object.assign(r, { slot: 'custom', also: [] });
     if (['instruction', 'custom'].includes(r.slot) && !event.intro && !event.slot) {
       agent.passOn(state, r.heard, agent.cleanShow(r.show, r.slot === 'custom'));
       armReplyTimer();
       publish(); // the user reads it at once; the voice follows
     }
-    const { say, ask, blocked } = agent.composeReply(state, r, event);
+    if (event.intro || event.slot) r.also = [];
+    const { say, asks, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log("  gate blocked the AI's own words");
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
-    if (ask) agent.askUser(state, ask);
+    for (const slot of asks) agent.askUser(state, slot);
     armWaitTimer();
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
     await speak([say]);
     return r;
   } catch (e) {
     console.error('think failed:', problem(e));
-    if (state === call) await speak(fallback());
-    return {};
+    return {}; // handleQuestion does its best without the AI
   }
+}
+
+// Carry out a plan made without the AI: { slot, also, recheck }, or nothing if the words were not understood.
+async function follow(plan, text) {
+  state.log.push({ who: 'operator', text: text || '(unclear)' });
+  if (!plan) {
+    publish();
+    await speak([agent.LINES.repeat]);
+    return { text, slot: null };
+  }
+  console.log(`quick -> ${[plan.slot, ...(plan.also ?? [])].join(', ')}`);
+  // In a fire, "is there a fire?" is already answered.
+  if (plan.slot === 'fire_here' && state.facts.emergency_type === 'fire') plan = { ...plan, slot: 'emergency_type' };
+  if (['instruction', 'custom'].includes(plan.slot)) {
+    agent.passOn(state, text, agent.cleanShow(null, plan.slot === 'custom'));
+    armReplyTimer();
+  }
+  const { say, asks } = agent.composeReply(state, { talk: '', facts: [], ask: null, ...plan });
+  for (const slot of asks) agent.askUser(state, slot);
+  armWaitTimer();
+  publish();
+  await speak([say]);
+  return { text, slot: plan.slot };
 }
 
 async function handleQuestion(input) {
@@ -203,20 +236,14 @@ async function handleQuestion(input) {
     if (text === '') return { sound: 'noise' };
     if (text) input = { text };
   }
-  // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
-  const quick = input.text && quickSlot(input.text);
-  if (quick) {
-    console.log(`quick -> ${quick}`);
-    state.log.push({ who: 'operator', text: input.text });
-    const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
-    if (ask) agent.askUser(state, ask);
-    armWaitTimer();
-    publish();
-    await speak([say]);
-    return { text: input.text, slot: quick };
-  }
+  // The questions operators ask need no AI: recognised by their words, answered or asked at once.
+  const quick = input.text && quickPlan(input.text);
+  if (quick) return follow(quick, input.text);
   if (mode === 'live') {
-    const r = await live(input, () => [agent.LINES.repeat]);
+    const call = state;
+    const r = await live(input);
+    // The AI could not be reached: do the best without it.
+    if (!r.sound && state === call) return follow(input.text && fallbackPlan(input.text), input.text);
     armWaitTimer();
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
@@ -419,7 +446,11 @@ const routes = {
     publish();
     if (say.length) await speak(say);
   },
-  'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
+  // slot: a suggested question, tapped on the desk.
+  'POST /ask': ({ text, slot }) => {
+    if (slot != null && !Object.hasOwn(agent.QUESTIONS, slot)) throw Error('Unknown question');
+    return slot ? follow({ slot }, `${agent.ASKING[slot]}؟`) : handleQuestion({ text: String(text ?? '').trim() });
+  },
   'POST /decision': ({ approve }) => {
     if (!agent.canDecide(state)) return;
     state.status = approve ? 'approved' : 'rejected';
@@ -450,6 +481,7 @@ const routes = {
         ? "don't know"
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
     state.log.push({ who: 'user', text: `answer: ${tapped}` });
+    armWaitTimer(); // the question behind it gets its full time
     publish();
     if (say.length) await speak(say);
   },
@@ -519,6 +551,14 @@ function findFile(pathname) {
   if (/^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname)) return `voices/${pathname.slice('/audio/'.length)}`;
   return null;
 }
+
+// The question book, as the pages need it: pictures and words, without the rules for recognising a question.
+const BOOK = Object.fromEntries(
+  Object.entries(agent.SCENARIOS).map(([slot, { label, ask, icon, urgent = [], answers }]) => [
+    slot,
+    { label, ask, icon, urgent, answers },
+  ]),
+);
 
 // Who may ask for what. A route that is on neither list is for signed-in operators only.
 const ANYONE = new Set(['/start']);
@@ -606,6 +646,7 @@ const server = createServer(async (req, res) => {
       return json(200, {
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
+        book: BOOK,
         ...(operator && {
           voices: VOICES,
           voice,

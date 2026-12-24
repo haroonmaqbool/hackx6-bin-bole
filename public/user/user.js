@@ -301,6 +301,7 @@ function render(state) {
 async function start() {
   const config = await getConfig();
   questions = config.questions;
+  useBook(config.book);
   for (const kind of config.emergencies) {
     const sign = document.createElement('button');
     sign.className = 'sign';

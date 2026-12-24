@@ -1,6 +1,7 @@
 // The call on one screen for the crew that is sent: what the user confirmed, what they could not answer,
 // and what nobody asked. Built by code from the taps, so it holds nothing the AI said.
-import { isUrgent } from './facts.js';
+import { BASIC, isUrgent } from './facts.js';
+import { SCENARIOS } from './scenarios.js';
 
 const KINDS = {
   fire: 'Fire',
@@ -19,6 +20,12 @@ const FACTS = {
   injured: { label: 'Injured', words: YES_NO },
   trapped: { label: 'Trapped', words: YES_NO },
   floor: { label: 'Floor', words: { 0: 'Ground', 6: '6 or above' } },
+  ...Object.fromEntries(
+    Object.entries(SCENARIOS).map(([slot, { label, answers }]) => [
+      slot,
+      { label, words: Object.fromEntries(Object.entries(answers).map(([value, [, , , word]]) => [value, word])) },
+    ]),
+  ),
 };
 const CONTACT = {
   quiet: 'The caller has stopped answering and is not touching the phone.',
@@ -45,7 +52,7 @@ export function handover(state, now) {
     minutes: state.startedAt ? Math.floor((now - state.startedAt) / 60000) : 0,
     confirmed,
     couldNotAnswer: skipped.map((slot) => FACTS[slot].label),
-    notAsked: slots.filter((slot) => !known(slot) && !skipped.includes(slot)).map((slot) => FACTS[slot].label),
+    notAsked: BASIC.filter((slot) => !known(slot) && !skipped.includes(slot)).map((slot) => FACTS[slot].label),
     place: state.location,
     photo: state.photo?.id ?? null,
     warnings: [

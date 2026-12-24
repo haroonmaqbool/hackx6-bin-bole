@@ -88,8 +88,6 @@ On the Azure host they are in the portal (see [deploy.md](deploy.md#settings)). 
 
 **Adding a new picture question** (e.g. "is anyone unconscious?"):
 
-1. Add it to `QUESTIONS` and `FACT` in `agent/facts.js`.
-2. Add its wording to `ASKING` in `agent/safety-gate.js`, and any new words to `ASKABLE`.
-3. Describe it in `GUIDE` and `ROLE` in `ai/prompts.js`.
-4. Add its picture and layout to `public/user/picture-questions.js` (shapes are in `icons.js`).
-5. Add a row to `FACTS` in `public/operator/operator.js`.
+1. Add one entry to `SCENARIOS` in `agent/scenarios.js`: pictures, Urdu sentences, desk label and the words that mean it. The AI, the phone, the desk and the crew card all read it from there.
+2. Say when to ask it: `PROTOCOL` (offered on the desk) and `FOLLOW_UPS` (raised by an answer), in the same file.
+3. Add a few ways of saying it to `SAID` in `test/scenarios.test.js`, and run `npm test`.

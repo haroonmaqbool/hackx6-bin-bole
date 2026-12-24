@@ -179,7 +179,13 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 **How it works:**
 
 - The operator's questions come first, then the first things a dispatcher needs (medical and accident calls only, and asked before the call rings). Fire and danger ask nothing on their own: getting out or staying hidden comes first.
-- The question on screen never changes until it is answered, so a tap can't land on the wrong one.
+- **The question book** (`agent/scenarios.js`) holds every other question: symptoms, pain, illness, smoke, ways out, vehicles, weapons, where the attacker is, and more. Each has its own pictures and fixed sentences.
+- **Follow-ups:** an answer raises the next questions. "Chest pain" leads to breathing, known illness and medicine; "hit by a car" leads to whether the driver fled. The app asks up to six by itself, and stops when the user stops answering. In a fire it waits until they are out or trapped, and in danger until the attacker has gone or they are safe.
+- **Several at once:** "how many people, and which floor?" asks both, one after the other.
+- **"Is he still breathing?"** tells the earlier answer and asks again.
+- **On the desk,** the best next questions are offered as buttons.
+- **Without the AI:** the usual questions are recognised by their words. If the AI fails, a yes-or-no question is still shown in the operator's own words.
+- The question on screen changes only when the operator's question takes the place of a follow-up, and taps are ignored for a moment then, so one can't land on the wrong question.
 - "Don't know" is always there. After 20 seconds without an answer, the question is skipped.
 
 **Change it:** follow "Adding a new picture question" in the [setup guide](setup-and-demo.md#changing-things).

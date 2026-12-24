@@ -1,6 +1,10 @@
 // Everything the agent may state about an emergency: the questions, the allowed answers, and one
 // fixed Urdu sentence for each. The AI never writes a fact, so it cannot invent one.
 
+import { SCENARIOS } from './scenarios.js';
+
+const fromScenarios = (pick) => Object.fromEntries(Object.entries(SCENARIOS).map(([slot, q]) => [slot, pick(q)]));
+
 export const EMERGENCIES = ['fire', 'medical', 'accident', 'violence'];
 
 // What the user can be asked with pictures, and the answers they can tap.
@@ -13,7 +17,10 @@ export const QUESTIONS = {
   injured: ['yes', 'no'],
   trapped: ['yes', 'no'],
   breathing: ['yes', 'no'],
+  ...fromScenarios(({ answers }) => Object.keys(answers)),
 };
+// The eight above: always listed on the operator's desk, known or not.
+export const BASIC = Object.keys(QUESTIONS).filter((slot) => !Object.hasOwn(SCENARIOS, slot));
 
 // Every kind of operator question the AI may sort a question into. Anything unexpected counts as 'other'.
 export const SLOTS = [
@@ -23,6 +30,15 @@ export const SLOTS = [
   'are_you_ai',
   'statement',
   'instruction',
+  // Talk about the call itself, answered with a set line or from what is known (talkLine in call.js).
+  'still_there',
+  'any_answer',
+  'repeat_that',
+  'summary',
+  'speak_to_them',
+  'sure',
+  'personal',
+  'language',
   'custom', // a question for the user that has no fixed pictures: the AI chooses pictures and answers
   'other',
 ];
@@ -50,6 +66,14 @@ export const LINES = {
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
+  here: 'جی، میں لائن پر ہوں۔',
+  stillWaiting: 'ان کا جواب ابھی نہیں آیا۔ جیسے ہی وہ جواب دیں گے، میں آپ کو بتاؤں گا۔',
+  speakToThem:
+    'وہ خود بول یا سن نہیں سکتے، اس لیے فون پر بات نہیں کر سکتے۔ آپ مجھ سے پوچھیے، میں ان سے تصویروں میں پوچھوں گا۔',
+  sure: 'میں نے جو بتایا ہے وہ انہوں نے خود تصویریں دبا کر بتایا ہے۔ اس سے زیادہ مجھے معلوم نہیں۔',
+  personal: 'یہ معلومات میرے پاس نہیں ہیں، اور یہ تصویروں سے نہیں پوچھی جا سکتیں۔',
+  language: 'معذرت، میں صرف اردو میں بات کر سکتا ہوں۔',
+  earlier: 'انہوں نے پہلے یہ بتایا تھا۔', // before a fact that is being asked again
   // What the phone itself measured. Never what the AI thinks it means.
   quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
   touching: 'انہوں نے ابھی فون کو چھوا ہے۔',
@@ -99,6 +123,22 @@ export const FACT = {
   patient: { me: 'مدد اسی شخص کو چاہیے جو یہ تصویریں دبا رہا ہے۔', other: 'مدد کسی اور شخص کو چاہیے۔' },
   conscious: { yes: 'متاثرہ شخص ہوش میں ہے۔', no: 'متاثرہ شخص بے ہوش ہے۔' },
   bleeding: { yes: 'خون بہت زیادہ بہہ رہا ہے۔', no: 'خون زیادہ نہیں بہہ رہا۔' },
+  ...fromScenarios(({ answers }) =>
+    Object.fromEntries(Object.entries(answers).map(([value, [, , sentence]]) => [value, sentence])),
+  ),
+};
+
+// What the operator is told when a picture question goes out, so they know exactly what is being asked.
+export const ASKING = {
+  patient: 'مدد کس کو چاہیے',
+  conscious: 'کیا متاثرہ شخص ہوش میں ہے',
+  bleeding: 'کیا خون زیادہ بہہ رہا ہے',
+  floor: 'وہ کس منزل پر ہیں',
+  people_count: 'وہاں کتنے لوگ ہیں',
+  injured: 'کیا کوئی زخمی ہے',
+  trapped: 'کیا وہ پھنسے ہوئے ہیں',
+  breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
+  ...fromScenarios(({ ask }) => ask),
 };
 
 // A fact sentence exists only for a slot and value from the lists above.
@@ -109,5 +149,14 @@ export function factLine(slot, value) {
 }
 
 // Signs that can kill in minutes: they interrupt, and come first in the opening.
-const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes' };
-export const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
+const LIFE_THREAT = {
+  breathing: ['no'],
+  conscious: ['no'],
+  bleeding: ['yes'],
+  ...fromScenarios(({ urgent }) => urgent),
+};
+export const isUrgent = (slot, value) => LIFE_THREAT[slot]?.includes(value) ?? false;
+
+// Answers that can change within minutes: "is he still breathing?" asks again instead of repeating the old one.
+export const canChange = (slot) =>
+  ['conscious', 'breathing', 'bleeding', 'trapped'].includes(slot) || Boolean(SCENARIOS[slot]?.changes);

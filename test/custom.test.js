@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LINES, REPLIED, cleanShow, composeReply, passOn, readMessage, reply } from '../agent/index.js';
-import { quickSlot } from '../ai/quick.js';
+import { quickPlan } from '../ai/quick.js';
+
+const quickSlot = (said) => quickPlan(said)?.slot ?? null;
 import { callWith, fire } from './helpers.js';
 
 test('only pictures and short labels get through from the AI', () => {
@@ -74,23 +76,25 @@ test('the usual questions are recognised without the AI, and nothing else is', (
   };
   for (const [said, slot] of Object.entries(quick)) assert.equal(quickSlot(said), slot, said);
   for (const said of [
-    'aas paas koi khirki hai?',
     'unko bolo saans lete rahein',
     'zakhm par kapra dabayein',
-    'kitne log hain aur kaunsi manzil?',
-    'shukriya',
     // The same words, but about something else: a fixed answer here would mislead the operator.
     'khoon ka group kya hai?',
     'خون کا گروپ کیا ہے؟',
-    'building kitni manzil ki hai?',
-    'عمارت کتنی منزل کی ہے؟',
-    'عمارت میں کتنی منزلیں ہیں؟',
-    'zakhm kahan par hai?',
-    'hamla awar kahan hai?',
-    'حملہ آور کہاں ہے؟',
     'hospital kahan hai?',
-    'dard kahan ho raha hai?',
-    'saans ki bimari hai?',
   ])
     assert.equal(quickSlot(said), null, said);
+  // Nearly the same words, and a different question: never the basic one.
+  const different = {
+    'building kitni manzil ki hai?': 'storeys',
+    'عمارت کتنی منزل کی ہے؟': 'storeys',
+    'عمارت میں کتنی منزلیں ہیں؟': 'storeys',
+    'zakhm kahan par hai?': 'wound_where',
+    'hamla awar kahan hai?': 'attacker_where',
+    'حملہ آور کہاں ہے؟': 'attacker_where',
+    'dard kahan ho raha hai?': 'pain_where',
+    'saans ki bimari hai?': 'illness',
+    'aas paas koi khirki hai?': 'window',
+  };
+  for (const [said, slot] of Object.entries(different)) assert.equal(quickSlot(said), slot, said);
 });

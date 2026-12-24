@@ -6,6 +6,8 @@ import { claudePlan, claudeReady } from './claude.js';
 import { SOUNDS, audioPart, fastest } from './gemini.js';
 import { turnPrompt } from './prompts.js';
 
+const ALSO = ['emergency_type', 'location', ...Object.keys(QUESTIONS)];
+
 // Gemini's plan. It also hears: a clip from the microphone is transcribed and answered in one request.
 function geminiPlan(state, event) {
   const prompt = turnPrompt(state, event);
@@ -21,6 +23,8 @@ function geminiPlan(state, event) {
         facts: { type: 'ARRAY', items: { type: 'STRING', enum: [...Object.keys(state.facts), 'location'] } },
         talk: { type: 'STRING' },
         ask: { type: 'STRING', enum: ['none', ...Object.keys(QUESTIONS)] },
+        also: { type: 'ARRAY', items: { type: 'STRING', enum: ALSO }, description: 'other things asked at once' },
+        recheck: { type: 'BOOLEAN', description: 'asks if a confirmed answer still holds' },
         show: {
           type: 'OBJECT',
           properties: {
@@ -34,7 +38,9 @@ function geminiPlan(state, event) {
         },
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
-      ...(event.audio && { propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'show'] }),
+      ...(event.audio && {
+        propertyOrdering: ['sound', 'heard', 'slot', 'facts', 'talk', 'ask', 'also', 'recheck', 'show'],
+      }),
     },
   });
 }
@@ -73,6 +79,8 @@ export async function think(state, event) {
     facts: out.facts ?? [],
     talk: out.talk?.trim() ?? '',
     ask: out.ask === 'none' ? null : out.ask,
+    also: (out.also ?? []).filter((slot) => ALSO.includes(slot) && slot !== out.slot),
+    recheck: out.recheck === true,
     show: out.show,
   };
 }

@@ -1,6 +1,7 @@
 // One emergency call: what is known, what is being asked, and what to tell the operator next.
 // Plain functions over one state object, with no AI and no network.
-import { EMERGENCIES, LINES, QUESTIONS, REPLIED, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
+import { ASKING, EMERGENCIES, LINES, QUESTIONS, REPLIED, UPDATE, URGENT, factLine, isUrgent } from './facts.js';
+import { CONTRADICTS, FOLLOW_UPS, NEXT_QUESTIONS, PROTOCOL } from './scenarios.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
@@ -19,6 +20,9 @@ export const newState = () => ({
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
   skipped: [], // slots the user didn't know
+  rechecks: [], // slots being asked again: the old answer stands until a new one is tapped
+  followUp: null, // the question on the screen that the app added by itself: the operator's go before it
+  followUps: 0, // how many it has added
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
   photoAsks: [], // slots worth asking about after seeing the photo
@@ -42,15 +46,71 @@ export const canResolve = (state) => state.status === 'approved';
 // the dispatcher's list.
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
-  const open = (slot) => !Object.hasOwn(state.facts, slot);
+  const open = (slot) => !Object.hasOwn(state.facts, slot) || state.rechecks.includes(slot);
   state.asks = state.asks.filter(open);
-  if (state.pending && open(state.pending)) return;
+  // A follow-up the app added gives way to the operator, and comes back later.
+  const waits = state.pending === state.followUp && state.asks.length && !state.asks.includes(state.pending);
+  if (state.pending && open(state.pending) && !waits) return;
+  state.followUp = null;
   const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[state.facts.emergency_type] ?? [])];
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
 }
 
+// Questions the answers so far have raised, newest answer first, then the usual next ones.
+const raised = (state) => [
+  ...Object.entries(state.facts)
+    .reverse()
+    .flatMap(([slot, value]) => FOLLOW_UPS[slot]?.[value] ?? []),
+  ...(NEXT_QUESTIONS[state.facts.emergency_type] ?? []),
+];
+// Not worth asking: someone tapping pictures is awake, and only roads have traffic.
+const pointless = ({ facts }, slot) =>
+  (slot === 'conscious' && facts.patient === 'me') ||
+  (['moving', 'cpr'].includes(slot) && (facts.patient === 'me' || facts.conscious === 'yes')) ||
+  (slot === 'cpr' && facts.alone === 'alone') ||
+  (slot === 'pregnant' && (facts.gender === 'man' || ['baby', 'child'].includes(facts.age_group))) ||
+  (slot === 'under_vehicle' && facts.emergency_type !== 'accident') ||
+  (slot === 'smoke' && ['accident', 'violence'].includes(facts.emergency_type)) ||
+  (slot === 'hurt_count' && facts.injured === 'no');
+const worthAsking = (state, slot) =>
+  !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot) && !pointless(state, slot);
+
+// Answering pictures must never keep someone from getting out or staying hidden.
+const hasTime = ({ facts }) => {
+  if (facts.emergency_type === 'fire') return facts.trapped === 'yes' || facts.got_out === 'yes';
+  if (facts.emergency_type === 'violence') return facts.attacker_where === 'gone' || facts.safe_now === 'yes';
+  return true;
+};
+
+// Nobody is waiting for an answer, so the app asks the next thing the answers have raised.
+// It stops after a few, and at once when the user stops answering. Returns true if a question was added.
+const MOST_FOLLOW_UPS = 6;
+export function followUp(state) {
+  const free =
+    ['ringing', 'active'].includes(state.status) && !state.pending && !(state.message && !state.message.read);
+  if (!free || state.missed || state.contact !== 'here' || state.followUps >= MOST_FOLLOW_UPS || !hasTime(state))
+    return false;
+  const slot = raised(state).find((s) => worthAsking(state, s));
+  if (!slot) return false;
+  state.pending = state.followUp = slot;
+  state.followUps += 1;
+  return true;
+}
+
+// What the operator may want to ask next, best first, as buttons on the desk: { slot, text }.
+const MOST_SUGGESTIONS = 6;
+export function suggestions(state) {
+  if (!onTheLine(state)) return [];
+  const slots = new Set([...raised(state), ...(PROTOCOL[state.facts.emergency_type] ?? [])]);
+  return [...slots]
+    .filter((slot) => worthAsking(state, slot) && !state.asks.includes(slot) && state.pending !== slot)
+    .slice(0, MOST_SUGGESTIONS)
+    .map((slot) => ({ slot, text: `${ASKING[slot]}؟` }));
+}
+
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
+  if (Object.hasOwn(state.facts, slot) && !state.rechecks.includes(slot)) state.rechecks.push(slot);
   state.skipped = state.skipped.filter((s) => s !== slot);
   if (!state.asks.includes(slot)) state.asks.push(slot);
   nextQuestion(state);
@@ -61,11 +121,15 @@ export function skip(state) {
   const slot = state.pending;
   if (!slot) return [];
   const asked = state.asks.includes(slot);
+  const several = state.asks.length > 1;
   state.asks = state.asks.filter((s) => s !== slot);
+  state.rechecks = state.rechecks.filter((s) => s !== slot);
   state.skipped.push(slot);
   state.pending = null;
   nextQuestion(state);
-  return asked ? [LINES.noAnswer] : [];
+  if (!asked) return [];
+  // With several questions waiting, the operator must know which one this was.
+  return [several ? `وہ ابھی یہ نہیں بتا سکے کہ ${ASKING[slot]}۔` : LINES.noAnswer];
 }
 
 // Life-threatening facts first, then in the order they were tapped.
@@ -212,12 +276,31 @@ export function messageLine({ message }) {
   return message.replaced ? `${LINES.replaced} ${LINES.asked}` : LINES.asked;
 }
 
+// Talk about the call itself: a set line, or what is known said again. Null for any other slot.
+export function talkLine(state, slot) {
+  const waiting = state.asks.length || (state.message?.answers && !state.message.read);
+  const everything = () => {
+    const told = byUrgency(state).map((s) => factLine(s, state.facts[s]));
+    return [...told, locationLine(state), ...phoneNotes(state)].join(' ');
+  };
+  if (slot === 'still_there') return waiting ? `${LINES.here} ${LINES.stillWaiting}` : LINES.here;
+  if (slot === 'any_answer') return waiting ? LINES.stillWaiting : everything();
+  if (slot === 'summary') return everything();
+  if (slot === 'repeat_that') return state.log.findLast(({ who }) => who === 'ai')?.text ?? everything();
+  return (
+    { speak_to_them: LINES.speakToThem, sure: LINES.sure, personal: LINES.personal, language: LINES.language }[slot] ??
+    null
+  );
+}
+
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
   if (slot === 'are_you_ai') return { say: [LINES.ai] };
   if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
+  const about = talkLine(state, slot);
+  if (about) return { say: [about] };
   if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
   if (Object.hasOwn(QUESTIONS, slot)) {
     askUser(state, slot);
@@ -232,7 +315,14 @@ export function tap(state, slot, value) {
   if (!allowed?.includes(value)) throw new Error(`bad tap ${slot}=${value}`);
   const changed = state.facts[slot] !== value;
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
+  delete state.facts[slot]; // so the newest answer is last
   state.facts[slot] = value;
+  state.rechecks = state.rechecks.filter((s) => s !== slot);
+  for (const pair of CONTRADICTS) {
+    const [other] = pair.filter(([s]) => s !== slot);
+    if (pair.some(([s, v]) => s === slot && v === value) && state.facts[other[0]] === other[1])
+      delete state.facts[other[0]];
+  }
   nextQuestion(state);
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
@@ -374,7 +464,7 @@ export function screenLine(state) {
   if (state.status === 'rejected')
     return line(['cross', 'tap'], 'ابھی مدد منظور نہیں ہوئی۔ کوئی نئی بات ہو تو نیچے دبائیں');
   if (state.pending) return line(['tap'], 'تصویر چنیں');
-  if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes')
+  if (state.facts.emergency_type === 'fire' && state.facts.trapped !== 'yes' && state.facts.got_out !== 'yes')
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
   if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں');
   return line(['call'], 'ہم آپ کے ساتھ ہیں، بات ہو رہی ہے');

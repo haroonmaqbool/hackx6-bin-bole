@@ -22,6 +22,11 @@ const PLAN = jsonSchemaOutputFormat({
     },
     talk: text,
     ask: { type: 'string', enum: ['none', ...Object.keys(QUESTIONS)] },
+    also: {
+      type: 'array',
+      items: { type: 'string', enum: ['emergency_type', 'location', ...Object.keys(QUESTIONS)] },
+    },
+    recheck: { type: 'boolean' },
     show: {
       type: 'object',
       properties: {
@@ -41,7 +46,7 @@ const PLAN = jsonSchemaOutputFormat({
       additionalProperties: false,
     },
   },
-  required: ['heard', 'slot', 'facts', 'talk', 'ask', 'show'],
+  required: ['heard', 'slot', 'facts', 'talk', 'ask', 'also', 'recheck', 'show'],
   additionalProperties: false,
 });
 

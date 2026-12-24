@@ -28,6 +28,14 @@ const FACTS = {
   injured: { label: 'Injured', words: YES_NO },
   trapped: { label: 'Trapped', words: YES_NO },
 };
+const BASIC = Object.keys(FACTS); // always listed, known or not
+// The rest come from the question book on the server (agent/scenarios.js).
+function useBook(book) {
+  for (const [slot, { label, urgent, answers }] of Object.entries(book)) {
+    const words = Object.fromEntries(Object.entries(answers).map(([value, [, , , word]]) => [value, word]));
+    FACTS[slot] = { label, words, urgent };
+  }
+}
 
 // --- Talking to the AI -----------------------------------------------------
 
@@ -165,9 +173,9 @@ function logLine({ who, text }) {
 }
 
 function factCell(call, slot) {
-  const { label, words, urgent } = FACTS[slot];
+  const { label, words, urgent } = FACTS[slot] ?? { label: slot, words: {} };
   const value = call.facts[slot];
-  let style = value !== undefined && value === urgent ? 'urgent' : '';
+  let style = value !== undefined && [urgent].flat().includes(value) ? 'urgent' : '';
   let text = words[value] ?? value;
   if (call.asks.includes(slot) || call.pending === slot) [style, text] = ['asking', 'Asking'];
   return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`;
@@ -199,9 +207,23 @@ function renderIncident(call) {
   const before = new Set([...$('card').children].map((cell) => cell.textContent));
   if (put($('card'), cells.join('')))
     for (const cell of $('card').children) if (!before.has(cell.textContent)) glide(cell, { y: 6 });
-  const unknown = slots.filter((slot) => !showing(slot)).map((slot) => FACTS[slot].label);
+  const unknown = BASIC.filter((slot) => !showing(slot)).map((slot) => FACTS[slot].label);
   $('unknown').textContent = call.status !== 'idle' && unknown.length ? `Not known yet: ${unknown.join(', ')}` : '';
 }
+
+// What to ask next, from the answers so far. One tap asks it.
+function renderSuggestions({ suggestions = [] }) {
+  $('suggest').hidden = !suggestions.length;
+  const chip = ({ slot, text }) =>
+    `<button data-slot="${slot}" title="${escapeHtml(FACTS[slot]?.label ?? slot)}" lang="ur">${escapeHtml(text)}</button>`;
+  put($('suggest'), suggestions.map(chip).join(''));
+}
+$('suggest').onclick = async (event) => {
+  const slot = event.target.closest('button')?.dataset.slot;
+  if (!slot) return;
+  const { error } = await post('/ask', { slot });
+  if (error) hint(error);
+};
 
 // The AI's boxes on the photo: a hint where to look.
 const MARK_NAMES = { person: 'Person', blood: 'Blood', fire: 'Fire', smoke: 'Smoke', vehicle: 'Vehicle' };
@@ -283,6 +305,7 @@ function render(call) {
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';
   renderTheirScreen(call);
   renderLog(call);
+  renderSuggestions(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
   $('endCall').hidden = call.status === 'idle';
@@ -294,12 +317,12 @@ function render(call) {
 }
 
 async function fillChoices() {
-  const { modes, mode, voices, voice } = await getConfig();
+  const { modes, mode, voices, voice, book } = await getConfig();
+  useBook(book);
   $('mode').replaceChildren(...modes.map((name) => new Option(name, name, false, name === mode)));
   $('voice').replaceChildren(...voices.map((name) => new Option(name, name, false, name === voice)));
 }
 
-fillChoices();
 // A quiet desk: the AI's words still appear in the log, only the sound is skipped.
 // ponytail: transport.audioEl is the Retell SDK's own <audio>, not public API; recheck if the SDK updates.
 const applyAiVoice = () => {
@@ -308,4 +331,7 @@ const applyAiVoice = () => {
   if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
 };
 $('aiVoice').onchange = applyAiVoice;
-connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });
+// The question book first, so every fact has its name. Without it the call still shows.
+fillChoices()
+  .catch(() => {})
+  .then(() => connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) }));
