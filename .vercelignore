@@ -2,7 +2,5 @@
 /*
 !/public
 !/vercel.json
-# Staff pages need sign-in, which the server checks: they are fetched from it, not served from here.
-public/operator/operator.html
-public/operator/crew.html
-public/dashboard/admin.html
+# Pages may need the demo PIN or a sign-in, which the server checks: they are fetched from it, not served from here.
+public/**/*.html
