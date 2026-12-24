@@ -26,7 +26,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. A small guide in green and white comes to the most serious box by herself: she appears beside it, takes two calm steps, and stays there with her flag, leaning towards the place. She does not wave or bounce: someone may be hurt. Nobody has to tap. A tap on any box or spot moves the flag, and the user's own place always wins. If the camera finds nothing, it asks for a tap, and a photo can also go without a flag. The AI's own questions wait while the camera is open; only what the operator asks may cover it. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it; nothing is sent before the tick. With reduced motion, the flag and outline appear at once.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. A small guide in green and white comes to the most serious box by herself: she walks in with a worried face, plants her flag on its edge, and walks away. The flag stays. She does not wave or smile here: someone may be hurt. Nobody has to tap. A tap on any box or spot moves the flag exactly there, and the user's own place always wins. Close to the top of the picture there is no room for her, so the flag comes alone. If the camera finds nothing, it asks for a tap, and a photo can also go without a flag. The AI's own questions wait while the camera is open; only what the operator asks may cover it. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it; nothing is sent before the tick. With reduced motion, the flag and outline appear at once.
 
 **What the operator sees:** the photo beside the map, with the marked area bright and the rest darker. Clicking it makes it larger. When both models see the same thing on that photo, it also shows what it looks like and a percentage, always with "Not confirmed". The percentage is how sure the second model is, not how often it is right.
 
@@ -284,7 +284,7 @@ Three named steps show how far the call is: calling, talking, help. After approv
 **Made to calm:**
 
 - Three steps (call, talk, help) show how far the call is, so the user is never left guessing.
-- The guide in green and white waves goodbye when the call ends, with the note "AI illustration · Unofficial demo".
+- When the call ends, the guide smiles and waves twice, but only if help was approved. If someone can't breathe well, is unconscious, bleeds heavily or is trapped, her face stays serious. If help was not approved, she looks concerned. The note "AI illustration · Unofficial demo" is always under her (`bbEnding` in `public/shared/rescuer.js`, `test/guide.test.js`).
 - A soft light swells and fades at the pace of calm breathing. It never says "breathe": that is the wrong word for someone who can't.
 - The call ends with a kind line instead of a sudden first screen.
 - The words are kind but never promise help before it is approved (`test/comfort.test.js`).

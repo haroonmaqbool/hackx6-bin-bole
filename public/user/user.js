@@ -276,8 +276,9 @@ const FAREWELL = {
   approved: 'آپ نے بہت ہمت سے کام لیا۔ آپ اکیلے نہیں ہیں۔',
   other: 'دوبارہ مدد چاہیے تو نیچے دبائیں۔',
 };
-function sayGoodbye({ status }) {
-  showFarewellPortrait($('farewell'));
+function sayGoodbye(lastCall) {
+  const { status } = lastCall;
+  showFarewellPortrait($('farewell'), lastCall);
   $('endedText').textContent = FAREWELL[status] ?? FAREWELL.other;
   show('ended');
 }

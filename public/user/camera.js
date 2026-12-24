@@ -1,5 +1,5 @@
 // The user's camera. The AI looks at the live picture and draws a box around what looks wrong. The user
-// need not do anything: the guide goes to the most serious box by herself and stands by it with her flag. If a second
+// need not do anything: the guide walks to the most serious box by herself, plants her flag and walks away. If a second
 // model on the phone is surer of another box, she goes there. A tap on any spot moves the flag and always wins.
 // Boxes and flag stay on their spot as the phone moves. The operator sees nothing before the tick.
 
@@ -8,11 +8,8 @@ const LOOK_SIDE = 768; // the AI needs less
 const FIRST_LOOK_MS = 500; // the picture needs a moment to become sharp
 const NEXT_LOOK_MS = 1800;
 const LAST_CHECK_MS = 1200;
-// She appears a little to the side and takes two calm steps. A foot on the ground stays where it is on the picture:
-// in one stride the body moves four times the reach of a foot.
-const WALK = { ms: 1400, strides: 2, distance: 0.42 }; // distance in widths of her picture, 1024 units
-const REACH = (WALK.distance * 1024) / (4 * WALK.strides);
-const ARM_DOWN = 130; // degrees from the raised hand in the drawing, which looks like a cheerful wave
+const LEAST_ROOM = 0.14; // of the picture's height above the flag: with less she would be tiny, so the flag comes alone
+const FLAG_HOLD_MS = 640; // she stands by her flag this long, then walks away
 const MOST_LOOKS = 8; // each time the camera is opened
 const SMOOTH = 0.35; // how much of the way to its new place a mark moves in one frame
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -120,7 +117,10 @@ function makeCamera({ find, confirm, send, onToggle }) {
   let stream;
   let frame;
   let opening = 0; // tells slow work that the user has already left
-  let walk;
+  let drawn; // where she is now
+  let walk; // her way in: { from, start, duration, steps, reach }
+  let comes; // she brings the flag herself
+  let leaving; // her way out: the same, and { side, at }, at: when she turns to go
   let region;
   let selected;
   let highlight;
@@ -134,7 +134,7 @@ function makeCamera({ find, confirm, send, onToggle }) {
   guide.innerHTML = RESCUER;
   const upper = guide.querySelector('.bb-upper');
   const legs = [guide.querySelector('.bb-step-l'), guide.querySelector('.bb-step-r')];
-  const hand = guide.querySelector('.bb-greeting');
+  const body = guide.querySelector('.bb-body');
   const ratio = () => screen.clientWidth / screen.clientHeight;
   const mode = (name) => (screen.dataset.mode = name); // starting, live, still or file
   const isLive = () => screen.dataset.mode === 'live';
@@ -221,17 +221,37 @@ function makeCamera({ find, confirm, send, onToggle }) {
   }
 
   function positionGuide(point) {
+    drawn = point;
     guide.style.translate = `${point.x * 100}cqw ${point.y * 100}cqh`;
   }
 
-  // She stays beside the place, leaning towards it (rescuer.css), until the photo is sent.
   function plant(at) {
     walk = null;
     positionGuide(at);
-    for (const part of [upper, hand, ...legs]) part.style.transform = '';
+    for (const part of [upper, ...legs]) part.style.transform = '';
     highlight.classList.add('planted');
-    guide.className = canWalk() ? 'guide planted' : 'guide';
-    highlight.querySelector('.standingFlag').classList.toggle('held', canWalk());
+    if (!comes) return hideGuide();
+    guide.className = 'guide planted';
+    leaving = { side: region.side, at: performance.now() + FLAG_HOLD_MS };
+    scheduleFrame();
+  }
+
+  function hideGuide() {
+    leaving = null;
+    guide.className = 'guide';
+    body.removeAttribute('clip-path');
+    highlight?.querySelector('.standingFlag').classList.remove('held');
+  }
+
+  // Step back from the marker without mirroring her face or jumping across the pin.
+  function turnAway(now) {
+    const { side } = leaving;
+    const from = drawn;
+    const to = { x: side === 1 ? 1.12 : -0.12, y: from.y };
+    Object.assign(leaving, { from, to, start: now, ...gait(Math.abs(to.x - from.x), true) });
+    body.setAttribute('clip-path', 'url(#bb-map-empty)');
+    guide.className = 'guide walking';
+    highlight.querySelector('.standingFlag').classList.remove('held');
   }
 
   // Look once more at what is marked, on the photo itself: only what is on that photo may be told to the operator.
@@ -243,51 +263,80 @@ function makeCamera({ find, confirm, send, onToggle }) {
     if (mine === opening && selected === mark && box) sure = { box, score };
   }
 
-  // She stands on the side with more room.
+  // Enter from the side with room to stand. Retarget a moving guide from its current position.
   function walkTo(point, mark, manual) {
     selected = mark;
     flag = mark ? middleOf(mark) : point;
     if (isLive() && !mark) followFlag = makeTracker(flag, see(ratio()));
-    const side = flag.x < 0.5 ? 1 : -1;
+    const moving = walk || leaving;
+    leaving = null;
+    body.removeAttribute('clip-path');
+    const side = moving && flag.x > 0.35 && flag.x < 0.65 ? region.side : flag.x < 0.5 ? 1 : -1;
     const aspect = isLive() ? ratio() : still.width / still.height;
     region = focusRegion(flag, mark, aspect, side, manual);
     highlight?.remove();
     highlight = photoHighlight(true);
-    if (canWalk()) highlight.querySelector('.standingFlag').classList.add('held');
     guide.before(highlight);
     const target = placeHighlight(highlight, region, flag);
+    comes = canWalk() && target.y >= LEAST_ROOM;
+    if (comes) highlight.querySelector('.standingFlag').classList.add('held');
     screen.classList.add('flagged');
     for (const part of [guide, highlight]) part.style.setProperty('--headroom', `${target.y * 100}cqh`);
+    const from = moving ? drawn : { x: side === 1 ? 1.08 : -0.08, y: target.y };
+    const distance = Math.hypot(target.x - from.x, (target.y - from.y) / aspect);
     guide.style.setProperty('--side', side);
-    guide.className = 'guide';
-    const wide = guide.offsetWidth / guide.parentElement.clientWidth; // reading it also restarts her fade-in
-    if (canWalk()) {
-      walk = { away: side * WALK.distance * wide, start: performance.now() };
+    if (!comes || distance < 0.035) plant(target);
+    else {
+      walk = { from, start: performance.now(), ...gait(distance) };
       guide.className = 'guide walking';
-      positionGuide({ x: target.x + walk.away, y: target.y });
-    } else plant(target);
+      positionGuide(from);
+    }
     if (walk || isLive()) scheduleFrame();
     if (!isLive()) verifying = verify();
   }
 
-  // One clock for the feet, the body and the arm. In the drawing she always walks to the left (--side mirrors it).
-  // Each foot stands still for half a stride and is lifted forward in the other half.
-  function stride(now, target) {
-    const t = Math.max(0, (now - walk.start) / WALK.ms);
-    if (!canWalk() || t >= 1) return plant(target);
-    const p = t + Math.sin(2 * Math.PI * t) / -14; // starts and stops gently
-    positionGuide({ x: target.x + walk.away * (1 - p), y: target.y });
-    const weight = Math.min(1, p * 6, (1 - p) * 6); // begins and ends with both feet together
+  // One stride clock controls both feet and the weight over them. Use screen
+  // distance in guide widths, so a short correction takes fewer steps.
+  function gait(distance, returning = false) {
+    const units = (distance * guide.parentElement.clientWidth) / Math.max(1, guide.offsetWidth);
+    const steps = Math.max(2, Math.min(8, Math.round(units * 4.1)));
+    const duration = Math.min(1920, 160 + steps * (returning ? 246 : 224));
+    return { steps, duration, reach: Math.min(86, (units * 486) / steps), returning };
+  }
+
+  function stride(now, plan, target, arrive) {
+    const { from, start, duration, steps, reach, returning } = plan;
+    const t = Math.min(1, Math.max(0, (now - start) / duration));
+    if (!canWalk() || t >= 1) return arrive(target);
+    const ramp = 0.16;
+    const ease = (v) => (v * v) / (2 * ramp);
+    const p = (t < ramp ? ease(t) : t > 1 - ramp ? 1 - ramp - ease(1 - t) : t - ramp / 2) / (1 - ramp);
+    positionGuide({ x: from.x + (target.x - from.x) * p, y: from.y + (target.y - from.y) * p });
+    const u = p * steps,
+      step = Math.floor(u),
+      f = u - step;
+    const weight = Math.min(1, u * 2, (steps - u) * 2);
+    const arc = Math.sin(Math.PI * f) ** 2;
+    const drive = returning ? 1 : -1;
     legs.forEach((leg, i) => {
-      const u = (WALK.strides * p + i / 2) % 1;
-      const v = Math.max(0, 2 * u - 1); // how far through the air
-      const x = u < 0.5 ? -REACH + 4 * REACH * u : REACH * Math.cos(Math.PI * v);
-      const lift = Math.sin(Math.PI * v);
-      leg.style.transform = `translate(${x * weight}px, ${-26 * lift * weight}px) rotate(${5 * lift * weight}deg)`;
+      const swing = step % 2 === i;
+      const x = drive * reach * weight * (swing ? 2 * f - 1 - Math.sin(2 * Math.PI * f) / Math.PI : 1 - 2 * f);
+      const lift = swing ? 52 * arc * weight : 0;
+      // Keep the hip joint tucked under the hem, and lift only the passing shoe.
+      leg.style.transform =
+        'translate(' +
+        x * 0.46 +
+        'px,' +
+        -lift +
+        'px) skewX(' +
+        Math.atan((x * 0.54) / 186) +
+        'rad) rotate(' +
+        (swing ? drive * 5 * Math.sin(2 * Math.PI * f) * weight : 0) +
+        'deg)';
     });
-    const phase = 2 * Math.PI * WALK.strides * p;
-    upper.style.transform = `translateY(${-9 * Math.sin(phase) ** 2 * weight}px) rotate(${-1.5 * weight}deg)`;
-    hand.style.transform = `rotate(${ARM_DOWN + 4 * Math.sin(phase) * weight}deg)`;
+    const rise = weight * (9 + 19 * arc);
+    upper.style.transform =
+      'translateY(' + -rise + 'px) rotate(' + weight * (0.74 * Math.sin(Math.PI * u) + 0.48 * drive) + 'deg)';
   }
 
   let lastTracked = -Infinity;
@@ -312,16 +361,18 @@ function makeCamera({ find, confirm, send, onToggle }) {
     }
     if (region && (walk || track)) {
       const target = placeHighlight(highlight, region, flag);
-      if (walk) stride(now, target);
-      else positionGuide(target);
+      if (walk) stride(now, walk, target, plant);
+      else if (!leaving?.from) positionGuide(target);
     }
-    if (walk || (isLive() && (flag || marks.length))) scheduleFrame();
+    if (leaving && !leaving.from && now >= leaving.at) turnAway(now);
+    if (leaving?.from) stride(now, leaving, leaving.to, hideGuide);
+    if (walk || leaving || (isLive() && (flag || marks.length))) scheduleFrame();
   }
 
   function forget() {
     flag = walk = region = selected = sure = verifying = null;
+    hideGuide();
     highlight?.remove();
-    guide.className = 'guide';
     screen.classList.remove('flagged');
   }
 
