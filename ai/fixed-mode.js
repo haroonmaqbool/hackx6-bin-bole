@@ -1,6 +1,7 @@
 // Fixed mode: what did the operator say, and which slot is it about?
 // Gemini's free tier by default. Set BRAIN=claude to use Claude instead (paid).
 import { SLOTS, toSlot } from '../agent/index.js';
+import { problem } from '../log.js';
 import { SOUNDS, audioPart, fastest } from './gemini.js';
 import { GUIDE, LISTEN } from './prompts.js';
 
@@ -37,10 +38,10 @@ export async function understand(input) {
   const started = Date.now();
   try {
     const out = await (process.env.BRAIN === 'claude' ? claudeUnderstand(input) : geminiUnderstand(input));
-    console.log(`understand ${Date.now() - started}ms: "${out.transcript}" -> ${out.slot}`);
+    console.log(`understand ${Date.now() - started}ms -> ${out.slot}`);
     return out;
   } catch (e) {
-    console.error(`understand failed after ${Date.now() - started}ms:`, e.errors?.map((x) => x.message) ?? e.message);
+    console.error(`understand failed after ${Date.now() - started}ms:`, problem(e));
     return { transcript: input.text ?? '', slot: null };
   }
 }

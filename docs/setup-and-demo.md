@@ -4,6 +4,7 @@ The app runs on Azure: see [Open it](../README.md#open-it) for the links and [de
 
 ## On the operator page
 
+- Sign in first. Accounts are made in Supabase: see [deploy.md](deploy.md#operator-accounts). Sign in before the demo starts.
 - Press **Accept** and allow the microphone, then just speak. **Hearing: …** shows your words as they are heard.
 - If the AI seems to hear itself, or your voice is missed while it speaks, adjust the **sensitivity** slider.
 - **Mute** pauses listening.
@@ -28,7 +29,7 @@ npm run phone
 
 **It doesn't open?** Some Wi-Fi networks keep devices apart. Connect the laptop to the phone's own hotspot and run the command again: the address changes.
 
-**Phone and laptop on different networks:** use a tunnel, `ssh -o ServerAliveInterval=30 -R 80:localhost:3000 nokey@localhost.run`. Its free link changes often, and anyone who has it can see and control the call.
+**Phone and laptop on different networks:** use a tunnel, `ssh -o ServerAliveInterval=30 -R 80:localhost:3000 nokey@localhost.run`. Its free link changes often, and anyone who has it can start a call.
 
 ## Demo tips
 
@@ -43,27 +44,28 @@ npm run phone
 
 On the Azure host they are in the portal (see [deploy.md](deploy.md#settings)). On a laptop they are in `.env` (never committed).
 
-| Name                                   | Default                                       | Notes                                                                                                        |
-| -------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GEMINI_API_KEY`                       |                                               | Required                                                                                                     |
-| `GEMINI_MODELS`                        | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota                           |
-| `UPLIFTAI_API_KEY`                     |                                               | First built-in voice when set (free plan: 10 minutes of audio in total)                                      |
-| `UPLIFTAI_VOICE_ID`                    | `v_8eelc901`                                  | Uplift voice                                                                                                 |
-| `AZURE_SPEECH_KEY`                     |                                               | Hears the operator, and the free `azure` voice (tier F0)                                                     |
-| `AZURE_SPEECH_REGION`                  |                                               | e.g. `eastus`                                                                                                |
-| `AZURE_VOICE`                          | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                                               |
-| `ELEVENLABS_API_KEY`                   |                                               | Optional built-in voice (free plan: 10,000 characters a month)                                               |
-| `ELEVENLABS_VOICE_ID`                  | `nPczCjzI2devNBz1zQrb` (Brian)                | Voice Library voices, such as Faraz, need a paid plan                                                        |
-| `ELEVENLABS_MODEL`                     | `eleven_v3`                                   | Urdu needs v3                                                                                                |
-| `VOICE`                                | the first one with a key                      | Starting voice: `retell`, `uplift`, `azure`, `elevenlabs` or `gemini`. Use `azure` for testing               |
-| `RETELL_API_KEY` / `RETELL_PUBLIC_KEY` |                                               | Both set: `retell` becomes the default voice. Needs `cloudflared`. See [retell.md](retell.md)                |
-| `RETELL_VOICE` / `RETELL_VOICE_MODEL`  | `11labs-Samad` / `eleven_v3`                  | The voice Retell speaks in                                                                                   |
-| `PUBLIC_HOST` / `RETELL_AGENT_ID`      |                                               | Only on a hosted server: its address, and the one agent to reuse                                             |
-| `BRAIN`                                | `gemini`                                      | `claude` uses Claude for fixed-mode understanding (paid)                                                     |
-| `ANTHROPIC_API_KEY`                    |                                               | With a key, Claude plans the replies in `live` mode and Gemini is its backup. Also needed for `BRAIN=claude` |
-| `CLAUDE_MODEL`                         | `claude-opus-5-5`                             | `claude-haiku-5-5` is faster                                                                                 |
-| `TTS_VOICE` / `TTS_MODELS`             | `Kore` / five Gemini voice models             | Last-resort Gemini voice (about 10 clips a day)                                                              |
-| `PORT`                                 | `3000`                                        |                                                                                                              |
+| Name                                        | Default                                       | Notes                                                                                                        |
+| ------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` |                                               | The operators' accounts. Without them nobody can sign in                                                     |
+| `GEMINI_API_KEY`                            |                                               | Required                                                                                                     |
+| `GEMINI_MODELS`                             | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | The second is only asked if the first hasn't answered in 2.5 s, to save free quota                           |
+| `UPLIFTAI_API_KEY`                          |                                               | First built-in voice when set (free plan: 10 minutes of audio in total)                                      |
+| `UPLIFTAI_VOICE_ID`                         | `v_8eelc901`                                  | Uplift voice                                                                                                 |
+| `AZURE_SPEECH_KEY`                          |                                               | Hears the operator, and the free `azure` voice (tier F0)                                                     |
+| `AZURE_SPEECH_REGION`                       |                                               | e.g. `eastus`                                                                                                |
+| `AZURE_VOICE`                               | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                                               |
+| `ELEVENLABS_API_KEY`                        |                                               | Optional built-in voice (free plan: 10,000 characters a month)                                               |
+| `ELEVENLABS_VOICE_ID`                       | `nPczCjzI2devNBz1zQrb` (Brian)                | Voice Library voices, such as Faraz, need a paid plan                                                        |
+| `ELEVENLABS_MODEL`                          | `eleven_v3`                                   | Urdu needs v3                                                                                                |
+| `VOICE`                                     | the first one with a key                      | Starting voice: `retell`, `uplift`, `azure`, `elevenlabs` or `gemini`. Use `azure` for testing               |
+| `RETELL_API_KEY` / `RETELL_PUBLIC_KEY`      |                                               | Both set: `retell` becomes the default voice. Needs `cloudflared`. See [retell.md](retell.md)                |
+| `RETELL_VOICE` / `RETELL_VOICE_MODEL`       | `11labs-Samad` / `eleven_v3`                  | The voice Retell speaks in                                                                                   |
+| `PUBLIC_HOST` / `RETELL_AGENT_ID`           |                                               | Only on a hosted server: its address, and the one agent to reuse                                             |
+| `BRAIN`                                     | `gemini`                                      | `claude` uses Claude for fixed-mode understanding (paid)                                                     |
+| `ANTHROPIC_API_KEY`                         |                                               | With a key, Claude plans the replies in `live` mode and Gemini is its backup. Also needed for `BRAIN=claude` |
+| `CLAUDE_MODEL`                              | `claude-opus-5-5`                             | `claude-haiku-5-5` is faster                                                                                 |
+| `TTS_VOICE` / `TTS_MODELS`                  | `Kore` / five Gemini voice models             | Last-resort Gemini voice (about 10 clips a day)                                                              |
+| `PORT`                                      | `3000`                                        |                                                                                                              |
 
 ## Testing
 
@@ -73,7 +75,7 @@ On the Azure host they are in the portal (see [deploy.md](deploy.md#settings)). 
   - urgent taps interrupt and bad taps are rejected;
   - the call rings once the first pictures are answered, and the opening is built from fixed sentences;
   - invented or twisted facts are blocked (floors, injuries, diagnoses, addresses, agreeing with a leading question, promising help), and ordinary small talk passes.
-- The server logs every turn: how long the AI took, what was heard, what the AI replied, and anything the gate blocked.
+- The server logs every turn: how long the AI took, what kind of question it was, and that the gate blocked something. Never the words: the operator's page shows those.
 - **The 20-question test** (from the research):
   - Questions: 7 in Urdu script, 7 in Roman Urdu, 4 mixed with English, 2 off-topic.
   - Read by 2–3 people, with background noise.

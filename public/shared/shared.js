@@ -1,12 +1,16 @@
 // Shared by the user's page and the operator's page.
 const $ = (id) => document.getElementById(id);
 
+// The operator's session is over, or never began.
+const toSignIn = () => location.replace(`/login.html?next=${encodeURIComponent(location.pathname)}`);
+
 const post = async (path, body = {}) => {
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  if (response.status === 401) toSignIn();
   return response.json();
 };
 
@@ -19,12 +23,20 @@ const escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '
 // role: 'user' on the caller's phone, so the server can tell the operator when that phone is gone.
 function connect(handlers, role = '') {
   const events = new EventSource(`/events?role=${role}`);
-  events.onerror = () => document.body.classList.add('offline');
+  events.onerror = () => {
+    document.body.classList.add('offline');
+    if (events.readyState !== EventSource.CLOSED) return; // the browser is retrying
+    // It gives up when the server answers with an error: the server is restarting, or the operator is signed out.
+    setTimeout(async () => {
+      const signedOut = role !== 'user' && (await fetch('/session').catch(() => null))?.status === 401;
+      if (signedOut) toSignIn();
+      else connect(handlers, role);
+    }, 3000);
+  };
   events.onopen = () => document.body.classList.remove('offline');
   for (const [name, handle] of Object.entries(handlers)) {
     events.addEventListener(name, (event) => handle(JSON.parse(event.data)));
   }
-  return events;
 }
 
 // --- Motion: short, soft and never in the way of a tap -----------------------

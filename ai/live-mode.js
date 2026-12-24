@@ -1,6 +1,7 @@
 // Live mode: the AI hears the operator, remembers the call, and plans the reply, in one request.
 // It never writes a fact: it names them, and composeReply (agent/safety-gate.js) speaks the sentences.
 import { QUESTIONS, SLOTS, toSlot } from '../agent/index.js';
+import { problem } from '../log.js';
 import { claudePlan, claudeReady } from './claude.js';
 import { SOUNDS, audioPart, fastest } from './gemini.js';
 import { turnPrompt } from './prompts.js';
@@ -45,7 +46,7 @@ function plan(state, event) {
   if (event.audio || !claudeReady()) return geminiPlan(state, event);
   let answered = false;
   const first = claudePlan(state, event).then((out) => ((answered = true), out));
-  first.catch((e) => console.error('  claude:', e.message));
+  first.catch((e) => console.error('  claude:', problem(e)));
   const backup = new Promise((start) => {
     first.catch(start);
     setTimeout(start, HEDGE_MS);
@@ -61,7 +62,7 @@ export async function think(state, event) {
   const started = Date.now();
   const out = await plan(state, event);
   console.log(
-    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} "${out.heard}" -> ${out.slot}, facts [${out.facts}] "${out.talk}" (ask ${out.ask})${out.show ? ` show ${JSON.stringify(out.show)}` : ''}`,
+    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} -> ${toSlot(out.slot)}, ${out.facts?.length ?? 0} facts (ask ${out.ask})`,
   );
   if (event.audio && (out.sound !== 'speech' || !out.heard?.trim()))
     return { sound: out.sound === 'noise' ? 'noise' : 'unclear' };

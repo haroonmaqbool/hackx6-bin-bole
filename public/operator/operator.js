@@ -143,6 +143,7 @@ const hangUp = (path) => () => {
 };
 $('newCall').onclick = $('endCall').onclick = hangUp('/reset');
 $('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
+$('signOut').onclick = () => post('/logout').then(toSignIn);
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });

@@ -1,0 +1,58 @@
+/* The operator's sign-in. */
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--desk);
+}
+.login form {
+  width: min(400px, 100%);
+  display: grid;
+  gap: 16px;
+  padding: 32px;
+  border-radius: 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.login h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.login label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.login input {
+  padding: 13px 14px;
+  font-size: 16px; /* smaller makes an iPhone zoom in */
+  border: 1px solid #8b979d;
+  border-radius: 12px;
+  background: #fff;
+}
+.login button {
+  padding: 14px;
+  border-radius: 40px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--go);
+}
+.login button:disabled {
+  opacity: 0.6;
+}
+.login p {
+  margin: 0;
+  font-size: 14px;
+}
+#problem {
+  color: var(--stop);
+  font-weight: 600;
+}
+#problem:empty {
+  display: none;
+}
+.login .help {
+  color: var(--mute);
+}

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { problem } from '../log.js';
 import { TIMEOUT_MS, gemini } from './gemini.js';
 
 const { env } = process;
@@ -23,7 +24,7 @@ export async function tts(text, provider = VOICE_PROVIDERS[0]) {
   try {
     return await SPEAK[name](text);
   } catch (e) {
-    console.error(`${name}:`, e.message);
+    console.error(`${name}:`, problem(e));
     return null;
   }
 }
@@ -126,7 +127,7 @@ export async function hear({ audio, mime }) {
       .join(' ')
       .trim();
   } catch (e) {
-    console.error('azure hearing:', e.message);
+    console.error('azure hearing:', problem(e));
     return null;
   }
 }

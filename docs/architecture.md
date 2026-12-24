@@ -128,11 +128,19 @@ sequenceDiagram
 - **The user taps "don't know", or doesn't answer within 20 seconds.** If the operator was waiting for it, the agent says "They could not answer that question just now. Please stay with them." The next question then comes up.
 - **The planner fails or is slow.** Gemini is asked when Claude has not answered in 2.5 s. If neither answers in 8 s, the agent falls back to the fixed sentences. If nothing was heard, it asks the operator to repeat.
 
+## Who may see a call
+
+- **The caller's phone** gets a random key in a cookie. It names nobody, and opens only the call that phone started.
+- **Operators, crew and the city overview** need a sign-in (`login.js`). Supabase checks the password; the server then keeps its own session for 12 hours.
+- **Anyone else** gets no call data. A new route is for operators only unless it is listed in `server.js` as the caller's.
+- **The log** never holds what anyone said or typed (`log.js`).
+
 ## Server routes
 
 | Route                      | From       | Does                                                                                    |
 | -------------------------- | ---------- | --------------------------------------------------------------------------------------- |
 | `GET /events`              | both pages | Live updates (state, and lines to speak)                                                |
+| `POST /login`, `/logout`   | operator   | Starts or ends the operator's session                                                   |
 | `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call       |
 | `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered    |
 | `POST /accept`             | operator   | Picks up; the agent opens the call                                                      |

@@ -66,6 +66,10 @@
   background: var(--ink);
   border: 1px solid var(--ink-3);
 }
+#settings button {
+  justify-content: center;
+  border: 1px solid var(--ink-3);
+}
 #settings label {
   display: grid;
   gap: 6px;

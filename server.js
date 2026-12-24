@@ -12,6 +12,8 @@ import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
+import * as login from './login.js';
+import { problem } from './log.js';
 
 const PORT = process.env.PORT || 3000;
 
@@ -27,8 +29,8 @@ let retellAgent = null; // filled in once the tunnel and agent are ready
 // live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
 const MODES = ['live', 'fixed'];
 let mode = 'live';
-const clients = new Set();
-const phones = new Set(); // the user's page among them: when the last one goes, the phone is gone
+const clients = new Map(); // each open page: { phone } for a caller's phone, { session } for an operator
+let caller = null; // the key of the phone that started this call: only it may see and change the call
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
 // One shared demo call. Keep only summaries, never transcripts, in the city view.
@@ -55,11 +57,20 @@ function archive(outcome) {
   history.length = Math.min(history.length, 100);
 }
 
+// The call goes to the phone that made it and to signed-in operators. Any other phone sees no call.
+const isCaller = (phone) => Boolean(phone) && phone === caller;
+const mayFollow = ({ phone, session }) => (session ? login.signedIn(session) : isCaller(phone));
+const sendTo = (page, event, data) => page.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 const send = (event, data) => {
-  for (const c of clients) c.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  for (const [page, who] of clients) {
+    if (mayFollow(who)) sendTo(page, event, data);
+    else if (who.session)
+      page.end(); // signed out
+    else if (event === 'state') sendTo(page, event, view(agent.newState()));
+  }
 };
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
-const view = () => {
+const view = (state) => {
   const line = state.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(state);
   return {
     ...state,
@@ -74,7 +85,7 @@ const publish = () => {
   if (agent.readyToCall(state, Date.now() - state.startedAt)) state.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
-  send('state', view());
+  send('state', view(state));
 };
 
 async function speak(lines, urgent = false) {
@@ -171,7 +182,7 @@ async function live(event, fallback) {
     }
     const { say, ask, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
-      console.log(`  gate blocked (${blocked})`);
+      console.log("  gate blocked the AI's own words");
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
     if (ask) agent.askUser(state, ask);
@@ -180,7 +191,7 @@ async function live(event, fallback) {
     await speak([say]);
     return r;
   } catch (e) {
-    console.error('think failed:', e.errors?.map((x) => x.message) ?? e.message);
+    console.error('think failed:', problem(e));
     if (state === call) await speak(fallback());
     return {};
   }
@@ -195,7 +206,7 @@ async function handleQuestion(input) {
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   const quick = input.text && quickSlot(input.text);
   if (quick) {
-    console.log(`quick: "${input.text}" -> ${quick}`);
+    console.log(`quick -> ${quick}`);
     state.log.push({ who: 'operator', text: input.text });
     const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
     if (ask) agent.askUser(state, ask);
@@ -235,7 +246,7 @@ async function lookForProblems(jpeg) {
   try {
     return await findProblems(jpeg);
   } catch (e) {
-    console.error('camera not understood:', e.errors?.map((x) => x.message) ?? e.message);
+    console.error('camera not understood:', problem(e));
     return []; // the camera works without the AI
   } finally {
     looking = false;
@@ -285,7 +296,7 @@ async function receivePhoto(jpeg, flag) {
       if (state.pending !== asking) armWaitTimer();
       publish();
     })
-    .catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
+    .catch((e) => console.error('photo not understood:', problem(e)));
   if (say.length) await speak(say);
 }
 
@@ -302,6 +313,7 @@ function closeCall(outcome) {
   clearTimeout(waitTimer);
   clearTimeout(replyTimer);
   state = agent.newState();
+  caller = null;
   publish();
 }
 
@@ -313,18 +325,19 @@ async function retellTurn(line, id, run) {
   try {
     await run();
   } catch (e) {
-    console.error('retell turn:', e.message);
+    console.error('retell turn:', problem(e));
   }
   if (retell?.turn === turn) retell.turn = null;
   line.respond(id, turn.join(' '));
 }
 
 const routes = {
-  'POST /start': ({ emergency_type, scanning, ...location }) => {
+  'POST /start': ({ emergency_type, scanning, ...location }, phone) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
     archive();
     clearTimeout(waitTimer);
     state = agent.newState();
+    caller = phone;
     Object.assign(state, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
     state.scanning = scanning === true; // set before the first question, so it gets the longer time
     agent.tap(state, 'emergency_type', emergency_type); // validates the value
@@ -483,6 +496,7 @@ const PAGES = {
   '/operator.html': 'operator/operator.html',
   '/demo.html': 'demo.html',
   '/crew.html': 'operator/crew.html',
+  '/login.html': 'operator/login.html',
   '/home': 'dashboard/home.html',
   // The landing page and the city view lead to the same two pages: one design for the caller and the operator.
   '/dashboard': 'demo.html',
@@ -506,6 +520,24 @@ function findFile(pathname) {
   return null;
 }
 
+// Who may ask for what. A route that is on neither list is for signed-in operators only.
+const ANYONE = new Set(['/start']);
+const CALLER_ONLY = new Set([
+  ...['/location', '/tap', '/skip', '/alive', '/heard', '/scanning', '/read', '/reply', '/photo', '/look'],
+]);
+const EITHER = (path) => path === '/flag' || path.startsWith('/photo/');
+const DESK = new Set([
+  ...['/dashboard/activity', '/speech-token', '/handover', '/talk', '/session'],
+  ...Object.keys(routes)
+    .map((name) => name.split(' ')[1])
+    .filter((path) => !ANYONE.has(path) && !CALLER_ONLY.has(path) && !EITHER(path)),
+]);
+const DESK_PAGES = new Set([
+  'public/operator/operator.html',
+  'public/operator/crew.html',
+  'public/dashboard/admin.html',
+]);
+
 // What the user does by hand. Each one shows they are still there.
 const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
 
@@ -515,20 +547,44 @@ const server = createServer(async (req, res) => {
   if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
+    const { session, phone } = login.cookies(req);
+    const operator = login.signedIn(session);
+    if (DESK.has(pathname) && !operator) return json(401, { error: 'Sign in first' });
+    if (CALLER_ONLY.has(pathname) && !isCaller(phone)) return json(403, { error: 'Not the phone that made this call' });
+    if (EITHER(pathname) && !operator && !isCaller(phone)) return json(403, { error: 'Not your call' });
+
+    if (pathname === '/session') return json(200);
+    if (req.method === 'POST' && pathname === '/login') {
+      const { email, password } = JSON.parse((await readBody(req, 1e4)).toString() || '{}');
+      const { session: made, status, error } = await login.signIn(email, password, login.addressOf(req));
+      if (!made) return json(status, { error });
+      res.setHeader('set-cookie', login.sessionCookie(req, made));
+      return json(200);
+    }
+    if (req.method === 'POST' && pathname === '/logout') {
+      login.signOut(session);
+      for (const [page, who] of clients) if (who.session === session) page.end();
+      res.setHeader('set-cookie', login.sessionCookie(req, null));
+      return json(200);
+    }
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
       return json(200, state.id ? [summary(state), ...history] : history);
     }
     if (pathname === '/events') {
+      const asPhone = searchParams.get('role') === 'user';
+      if (!asPhone && !operator) return json(401, { error: 'Sign in first' });
+      const who = asPhone ? { phone: phone ?? login.newKey() } : { session };
+      if (asPhone && !phone) res.setHeader('set-cookie', login.phoneCookie(req, who.phone));
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      clients.add(res);
-      const phone = searchParams.get('role') === 'user';
-      if (phone) (phones.add(res), (state.goneAt = null));
+      clients.set(res, who);
+      if (isCaller(who.phone)) state.goneAt = null;
       req.on('close', () => {
         clients.delete(res);
-        if (phones.delete(res) && !phones.size && state.status !== 'idle') state.goneAt = Date.now();
+        const open = [...clients.values()].some((other) => isCaller(other.phone));
+        if (isCaller(who.phone) && !open) state.goneAt = Date.now();
       });
-      return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
+      return sendTo(res, 'state', view(mayFollow(who) ? state : agent.newState()));
     }
     if (pathname === '/speech-token') {
       // A ten-minute pass for Azure's live listening (operator-audio.js): the key itself never reaches the browser.
@@ -550,11 +606,13 @@ const server = createServer(async (req, res) => {
       return json(200, {
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
-        voices: VOICES,
-        voice,
-        retell: retellAgent && { agentId: retellAgent.agentId, publicKey: process.env.RETELL_PUBLIC_KEY },
-        modes: MODES,
-        mode,
+        ...(operator && {
+          voices: VOICES,
+          voice,
+          retell: retellAgent && { agentId: retellAgent.agentId, publicKey: process.env.RETELL_PUBLIC_KEY },
+          modes: MODES,
+          mode,
+        }),
       });
     if (req.method === 'POST' && TOUCHES.has(pathname)) {
       agent.touched(state);
@@ -572,7 +630,13 @@ const server = createServer(async (req, res) => {
       return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(photos.get(state));
     }
     const route = routes[`${req.method} ${pathname}`];
-    if (route) return json(200, await route(JSON.parse((await readBody(req, 1e5)).toString() || '{}')));
+    if (route) {
+      const body = JSON.parse((await readBody(req, 1e5)).toString() || '{}');
+      if (pathname !== '/start') return json(200, await route(body));
+      const mine = phone ?? login.newKey();
+      if (!phone) res.setHeader('set-cookie', login.phoneCookie(req, mine));
+      return json(200, await route(body, mine));
+    }
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
     // The same words are always the same clip, so the browser keeps it and never asks twice.
@@ -582,6 +646,8 @@ const server = createServer(async (req, res) => {
         .end(clip);
     const file = findFile(pathname);
     if (!file) return json(404, { error: 'not found' });
+    if (DESK_PAGES.has(file) && !operator)
+      return res.writeHead(302, { location: `/login.html?next=${pathname}`, 'cache-control': 'no-store' }).end();
     // Unchanged since the last visit: send nothing. Otherwise text goes out compressed, about a quarter of its size.
     const url = new URL(file, import.meta.url);
     const { mtimeMs, size } = await stat(url);
@@ -599,7 +665,7 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, headers).end(body);
   } catch (e) {
-    console.error(e.message);
+    console.error(`${pathname}:`, problem(e));
     json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });
   }
 });
@@ -614,6 +680,7 @@ attachRetell(server, {
 });
 
 server.listen(PORT, async () => {
+  login.checkLogin();
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
   console.log(`agent: ${mode}, voice: ${voice}`);
   if (voice === 'elevenlabs') record(agent.setLines());

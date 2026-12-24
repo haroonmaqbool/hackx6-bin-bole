@@ -26,6 +26,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | File | What it does |
 |---|---|
 | `operator.html`, `operator.js`, `operator.css` | The page: conversation, facts, map, approval |
+| `login.html`, `login.js`, `login.css` | The operator's sign-in |
 | `operator-audio.js` | The agent's voice, and hands-free listening |
 
 **shared/**

@@ -38,9 +38,22 @@ Changing a setting restarts the app.
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`   | Required: Azure hears the operator            |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Required                                      |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`         | Required                                      |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`  | Required: the operators' accounts, see below  |
 | `VOICE`                                     | `elevenlabs`                                  |
 | `UPLIFTAI_API_KEY`, `UPLIFTAI_VOICE_ID`     | Optional                                      |
 | Retell keys                                 | Not set on purpose: Retell is off on the host |
+
+## Operator accounts
+
+Operators sign in with an account in Supabase. Callers never sign in.
+**Set both `SUPABASE_` settings before deploying this version:** without them nobody can open the operator's pages.
+
+1. Make a project at supabase.com.
+2. **Authentication → Sign In / Providers:** keep Email on, and turn **off** "Allow new users to sign up". Otherwise anyone could make an account. The server's log warns when it is still on.
+3. **Authentication → Users → Add user → Create new user:** an email and a strong password for each operator, with **Auto Confirm User** on.
+4. **Project Settings → API Keys:** copy the publishable key, and the project URL. The secret key is not needed: never put it here.
+
+Removing a user in Supabase stops new sign-ins. To end a session already open (12 hours at most), restart the app.
 
 ## What is deployed
 
@@ -90,7 +103,8 @@ The first request can take up to a minute, and may answer 404 while the app star
 1. `/operator.html` and `/user.html` load.
 2. `/config` lists `elevenlabs` under `voices`.
 3. `/speech-sdk.js` loads and `/speech-token` answers with a token: live listening needs both.
-4. Place a test call from start to end: tap pictures on the user page, accept on the operator page, then ask one typed
+4. The log says `login: ready`, `/operator.html` asks for a sign-in, and an operator's account opens it.
+5. Place a test call from start to end: tap pictures on the user page, accept on the operator page, then ask one typed
    and one spoken question.
 
 ## Roll back

@@ -312,6 +312,8 @@ $('breakdown').onclick = () => {
 $('period').onchange = () => render();
 $('filter').onchange = () => filter();
 $('fit').onclick = ()=>{category='';refreshMap()};
+const toSignIn = () => location.replace('/login.html?next=/dashboard/admin.html');
+$('signOut').onclick = () => post('/logout').then(toSignIn);
 $('prev').onclick = () => {
   page--;
   list();
@@ -331,6 +333,7 @@ let previous;
 async function refresh() {
   try {
     const response = await fetch('activity', { cache: 'no-store' });
+    if (response.status === 401) return toSignIn();
     if (!response.ok) throw Error();
     const data = await response.json();
     const key = JSON.stringify(data) + Math.floor(Date.now() / 60000);
