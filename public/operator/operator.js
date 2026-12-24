@@ -293,7 +293,11 @@ const hangUp =
 $('newCall').onclick = $('endCall').onclick = hangUp('/reset');
 $('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
 $('approve').onclick = () => post('/decision', { approve: true, id: current.id });
-$('reject').onclick = () => post('/decision', { approve: false, id: current.id });
+$('reject').onclick = () => {
+  speaker.stop();
+  post('/decision', { approve: false, id: current.id });
+  hint('Call rejected and ended');
+};
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
 $('voice').onchange = () => post('/voice', { provider: $('voice').value });
 

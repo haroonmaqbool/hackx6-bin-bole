@@ -704,7 +704,7 @@ const routes = {
     if (typeof approve !== 'boolean') throw new agent.Refused('Approve or reject?');
     if (!agent.canDecide(state) || (id && id !== state.id)) return;
     state.status = approve ? 'approved' : 'rejected';
-    if (!approve) state.help = null;
+    if (!approve) return closeCall(state.id); // no help is coming: the call ends, and is kept as rejected
     dispatchHelp();
     publish();
   },
