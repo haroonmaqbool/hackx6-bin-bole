@@ -68,5 +68,12 @@
 <script src="/shared/rescuer.js"></script>
 <script src="/operator/operator-audio.js"></script>
 <script src="/operator/operator.js"></script>
+<script type="importmap">{ "imports": { "eventemitter3": "/eventemitter3.mjs" } }</script>
+<script type="module">
+  // Retell carries the call's audio when the Voice is "retell": it hears the operator and speaks Urdu.
+  import { RetellClient } from '/retell-sdk.mjs';
+  window.startRetellCall = ({ agentId, publicKey }, hooks) =>
+    new RetellClient({ key: publicKey }).createWebCall({ agent_id: agentId, hooks });
+</script>
 </body>
 </html>

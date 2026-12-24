@@ -10,6 +10,7 @@ import { understand } from './ai/fixed-mode.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
+import { retellReady, setupRetell, attachRetell } from './retell.js';
 
 const PORT = process.env.PORT || 3000;
 const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture question
@@ -17,7 +18,11 @@ const ANSWER_WAIT_MS = 20000; // how long the user gets to answer a picture ques
 // ponytail: one global call, since the demo runs one. Key state by call id for real use.
 let state = agent.newState();
 let waitTimer;
-let voice = VOICE_PROVIDERS[0]; // switchable from the operator page, to compare voices
+// 'retell': Retell carries the call's audio (retell.js); the others: we make each clip and the browser plays it.
+const VOICES = retellReady() ? ['retell', ...VOICE_PROVIDERS] : VOICE_PROVIDERS;
+let voice = VOICES[0]; // switchable from the operator page, to compare voices
+let retell = null; // the live Retell call: { line, turn } while connected
+let retellAgent = null; // filled in once the tunnel and agent are ready
 // live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
 const MODES = ['live', 'fixed'];
 let mode = 'live';
@@ -64,6 +69,15 @@ const view = () => {
 const publish = () => send('state', view());
 
 async function speak(lines, urgent = false) {
+  if (retell) {
+    // Retell speaks it. During the operator's turn the words are the answer to that turn;
+    // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
+    for (const text of lines) state.log.push({ who: 'ai', text });
+    const text = lines.join(' ');
+    if (retell.turn && !urgent) retell.turn.push(text);
+    else retell.line.interrupt(text);
+    return publish();
+  }
   const call = state;
   for (const text of lines) {
     state.log.push({ who: 'ai', text });
@@ -210,6 +224,27 @@ async function receivePhoto(jpeg, flag) {
   if (say.length) await speak(say);
 }
 
+function answerCall() {
+  state.status = 'active';
+  state.answeredAt = Date.now();
+  publish();
+  return mode === 'live' ? live({ intro: true }, () => agent.intro(state)) : speak(agent.intro(state));
+}
+
+// One turn of a Retell call: run the operator's words through the same agent, collect what it says,
+// and send that back as this turn's reply (empty if it stays quiet).
+async function retellTurn(line, id, run) {
+  const turn = [];
+  retell = { line, turn };
+  try {
+    await run();
+  } catch (e) {
+    console.error('retell turn:', e.message);
+  }
+  if (retell?.turn === turn) retell.turn = null;
+  line.respond(id, turn.join(' '));
+}
+
 const routes = {
   'POST /start': ({ emergency_type, ...location }) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw Error('Unknown emergency');
@@ -229,10 +264,7 @@ const routes = {
   },
   'POST /accept': () => {
     if (state.status !== 'ringing') return;
-    state.status = 'active';
-    state.answeredAt = Date.now();
-    publish();
-    return mode === 'live' ? live({ intro: true }, () => agent.intro(state)) : speak(agent.intro(state));
+    return answerCall();
   },
   // A caller can mark other people without changing the dispatch location.
   'POST /flag': ({ session, id, remove, lat, lng }) => {
@@ -299,7 +331,7 @@ const routes = {
     if (say.length) await speak(say);
   },
   'POST /voice': ({ provider }) => {
-    if (VOICE_PROVIDERS.includes(provider)) voice = provider;
+    if (VOICES.includes(provider)) voice = provider;
     return { voice };
   },
   'POST /mode': ({ mode: m }) => {
@@ -331,6 +363,7 @@ function readBody(req, limit = 5e6) {
 const TYPES = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript',
+  mjs: 'text/javascript',
   css: 'text/css',
   wav: 'audio/wav',
   mp3: 'audio/mpeg',
@@ -358,11 +391,14 @@ function findFile(pathname) {
   if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf)$/.test(pathname))
     return `public${pathname}`;
   if (/^\/leaflet\.(js|css)$/.test(pathname)) return `node_modules/leaflet/dist${pathname}`;
+  // Retell's browser SDK, and the one library it needs.
+  if (pathname === '/retell-sdk.mjs') return 'node_modules/retell-client-js-sdk/dist/index.modern.mjs';
+  if (pathname === '/eventemitter3.mjs') return 'node_modules/eventemitter3/dist/eventemitter3.esm.js';
   if (/^\/audio\/[0-9a-f]{40}\.(wav|mp3)$/.test(pathname)) return `voices/${pathname.slice('/audio/'.length)}`;
   return null;
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) =>
     res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
@@ -381,8 +417,9 @@ createServer(async (req, res) => {
       return json(200, {
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
-        voices: VOICE_PROVIDERS,
+        voices: VOICES,
         voice,
+        retell: retellAgent && { agentId: retellAgent.agentId, publicKey: process.env.RETELL_PUBLIC_KEY },
         modes: MODES,
         mode,
       });
@@ -414,7 +451,7 @@ createServer(async (req, res) => {
     };
     if (req.headers['if-none-match'] === headers.etag) return res.writeHead(304, headers).end();
     const body = await readFile(url);
-    if (/\.(html|js|css|svg|ttf)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'])) {
+    if (/\.(html|m?js|css|svg|ttf)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'])) {
       return res
         .writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding' })
         .end(gzipSync(body));
@@ -424,7 +461,28 @@ createServer(async (req, res) => {
     console.error(e.message);
     json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });
   }
-}).listen(PORT, async () => {
+});
+
+// Retell connects when the operator starts a Retell call. Picking up answers the ringing call.
+attachRetell(server, {
+  onOpen: (line) =>
+    retellTurn(line, 0, () => (state.status === 'ringing' ? answerCall() : undefined)),
+  onTurn: (said, line, id) =>
+    retellTurn(line, id, () => (said ? handleQuestion({ text: said }) : undefined)),
+  onClose: (line) => {
+    if (retell?.line === line) retell = null;
+  },
+});
+
+server.listen(PORT, async () => {
   console.log(`User:     http://localhost:${PORT}/user.html\nOperator: http://localhost:${PORT}/operator.html`);
   console.log(`agent: ${mode}, voice: ${voice} (every reply is spoken fresh, nothing pre-recorded)`);
+  if (!retellReady()) return;
+  try {
+    retellAgent = await setupRetell(PORT);
+    console.log(`retell: agent ${retellAgent.agentId} reached at https://${retellAgent.host}`);
+  } catch (e) {
+    console.error('retell not available:', e.message);
+    if (voice === 'retell') voice = VOICE_PROVIDERS[0];
+  }
 });

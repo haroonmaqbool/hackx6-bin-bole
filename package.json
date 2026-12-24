@@ -17,7 +17,9 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "retell-client-js-sdk": "^3.0.5",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "prettier": "^3.10.3"

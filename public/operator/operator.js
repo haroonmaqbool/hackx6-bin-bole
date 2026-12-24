@@ -37,7 +37,11 @@ const hint = (text) => {
   $('hint').textContent = text;
 };
 
+let retellCall = null;
+
 async function accept() {
+  const { voice, retell } = await getConfig();
+  if (voice === 'retell' && retell && window.startRetellCall) return acceptWithRetell(retell);
   try {
     if (!microphone) {
       microphone = await openMicrophone();
@@ -47,6 +51,22 @@ async function accept() {
     hint('No microphone. You can still type your questions.'); // never leave a call unanswered
   }
   post('/accept');
+}
+
+// Retell hears the operator and speaks the AI's Urdu; picking up its call answers ours (server.js).
+function acceptWithRetell(retell) {
+  if (retellCall && retellCall.status !== 'ended') return;
+  hint('Connecting the call');
+  $('mic').classList.add('on');
+  $('micState').textContent = 'Retell call: just speak';
+  retellCall = window.startRetellCall(retell, {
+    onStatus: (status) => hint(status === 'live' ? 'Call connected. Just speak.' : `Call ${status}`),
+    onEnd: () => {
+      retellCall = null;
+      $('micState').textContent = 'Call ended';
+    },
+    onError: (error) => hint(`Retell: ${error.message}. Switch Voice to uplift to use the built-in call.`),
+  });
 }
 
 function listen() {
@@ -93,9 +113,13 @@ $('accept').onclick = accept;
 $('typed').onsubmit = sendTyped;
 $('mute').onclick = () => {
   muted = !muted;
+  if (retellCall) muted ? retellCall.mute() : retellCall.unmute();
   $('mute').textContent = muted ? 'Unmute' : 'Mute';
 };
-$('newCall').onclick = () => post('/reset');
+$('newCall').onclick = () => {
+  retellCall?.end();
+  post('/reset');
+};
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });

@@ -1,0 +1,38 @@
+# Retell voice (branch `retell`)
+
+Retell carries the call's audio: it hears the operator, handles turn-taking and interruptions, and speaks Urdu in an ElevenLabs voice. **It never decides what is said.** For every turn it asks our server over a WebSocket (Retell's "custom LLM" mode). Our agent and the safety gate write the words, exactly as in the built-in call.
+
+```
+Operator browser ══ Retell Web SDK (audio) ══▶ Retell ══ WebSocket ══▶ server.js (agent + gate)
+User phone ──────── taps (POST /tap) ────────────────────────────────▶ server.js ──▶ Retell cuts in
+```
+
+## Setup (once)
+
+1. Install cloudflared: `brew install cloudflared`.
+2. In `.env`, set `RETELL_API_KEY` (Settings → API Keys) and `RETELL_PUBLIC_KEY` (Settings → API Keys → Public Keys, with `localhost` allowed).
+3. Run `npm start`. It opens a free Cloudflare tunnel, creates the "Bin Bole" agent the first time (its id is saved in `.retell-agent`), and points the agent at the tunnel. Look for `retell: agent … reached at https://…`.
+
+## Use
+
+Open http://localhost:3000/operator.html. With **Voice** set to `retell` (the default when the keys are set), press **Accept** and allow the microphone. Just speak.
+
+- **Operator turns:** Retell turns the speech into text, and `handleQuestion` answers it as usual. The reply goes back as that turn's response.
+- **Taps, timeouts and urgent news:** sent as an `agent_interrupt`, so the agent speaks at once. Urgent news cuts in even mid-turn.
+- **Built-in call:** switch Voice to `uplift` or `azure` to use it as before. It's the backup if Retell or the tunnel fails.
+
+## Settings
+
+| Name | Default | Notes |
+|---|---|---|
+| `RETELL_VOICE` | `11labs-Samad` | Any voice id from Retell's voice list. Urdu speaks only on ElevenLabs `eleven_v3`, OpenAI or Fish Audio voices |
+| `RETELL_VOICE_MODEL` | `eleven_v3` | |
+
+The agent can also be changed in the Retell dashboard (Agents → Bin Bole), but `npm start` resets the fields in `AGENT` in `retell.js`.
+
+## Limits
+
+- **New address each start.** The tunnel address changes every time, and the agent is updated to match. A named tunnel or a hosted server would keep one address.
+- **Public key only allows `localhost`.** Run the operator page on the laptop itself; add domains to the public key for anything else.
+- **Free credits.** Retell bills per minute, and the free credits cover roughly an hour or two of calls.
+- **Urdu hearing and voice quality.** Retell's speech recognition is set to `accurate` and its Urdu code is `ur-IN`. Test both with a Lahori speaker.
