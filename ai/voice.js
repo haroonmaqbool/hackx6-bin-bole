@@ -66,7 +66,8 @@ function uplift(text) {
 // --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
 // Urdu needs the eleven_v3 model. Free plan: 10,000 characters a month (about 1 credit a character).
 function elevenlabs(text) {
-  const voiceId = env.ELEVENLABS_VOICE_ID || '2pg8v7TIQjDTP7apefCe'; // Hassan, a Pakistani Urdu male voice
+  // Brian, a built-in voice: free plans can't use Voice Library voices (e.g. Hassan, 2pg8v7TIQjDTP7apefCe) by API.
+  const voiceId = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb';
   return clip(voiceId + text, async () =>
     audioOf(
       await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
