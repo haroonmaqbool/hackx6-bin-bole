@@ -21,7 +21,12 @@ before(async () => {
   const port = await freePort();
   address = `http://localhost:${port}`;
   // A made-up voice address that cannot exist, so nothing is sent to a real service or paid for.
-  const keys = { AZURE_SPEECH_KEY: 'none', AZURE_SPEECH_REGION: 'test.invalid', VOICE: 'azure' };
+  const keys = {
+    AZURE_SPEECH_KEY: 'none',
+    AZURE_SPEECH_REGION: 'test.invalid',
+    VOICE: 'azure',
+    PLACE_SERVICE: 'https://test.invalid',
+  };
   const { PATH, SystemRoot } = process.env;
   server = spawn(process.execPath, ['server.js'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
@@ -115,6 +120,37 @@ test('a second caller does not end the first call: they wait, and the operator s
   );
   assert.equal((await first.sees()).facts.emergency_type, 'fire');
   assert.equal((await second.sees()).facts.emergency_type, 'accident');
+});
+
+test('the operator sees every caller with their place, and chooses whom to take until one is picked up', async () => {
+  await clearDesk();
+  const [first, second] = [await newPhone(), await newPhone()];
+  await first.post('/start', { emergency_type: 'fire', lat: 31.47, lng: 74.41, confirmed: true });
+  await second.post('/start', { emergency_type: 'violence', lat: 31.52, lng: 74.35, confirmed: true });
+  let desk = await call();
+  assert.equal(desk.facts.emergency_type, 'fire'); // whoever called first is on the desk
+  assert.deepEqual(
+    desk.incoming.map(({ type, location }) => [type, location.lat]),
+    [
+      ['fire', 31.47],
+      ['violence', 31.52],
+    ],
+  );
+  assert.equal(desk.canPick, true);
+  await post('/pick', { id: desk.incoming[1].id });
+  desk = await call();
+  assert.equal(desk.facts.emergency_type, 'violence');
+  assert.deepEqual(
+    desk.waiting.map(({ type }) => type),
+    ['fire'],
+  );
+  // Once picked up, the other caller waits until this call ends.
+  await post('/accept');
+  await post('/pick', { id: desk.incoming[0].id });
+  desk = await call();
+  assert.equal(desk.facts.emergency_type, 'violence');
+  assert.equal(desk.canPick, false);
+  assert.equal((await first.sees()).incoming, undefined); // a phone is never shown the other callers
 });
 
 test('what a waiting caller taps goes into their own call only', async () => {
