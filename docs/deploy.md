@@ -24,7 +24,7 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 - Application Insights and Defender were left off on purpose. Leave them off.
 - **Never deploy during a demo.** The app keeps one call in memory, so a deploy or a restart ends a call in progress.
 - One instance only. Do not scale out: a second instance would not know about the call.
-- Deploys come from the `retell` branch.
+- `main` is the live app: deploys come from `main` only. Work happens on other branches and reaches `main` by pull request.
 - Never contact real 1122 or 15 from the hosted app.
 
 ## Settings
@@ -44,7 +44,7 @@ Changing a setting restarts the app.
 
 ## What is deployed
 
-The committed files of the `retell` branch plus the packages the app needs to run, without `test/` and `docs/`.
+The committed files of the `main` branch plus the packages the app needs to run, without `test/` and `docs/`.
 Uncommitted changes are not deployed.
 
 ## Deploy by hand
@@ -54,7 +54,7 @@ This works today, and was used for the first deploy.
 1. Build the zip:
 
    ```sh
-   mkdir /tmp/bin-bole && git archive HEAD | tar -x -C /tmp/bin-bole
+   mkdir /tmp/bin-bole && git archive main | tar -x -C /tmp/bin-bole
    cd /tmp/bin-bole
    npm ci --omit=dev
    rm -rf test docs
@@ -76,10 +76,10 @@ az webapp deploy --resource-group bin-bole --name bin-bole --src-path bin-bole.z
 ## Deploy automatically
 
 **Prepared, not active, never run.** [`.github/workflows/azure.yml`](../.github/workflows/azure.yml) deploys every push
-to `retell` after the tests pass. It stays skipped until two things are done:
+to `main` after the tests pass. It stays skipped until two things are done:
 
 1. A deploy identity is made in Azure, with a federated credential for the repo `haroonmaqbool/bin-bole-dev`, branch
-   `retell`, and the **Website Contributor** role on the app. This has **not** been created yet.
+   `main`, and the **Website Contributor** role on the app. This has **not** been created yet.
 2. The repository owner adds three repository variables from that identity: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`. The repo is under Haroon's account, and collaborators cannot change its settings.
 
