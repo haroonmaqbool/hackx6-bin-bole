@@ -81,7 +81,8 @@ function listen() {
   };
   $('mic').classList.add('on');
   onHearing(false);
-  listenHandsFree(microphone, {
+  let live = false; // Azure is hearing the words as they are spoken (listenLive), so no clip is sent
+  const ears = listenHandsFree(microphone, {
     isMuted: () => muted,
     // Higher while the AI is speaking, so its own voice from the speaker doesn't start a turn.
     threshold: () => (0.11 - $('sensitivity').value * 0.01) * (speaker.playing ? 3 : 1),
@@ -89,8 +90,22 @@ function listen() {
       $('meter').style.width = `${Math.min(100, level * 1000)}%`;
     },
     onHearing,
-    onTurn: sendTurn,
+    onTurn: (blob) => live || sendTurn(blob),
   });
+  // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
+  const mine = () => !muted && (!speaker.playing || ears.heardVoice());
+  listenLive(microphone, {
+    onWords: (words) => mine() && hint(`Hearing: ${words}`),
+    onTurn: (words) => mine() && sendSpoken(words),
+    onStop: () => (live = false),
+  }).then((on) => (live = on));
+}
+
+async function sendSpoken(text) {
+  const started = Date.now();
+  hint(`Heard "${text}"`);
+  const { error } = await post('/ask', { text });
+  hint(error ?? `Heard "${text}" (${Date.now() - started} ms)`);
 }
 
 async function sendTurn(blob) {

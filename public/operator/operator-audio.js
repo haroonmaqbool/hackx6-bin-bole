@@ -50,6 +50,7 @@ const openMicrophone = () =>
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 
 // options: isMuted(), threshold() from 0 to 1, onLevel(level), onHearing(boolean), onTurn(blob)
+// Returns heardVoice(): was the operator's own voice loud enough in the last few seconds?
 function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTurn }) {
   const context = new AudioContext();
   const analyser = context.createAnalyser();
@@ -89,4 +90,39 @@ function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTur
       if (!recorder) startTurn(now);
     } else if (recorder && now - lastLoud > SILENCE_MS) endTurn();
   }, CHECK_EVERY_MS);
+  return { heardVoice: () => performance.now() - lastLoud < 3000 };
+}
+
+// --- Voice in, live: Azure hears the microphone while the operator speaks and returns their words about a
+// second after the last one, instead of a clip sent once they stop. Uses Microsoft's open-source Speech SDK.
+// Resolves false if it cannot start; the clips above are used then. onStop: it broke mid-call.
+async function listenLive(stream, { onWords, onTurn, onStop }) {
+  const sdk = window.SpeechSDK;
+  const pass = () =>
+    fetch('/speech-token').then(
+      (r) => (r.ok ? r.json() : null),
+      () => null,
+    );
+  const first = sdk && (await pass());
+  if (!first) return false;
+  const config = sdk.SpeechConfig.fromAuthorizationToken(first.token, first.region);
+  config.speechRecognitionLanguage = 'ur-IN'; // Azure hears Urdu as ur-IN only
+  // How long a pause ends the turn. At 500 ms a slow speaker's sentence was cut in three; raise it if turns are
+  // still cut short, lower it for a faster answer.
+  config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, '700');
+  const recognizer = new sdk.SpeechRecognizer(config, sdk.AudioConfig.fromStreamInput(stream));
+  recognizer.recognizing = (_, event) => onWords(event.result.text);
+  recognizer.recognized = (_, event) => event.result.text && onTurn(event.result.text);
+  recognizer.canceled = onStop;
+  // The pass lasts ten minutes.
+  setInterval(async () => {
+    const next = await pass();
+    if (next) recognizer.authorizationToken = next.token;
+  }, 8 * 60_000);
+  return new Promise((started) =>
+    recognizer.startContinuousRecognitionAsync(
+      () => started(true),
+      () => started(false),
+    ),
+  );
 }

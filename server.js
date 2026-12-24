@@ -435,6 +435,8 @@ function findFile(pathname) {
   if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf)$/.test(pathname))
     return `public${pathname}`;
   if (/^\/leaflet\.(js|css)$/.test(pathname)) return `node_modules/leaflet/dist${pathname}`;
+  if (pathname === '/speech-sdk.js')
+    return 'node_modules/microsoft-cognitiveservices-speech-sdk/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js';
   // Retell's browser SDK, and the one library it needs.
   if (pathname === '/retell-sdk.mjs') return 'node_modules/retell-client-js-sdk/dist/index.modern.mjs';
   if (pathname === '/eventemitter3.mjs') return 'node_modules/eventemitter3/dist/eventemitter3.esm.js';
@@ -456,6 +458,18 @@ const server = createServer(async (req, res) => {
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
+    }
+    if (pathname === '/speech-token') {
+      // A ten-minute pass for Azure's live listening (operator-audio.js): the key itself never reaches the browser.
+      const region = process.env.AZURE_SPEECH_REGION || 'eastus';
+      const pass =
+        process.env.AZURE_SPEECH_KEY &&
+        (await fetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
+          method: 'POST',
+          headers: { 'Ocp-Apim-Subscription-Key': process.env.AZURE_SPEECH_KEY },
+          signal: AbortSignal.timeout(5000),
+        }).catch(() => null));
+      return pass?.ok ? json(200, { token: await pass.text(), region }) : json(404, { error: 'no live listening' });
     }
     if (pathname === '/config')
       return json(200, {
