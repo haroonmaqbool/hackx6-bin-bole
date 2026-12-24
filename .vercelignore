@@ -1,0 +1,8 @@
+# Vercel serves the pages' files; the Azure server does everything else (vercel.json sends it there).
+/*
+!/public
+!/vercel.json
+# Staff pages need sign-in, which the server checks: they are fetched from it, not served from here.
+public/operator/operator.html
+public/operator/crew.html
+public/dashboard/admin.html

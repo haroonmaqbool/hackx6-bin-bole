@@ -612,8 +612,9 @@ const routes = {
     state = call;
     publish();
   },
+  // The operator may pick up while the caller is still answering the first pictures: nobody is made to wait.
   'POST /accept': (_, __, ___, operator) => {
-    if (state.status !== 'ringing') return;
+    if (!['ringing', 'preparing'].includes(state.status)) return;
     if (operator) acceptedBy.set(state, operator);
     return answerCall();
   },
