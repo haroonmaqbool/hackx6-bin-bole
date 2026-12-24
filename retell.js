@@ -52,7 +52,8 @@ function openTunnel(port) {
     const timer = setTimeout(() => reject(Error('the tunnel did not open in 30 s')), 30000);
     tunnel.on('error', (e) => reject(Error(`cloudflared: ${e.message} (brew install cloudflared)`)));
     tunnel.stderr.on('data', (chunk) => {
-      const url = String(chunk).match(/https:\/\/[\w-]+\.trycloudflare\.com/)?.[0];
+      // Not api.trycloudflare.com: cloudflared names its own service there when it is slow to start.
+      const url = String(chunk).match(/https:\/\/(?!api\.)[\w-]+\.trycloudflare\.com/)?.[0];
       if (url) clearTimeout(timer), resolve(url);
     });
   });

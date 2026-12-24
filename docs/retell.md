@@ -23,10 +23,10 @@ Open http://localhost:3000/operator.html. With **Voice** set to `retell` (the de
 
 ## Settings
 
-| Name | Default | Notes |
-|---|---|---|
-| `RETELL_VOICE` | `11labs-Samad` (we use `openai-Monika` in `.env`; `openai-Aabha` only works with OpenAI's gpt-live models, which Retell doesn't allow with a custom LLM) | Any voice id from Retell's voice list. Urdu speaks only on ElevenLabs `eleven_v3`, OpenAI or Fish Audio voices |
-| `RETELL_VOICE_MODEL` | `eleven_v3` | |
+| Name                 | Default                                                                                                                                                  | Notes                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `RETELL_VOICE`       | `11labs-Samad` (we use `openai-Monika` in `.env`; `openai-Aabha` only works with OpenAI's gpt-live models, which Retell doesn't allow with a custom LLM) | Any voice id from Retell's voice list. Urdu speaks only on ElevenLabs `eleven_v3`, OpenAI or Fish Audio voices |
+| `RETELL_VOICE_MODEL` | `eleven_v3`                                                                                                                                              |                                                                                                                |
 
 The agent can also be changed in the Retell dashboard (Agents → Bin Bole), but `npm start` resets the fields in `AGENT` in `retell.js`.
 
@@ -45,5 +45,5 @@ Render's free plan sleeps after 15 minutes without visits and takes about a minu
 
 - **New address each start.** The tunnel address changes every time, and the agent is updated to match. A named tunnel or a hosted server would keep one address.
 - **Public key only allows `localhost`.** Run the operator page on the laptop itself; add domains to the public key for anything else.
-- **Free credits.** Retell bills per minute, and the free credits cover roughly an hour or two of calls.
+- **Free credits.** Retell bills per minute, and the free credits cover roughly an hour or two of calls. A call ends after 15 seconds of silence and after 10 minutes at most, so a forgotten one costs little. Test with `VOICE=azure` in `.env`.
 - **Urdu hearing and voice quality.** Retell's speech recognition is set to `accurate` and its Urdu code is `ur-IN`. Test both with a Lahori speaker.
