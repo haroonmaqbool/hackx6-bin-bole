@@ -161,7 +161,10 @@ const publish = () => {
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs')
-    tts(openingParts(state)[1] || agent.situation(state), voice);
+    agent
+      .situationParts(state)
+      .filter(Boolean)
+      .forEach((part) => tts(part, voice));
   for (const call of calls.values()) {
     planFollowUps(call);
     armReplyTimer(call);
@@ -568,15 +571,13 @@ function answerCall() {
   setTimeout(() => greeting.delete(call), Number(process.env.GREETING_MS ?? 9000));
   // Fixed words: no AI to wait for, and always the same greeting. Its first sentence is always recorded, so it is
   // heard at once while the rest, which depends on what was tapped, is still being made.
-  const [intro, rest] = openingParts(state);
-  if (!rest || retell) return speak(state, [agent.situation(state)]);
-  speak(state, [intro]);
-  return speak(state, [rest]);
-}
-function openingParts(call) {
-  const opening = agent.situation(call);
-  const intro = agent.LINES.intro;
-  return opening.startsWith(intro) ? [intro, opening.slice(intro.length).trim()] : [opening, ''];
+  // Each part is its own clip: most are recorded sentences, so the operator never waits in silence for one long clip.
+  if (retell) return speak(state, [agent.situation(state)]);
+  const parts = agent
+    .situationParts(state)
+    .filter(Boolean)
+    .map((part) => speak(state, [part]));
+  return parts.at(-1);
 }
 
 // One turn of a Retell call: run the operator's words through the same agent, collect what it says,
