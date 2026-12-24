@@ -152,6 +152,8 @@ sequenceDiagram
 | `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start |
 | `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                             |
 | `POST /decision`           | operator   | Approve or reject help                                                                  |
+| `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie |
+| `GET /logout`              | operator   | Signs out                                                                               |
 | `POST /mode`               | operator   | `live` or `fixed`                                                                       |
 | `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)              |
 | `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next                                                                   |

@@ -1,0 +1,70 @@
+/* The operator's sign-in: one card on the desk colour. */
+.signin {
+  background: var(--desk);
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.signin main {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 36px 32px 28px;
+  width: min(400px, 100%);
+  display: grid;
+  gap: 14px;
+}
+.signin h1 {
+  font-size: 24px;
+  margin: 8px 0 0;
+}
+.signin main > p {
+  color: var(--mute);
+  margin: 0;
+}
+.signin form {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+.signin label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.signin input {
+  font: inherit;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.signin input:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+.signin #error {
+  color: var(--stop);
+  margin: 0;
+  min-height: 1.4em;
+}
+.signin button {
+  background: var(--ink);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 13px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.signin button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.signin main > a {
+  color: var(--mute);
+  justify-self: center;
+  font-size: 14px;
+}

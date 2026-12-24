@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bin Bole Operator sign-in</title>
+<link rel="stylesheet" href="/shared/shared.css">
+<link rel="stylesheet" href="/operator/login.css">
+</head>
+<body class="signin">
+<main>
+  <img src="/brand/logo.svg" alt="Bin Bole" width="121" height="48">
+  <h1>Operator sign-in</h1>
+  <p>The desk takes the calls Bin Bole makes for people who cannot speak.</p>
+  <form id="form">
+    <label id="emailRow">Email <input id="email" type="email" autocomplete="username" required autofocus></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required minlength="8"></label>
+    <p id="error" role="alert"></p>
+    <button id="go">Sign in</button>
+  </form>
+  <a href="/">Back to the home page</a>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // An invite link from the email: #access_token=...&type=invite. Then the operator chooses a password.
+  const link = new URLSearchParams(location.hash.slice(1));
+  const token = ['invite', 'recovery'].includes(link.get('type')) && link.get('access_token');
+  if (token) {
+    history.replaceState(null, '', location.pathname + location.search); // the token leaves the address bar
+    document.querySelector('h1').textContent = 'Choose your password';
+    $('emailRow').remove();
+    $('password').autocomplete = 'new-password';
+    $('password').focus();
+    $('go').textContent = 'Save and sign in';
+  } else if (link.get('error_description')) {
+    $('error').textContent = link.get('error_description');
+  }
+  $('form').onsubmit = async (event) => {
+    event.preventDefault();
+    $('go').disabled = true;
+    $('error').textContent = '';
+    try {
+      const next = new URLSearchParams(location.search).get('next');
+      const r = await fetch('/login', {
+        method: 'POST',
+        body: JSON.stringify(token ? { token, password: $('password').value, next } : { email: $('email').value, password: $('password').value, next }),
+      });
+      const answer = await r.json();
+      if (!r.ok) throw Error(answer.error);
+      location.replace(answer.next);
+    } catch (e) {
+      $('error').textContent = e.message === 'Failed to fetch' ? 'No connection. Try again.' : e.message;
+      $('go').disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

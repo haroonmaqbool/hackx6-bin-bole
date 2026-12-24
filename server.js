@@ -12,6 +12,8 @@ import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
+import { saveCall, recentCalls } from './db.js';
+import * as auth from './auth.js';
 
 const PORT = process.env.PORT || 3000;
 
@@ -61,7 +63,27 @@ function archive(call) {
   if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
   history.unshift({ ...item, endedAt: Date.now() });
   history.length = Math.min(history.length, 100);
+  const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
+  saveCall({
+    id: item.id,
+    started_at: iso(item.startedAt),
+    answered_at: iso(item.answeredAt),
+    ended_at: iso(history[0].endedAt),
+    status: item.status,
+    emergency_type: item.type ?? null,
+    point: item.point,
+    flags: item.flags,
+    facts: call.facts,
+    log: call.log,
+    operator: acceptedBy.get(call) ?? null,
+  }).catch((e) => console.error(e.message)); // a lost row must never hold up the next call
 }
+// Who accepted each call: kept off the call itself, which is also sent to the caller's phone.
+const acceptedBy = new WeakMap();
+// The dashboard's history picks up where the last run left off.
+recentCalls()
+  .then((rows) => history.push(...rows.filter((r) => !history.some((h) => h.id === r.id))))
+  .catch((e) => console.error(e.message));
 
 const sendTo = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
@@ -350,8 +372,9 @@ const routes = {
     call.log.push({ who: 'user', text: `emergency: ${emergency_type}${call.location ? ', location shared' : ''}` });
     publish();
   },
-  'POST /accept': () => {
+  'POST /accept': (_, __, ___, operator) => {
     if (state.status !== 'ringing') return;
+    if (operator) acceptedBy.set(state, operator);
     return answerCall();
   },
   // A caller can mark other people without changing the dispatch location.
@@ -501,6 +524,7 @@ const PAGES = {
   '/demo.html': 'demo.html',
   '/crew.html': 'operator/crew.html',
   '/home': 'dashboard/home.html',
+  '/login.html': 'operator/login.html',
   // The landing page and the city view lead to the same two pages: one design for the caller and the operator.
   '/dashboard': 'demo.html',
   '/dashboard/': 'demo.html',
@@ -530,6 +554,35 @@ function compressed(key, body) {
   return zipped.get(key);
 }
 
+// What only a signed-in operator may open or do, once sign-in is set up (auth.js).
+// The phone's own requests stay open: someone in an emergency never signs in.
+const STAFF_PAGES = new Set([
+  '/operator.html',
+  '/operator/operator.html',
+  '/dashboard/operator.html',
+  '/crew.html',
+  '/operator/crew.html',
+  '/dashboard/admin.html',
+]);
+const STAFF_CALLS = new Set([
+  '/accept',
+  '/ask',
+  '/talk',
+  '/decision',
+  '/reset',
+  '/voice',
+  '/mode',
+  '/speech-token',
+  '/handover',
+  '/dashboard/activity',
+]);
+const forStaff = (pathname, searchParams) =>
+  STAFF_PAGES.has(pathname) ||
+  STAFF_CALLS.has(pathname) ||
+  (pathname === '/events' && searchParams.get('role') !== 'user');
+// Only a page on this site may be sent to after signing in.
+const safeNext = (next) => (/^\/(?!\/)[\w./-]*$/.test(next ?? '') ? next : '/operator.html');
+
 // What the user does by hand. Each one shows they are still there.
 const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
 
@@ -538,6 +591,32 @@ const server = createServer(async (req, res) => {
   const json = (code, data) =>
     res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
   try {
+    const operator = auth.operatorOf(req.headers.cookie);
+    if (auth.required && !operator && forStaff(pathname, searchParams)) {
+      if (STAFF_PAGES.has(pathname))
+        return res.writeHead(302, { location: `/login.html?next=${encodeURIComponent(pathname)}` }).end();
+      return json(401, { error: 'Sign in as an operator first.' });
+    }
+    if (req.method === 'POST' && pathname === '/login') {
+      const { email, password, token, next } = JSON.parse((await readBody(req, 1e4)).toString() || '{}');
+      if (!auth.required) return json(401, { error: 'Sign-in is not set up here.' });
+      // With token: an invited operator choosing a password from the emailed link.
+      const who = token ? await auth.choosePassword(token, password) : await auth.signIn(email, password);
+      if (!who)
+        return json(401, {
+          error: token ? 'This link has expired. Ask for a new invite.' : 'Wrong email or password.',
+        });
+      const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+      res.setHeader(
+        'set-cookie',
+        `op=${auth.pass(who)}; Path=/; Max-Age=${auth.HOURS * 3600}; HttpOnly; SameSite=Lax${secure}`,
+      );
+      return json(200, { email: who, next: safeNext(next) });
+    }
+    if (pathname === '/logout') {
+      res.setHeader('set-cookie', 'op=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+      return res.writeHead(302, { location: '/login.html' }).end();
+    }
     if (pathname === '/dashboard/activity') {
       res.setHeader('Cache-Control', 'no-store');
       return json(200, [...[...calls.values()].reverse().map(summary), ...history]);
@@ -604,7 +683,7 @@ const server = createServer(async (req, res) => {
     const route = routes[`${req.method} ${pathname}`];
     if (route) {
       const body = JSON.parse((await readBody(req, 1e5)).toString() || '{}');
-      return json(200, await route(body, callOf(phone), phone));
+      return json(200, await route(body, callOf(phone), phone, operator));
     }
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);

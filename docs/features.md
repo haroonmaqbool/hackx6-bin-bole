@@ -97,6 +97,18 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 
 **Change it:** the pattern is in `public/user/alarm.js`; when it listens is `startListening` in `public/user/user.js`; the sentence is `LINES.alarm` in `agent/facts.js`.
 
+## 18. Operator sign-in and saved calls
+
+**What the operator sees:** a sign-in page before the desk, the crew card and the city dashboard. **Settings → Sign out** on the desk.
+
+**Why:** only staff should hear a call or decide on help. The person calling never signs in.
+
+**How it works:** Supabase checks the email and password once; then the server's own signed cookie keeps the operator signed in for 12 hours, also across a deploy. Sign-ups are off: an operator is invited by email from Supabase (**Authentication → Users → Invite user**) and chooses a password from the link, on the same page. When the operator ends a call it is saved to the `calls` table: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and who accepted it. The city dashboard's history comes back from there after a restart. Only the server reads or writes the table.
+
+**Limits:** without the three Supabase settings (a laptop run, the tests) nobody has to sign in and nothing is saved. A call that ends because the phone left is not saved, only one the operator ends.
+
+**Change it:** sign-in is `auth.js` and the page `public/operator/login.html`; what needs it is `STAFF_PAGES` and `STAFF_CALLS` in `server.js`; saving is `db.js`; the table is `db/schema.sql`.
+
 ## How files are named
 
 - **The name says what is inside**, in lowercase with hyphens: `safety-gate.js`, `picture-questions.js`.
