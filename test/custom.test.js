@@ -11,7 +11,7 @@ test('only pictures and short labels get through from the AI', () => {
     answers: 'choice',
     options: [{ icon: '🔴', label: 'سرخ' }],
   };
-  assert.deepEqual(cleanShow(show, true), { icons: ['🪟', '🚪', '🏠'], answers: 'yes_no', options: [] }); // one option is no choice
+  assert.deepEqual(cleanShow(show, true), { icons: ['window', 'door', 'house'], answers: 'yes_no', options: [] }); // one option is no choice
   const colours = {
     answers: 'choice',
     options: [
@@ -28,11 +28,11 @@ test('only pictures and short labels get through from the AI', () => {
   assert.deepEqual(cleanShow(colours, true).options, [
     { icon: '🔴', label: 'سرخ' },
     { icon: '⚪', label: 'سفید' },
-    { icon: '🚫', label: 'کوئی نہیں' },
+    { icon: 'none', label: 'کوئی نہیں' },
     { icon: '📅', label: 'کئی دنوں سے' },
   ]);
   assert.deepEqual(cleanShow(null, true), { icons: [], answers: 'yes_no', options: [] });
-  assert.deepEqual(cleanShow({ icons: ['🚪'], answers: 'yes_no' }, false), { icons: ['🚪'] }); // an instruction has no answers
+  assert.deepEqual(cleanShow({ icons: ['🚪'], answers: 'yes_no' }, false), { icons: ['door'] }); // an instruction has no answers
 });
 
 test('the operator hears which button was pressed, once, and nothing before it', () => {

@@ -166,8 +166,10 @@ const publish = () => {
 const voices = new WeakMap(); // by call: { last, cuts, urgent }
 
 // Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
+const greeting = new WeakSet(); // calls whose opening is being said: news waits for it, or the operator never hears who is calling
 async function speak(call, lines, urgent = false) {
   if (call !== state) return;
+  if (greeting.has(call)) urgent = false;
   // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
   // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
   if (voice !== 'gemini' && !retell) lines = [lines.join(' ')];
@@ -276,7 +278,7 @@ async function live(event, fallback) {
     if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
     if (r.sound === 'noise') return r; // nobody spoke: say nothing
     if (r.sound === 'unclear') {
-      await speak(call, [agent.LINES.repeat]);
+      if (sorryOnce(call)) await speak(call, [agent.LINES.repeat]);
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
@@ -304,6 +306,8 @@ async function live(event, fallback) {
     for (const slot of asks) agent.askUser(state, slot);
     armWaitTimer(call);
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
+    if (say !== agent.LINES.repeat) unclear.delete(call);
+    else if (!sorryOnce(call)) return r; // already apologised: a person does not say it four times
     await speak(call, [say]);
     return r;
   } catch (e) {
@@ -333,6 +337,24 @@ function planFollowUps(call) {
     .finally(() => planning.delete(call));
 }
 
+// "Please say that again" is said once. Until something is understood, more unclear words get no reply.
+const unclear = new WeakSet();
+const sorryOnce = (call) => !unclear.has(call) && !!unclear.add(call);
+// The desk's microphone can hear the AI's own voice from the speaker. Words that are mostly what it just said are not a turn.
+function isEcho(call, text) {
+  const words = text
+    .replace(/[۔؟،!?.]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length < 4) return false;
+  const said = call.log
+    .filter((l) => l.who === 'ai')
+    .slice(-3)
+    .map((l) => l.text)
+    .join(' ');
+  return words.filter((w) => said.includes(w)).length / words.length >= 0.7;
+}
+
 // Words count only on a call that was picked up: the microphone may still hear the room before and after it.
 const NO_CALL = { error: 'No call on the line, so nobody was asked.' };
 
@@ -355,6 +377,7 @@ async function handleQuestion(input) {
     if (text === '') return { sound: 'noise' };
     if (text) input = { text };
   }
+  if (input.text && isEcho(call, input.text)) return { sound: 'noise' };
   // What operators say to the agent itself (hello? who is this? hold on) has a set answer: no AI, no wait.
   const chat = input.text && quickSay(input.text);
   if (chat) {
@@ -472,6 +495,9 @@ function answerCall() {
   state.status = 'active';
   state.answeredAt = Date.now();
   publish();
+  const call = state;
+  greeting.add(call);
+  setTimeout(() => greeting.delete(call), Number(process.env.GREETING_MS ?? 9000));
   return speak(state, [agent.situation(state)]); // fixed words: no AI to wait for, and always the same greeting
 }
 

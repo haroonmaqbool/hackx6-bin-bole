@@ -16,7 +16,7 @@ import {
   fits,
   isUrgent,
 } from './facts.js';
-import { isPicture } from './pictures.js';
+import { isPicture, toPicture } from './pictures.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
@@ -30,8 +30,9 @@ const FIRST_QUESTIONS = {
 const NEXT_QUESTIONS = {
   violence: ['danger_kind', 'attacker_near'],
 };
-const MOST_PLANNED = 3; // more questions than this is a burden in an emergency
-const MOST_EXTRA = 8; // questions nobody asked for, in one call: the AI's own, and the ready ones it chose
+const MOST_PLANNED = 2; // more questions than this is a burden in an emergency
+// Four, not eight: each answer is read to the operator, and eight in a row left them no room to speak.
+const MOST_EXTRA = 4; // questions nobody asked for, in one call: the AI's own, and the ready ones it chose
 
 // What matters for each kind of emergency: the questions it asks first and the news the phone offers
 // to tap. The operator's "not known yet" and the crew card list only these.
@@ -308,12 +309,15 @@ const isLabel = (s) =>
   !TELLS.test(s.trim());
 const MOST_OPTIONS = 6; // two columns of three still fit a small phone
 export function cleanShow(show, isQuestion) {
-  const icons = (Array.isArray(show?.icons) ? show.icons : []).filter(isPicture).slice(0, 3);
+  const icons = (Array.isArray(show?.icons) ? show.icons : [])
+    .filter(isPicture)
+    .map((i) => toPicture(i))
+    .slice(0, 3);
   if (!isQuestion) return { icons };
   const options = (Array.isArray(show?.options) ? show.options : [])
     .filter((o) => isPicture(o?.icon) && isLabel(o?.label))
     .slice(0, MOST_OPTIONS)
-    .map(({ icon, label }) => ({ icon, label: label.trim() }));
+    .map(({ icon, label }) => ({ icon: toPicture(icon, label), label: label.trim() }));
   if (show?.answers === 'choice' && options.length > 1) return { icons, answers: 'choice', options };
   return { icons, answers: show?.answers === 'number' ? 'number' : 'yes_no', options: [] };
 }
@@ -344,7 +348,7 @@ export function reply(state, value, { tapped = false, question } = {}) {
     if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Refused('bad reply');
     const told = ANSWERED(message.lines.at(-1), pressed);
     state.answers.push({ question: message.lines.at(-1), answer: pressed, line: told });
-    say = mine || message.expired ? [UPDATE, told] : [line];
+    say = mine || message.expired ? [told] : [line];
   }
   Object.assign(message, { read: true, answer: value, expired: !tapped && value == null });
   nextQuestion(state);
