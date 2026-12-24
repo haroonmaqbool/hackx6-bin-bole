@@ -1,5 +1,6 @@
 # Deploys the main branch to Azure App Service (see docs/deploy.md).
 # Never run yet: it is skipped until the repository owner adds the three AZURE_ variables below.
+# It also needs the secret APP_URL: the app's address, with no slash at the end.
 name: Deploy to Azure
 
 on:
@@ -40,4 +41,6 @@ jobs:
           package: .
 
       # The app takes up to a minute to start, and answers 404 until it has.
-      - run: curl -fsS --retry 10 --retry-delay 15 --retry-all-errors -o /dev/null https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/operator.html
+      - run: curl -fsS --retry 10 --retry-delay 15 --retry-all-errors -o /dev/null "${APP_URL:?Add the APP_URL secret}/operator.html"
+        env:
+          APP_URL: ${{ secrets.APP_URL }}

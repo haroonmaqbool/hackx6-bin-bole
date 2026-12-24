@@ -2,10 +2,9 @@
 
 Bin Bole runs on Azure, so the phone and the operator can open it without the laptop.
 
-- User page: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/user.html
-- Operator page: https://bin-bole-g2dkgrckc3c6ckf7.westus3-01.azurewebsites.net/operator.html
-
-Anyone with this address can use the app and spend our voice and AI credits. Do not post the link publicly.
+The address is not written here, because calls spend our voice and AI credits. Find it in the Azure portal: open the
+app, then **Overview → Default domain**. The user page is `/user.html` and the operator page is `/operator.html`.
+Do not post the link publicly.
 
 ## Where it runs
 
@@ -64,8 +63,8 @@ This works today, and was used for the first deploy.
    zip -qr ../bin-bole.zip .
    ```
 
-2. Sign in to Azure in the browser, then send the zip to
-   `https://bin-bole-g2dkgrckc3c6ckf7.scm.westus3-01.azurewebsites.net/api/zipdeploy?isAsync=true`.
+2. Sign in to Azure in the browser, then send the zip to `/api/zipdeploy?isAsync=true` on the app's
+   deploy host. That is the default domain with `.scm` added after its first part.
 3. Open `/api/deployments/latest` on the same host. Status `4` means it succeeded.
 
 With the Azure CLI, steps 2 and 3 are one command. It needs `az login`, and the CLI is not installed on the team laptop yet.
@@ -77,12 +76,13 @@ az webapp deploy --resource-group bin-bole --name bin-bole --src-path bin-bole.z
 ## Deploy automatically
 
 **Prepared, not active, never run.** [`.github/workflows/azure.yml`](../.github/workflows/azure.yml) deploys every push
-to `main` after the tests pass. It stays skipped until two things are done:
+to `main` after the tests pass. It stays skipped until the first two things here are done, and its last check fails without the third:
 
 1. A deploy identity is made in Azure, with a federated credential for the repo `haroonmaqbool/bin-bole-dev`, branch
    `main`, and the **Website Contributor** role on the app. This has **not** been created yet.
 2. The repository owner adds three repository variables from that identity: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`. The repo is under Haroon's account, and collaborators cannot change its settings.
+3. The owner adds the repository secret `APP_URL`: `https://` and the default domain, with no slash at the end.
 
 ## After every deploy
 
