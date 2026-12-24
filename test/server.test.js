@@ -246,22 +246,12 @@ test('the city view counts the waiting calls too', async () => {
   assert.deepEqual(open.map(({ type }) => type).sort(), ['accident', 'fire']);
 });
 
-// Suggested questions, words the AI never answers about (there is none here), and the end of a call.
-test('a whole call goes on without the AI, and approved help can be marked as resolved', async () => {
+test('approved help can be marked as resolved, and only approved help', async () => {
   await clearDesk();
   const phone = await newPhone();
   await phone.post('/start', { emergency_type: 'fire', lat: 31.47, lng: 74.41, confirmed: true });
   await post('/accept');
-  let desk = await call();
-  assert.ok(desk.suggestions.length);
-  assert.equal((await phone.sees()).suggestions, undefined); // the caller does not see the desk's
-  await post('/ask', { slot: 'smoke' });
-  assert.match((await phone.sees()).message.lines[0], /دھواں/);
-  await phone.post('/reply', { value: 'yes' });
-  desk = await call();
-  assert.equal(desk.answers.length, 1);
-  assert.ok(!desk.suggestions.some(({ slot }) => slot === 'smoke'));
-  assert.ok((await post('/ask', { slot: 'constructor' })).error);
+  const desk = await call();
 
   await post('/resolve', { id: desk.id });
   assert.equal((await call()).status, 'active'); // only approved help can have arrived

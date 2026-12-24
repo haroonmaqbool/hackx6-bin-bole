@@ -14,7 +14,6 @@ import {
   isUrgent,
 } from './facts.js';
 import { isPicture } from './pictures.js';
-import { BOOK } from './scenarios.js';
 
 const MOVED_METRES = 25; // a pin moved further than this is worth telling the operator
 
@@ -54,7 +53,6 @@ export const newState = () => ({
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
   skipped: [], // slots the user didn't know
-  rechecks: [], // slots being asked again: the old answer stands until a new one is tapped
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks, region? }: photo coordinates from 0 to 1
   photoAsks: [], // slots worth asking about after seeing the photo
@@ -83,14 +81,11 @@ export const canResolve = (state) => state.status === 'approved';
 
 // Put the next question on the user's screen: the operator's first, then what the photo raised, then
 // the dispatcher's list.
-// The one showing stays until it is answered or skipped. Only the AI's own gives way, and the phone ignores
-// taps for a moment then (picture-questions.js), so none lands on a question nobody saw.
+// The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
-  const open = (slot) => !Object.hasOwn(state.facts, slot) || state.rechecks.includes(slot);
+  const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
-  // One the AI added by itself gives way to the operator's question, and comes back after it.
-  const givesWay = state.plan.includes(state.pending) && !state.asks.includes(state.pending) && state.asks.length;
-  if (state.pending && open(state.pending) && !givesWay) return;
+  if (state.pending && open(state.pending)) return;
   const kind = state.facts.emergency_type;
   const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? []), ...state.plan];
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
@@ -114,16 +109,6 @@ function showOwn(state) {
   state.message = { lines: [question], read: false, ...show, from: 'ai' };
 }
 
-// The operator comes before the AI's own question, which goes back to wait for a free screen.
-function setOwnAside(state) {
-  const { message } = state;
-  if (message?.from !== 'ai' || message.read) return;
-  const { lines, icons, answers, options } = message;
-  state.own.unshift({ question: lines[0], icons, answers, options });
-  state.asked.pop();
-  state.message = null;
-}
-
 // How many more questions the AI may put on the phone without being asked.
 export const questionsLeft = (state) => MOST_EXTRA - state.extra;
 // How much is known and has been tried. The AI plans again only when this has grown.
@@ -142,24 +127,21 @@ export const wantsPlan = (state) =>
 
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
-  if (Object.hasOwn(state.facts, slot) && !state.rechecks.includes(slot)) state.rechecks.push(slot);
   state.skipped = state.skipped.filter((s) => s !== slot);
   if (!state.asks.includes(slot)) state.asks.push(slot);
-  setOwnAside(state); // it would cover the picture question
   nextQuestion(state);
 }
 
-// The user doesn't know (tapped), or didn't answer in time. Returns what to tell the operator.
-export function skip(state, { tapped = false } = {}) {
+// The user doesn't know, or didn't answer in time. Returns what to tell the operator.
+export function skip(state) {
   const slot = state.pending;
   if (!slot) return [];
   const asked = state.asks.includes(slot);
   state.asks = state.asks.filter((s) => s !== slot);
-  state.rechecks = state.rechecks.filter((s) => s !== slot);
   state.skipped.push(slot);
   state.pending = null;
   nextQuestion(state);
-  return asked ? [tapped ? LINES.notKnown : LINES.noAnswer] : [];
+  return asked ? [LINES.noAnswer] : [];
 }
 
 // Life-threatening facts first, then in the order they were tapped.
@@ -210,21 +192,12 @@ const flow = (sentences) => {
 // then where, and the request for help. Every word still comes from the fixed sentences.
 export function situation(state) {
   const kind = state.facts.emergency_type;
-  const own = `${kind === 'violence' ? 'danger' : kind}_kind`; // what kind of it, if they picked one
-  // "There was an accident and there was a road accident": one of them is enough.
-  const first =
-    Object.hasOwn(state.facts, own) && kind !== 'medical' && state.facts[own] !== 'smoke' ? [] : ['emergency_type'];
-  const order = [...first, ...(Object.hasOwn(state.facts, own) ? [own] : [])];
-  const told = [...order, ...byUrgency(state).filter((slot) => slot !== 'emergency_type' && slot !== own)].map((slot) =>
-    factLine(slot, state.facts[slot]),
-  );
-  // Named once, then "they", as anyone would tell it.
-  const person = 'متاثرہ شخص';
-  const named = told.findIndex((line) => line.includes(person));
-  told.forEach((line, i) => {
-    if (named >= 0 && i > named)
-      told[i] = line.replace(`${person} نے`, 'اس نے').replace(`${person} کو`, 'اسے').replace(person, 'وہ');
-  });
+  const told = [
+    factLine('emergency_type', kind),
+    ...byUrgency(state)
+      .filter((slot) => slot !== 'emergency_type')
+      .map((slot) => factLine(slot, state.facts[slot])),
+  ];
   const sentences = [];
   for (let i = 0; i < told.length; i += 3) sentences.push(flow(told.slice(i, i + 3)));
   return [
@@ -261,10 +234,6 @@ export function planQuestions(state, slots, own = []) {
   state.own = [];
   for (const q of Array.isArray(own) ? own : []) {
     const question = cleanQuestion(q?.question);
-    // "Is fuel leaking or is it burning?" with yes and no: a yes would tell the operator nothing.
-    // The book's own are meant so: a drooping face or arm are the same sign.
-    const inBook = Object.values(BOOK).some((b) => b.question === question);
-    if (question && !inBook && / یا /.test(question) && cleanShow(q, true).answers === 'yes_no') continue;
     if (!question || seen.has(question) || state.plan.length + state.own.length >= questionsLeft(state)) continue;
     seen.add(question);
     state.own.push({ question, ...cleanShow(q, true) });
@@ -293,8 +262,14 @@ const MOST_LINES = 3;
 export function passOn(state, text, { icons = [], answers = null, options = [] } = {}) {
   const line = text.trim();
   if (!line) return;
-  setOwnAside(state);
-  const open = state.message && !state.message.read ? state.message : null;
+  let open = state.message && !state.message.read ? state.message : null;
+  if (open?.from === 'ai') {
+    // The operator's words come before the AI's own question, which goes back to wait for a free screen.
+    const { lines, icons: pictures, answers: buttons, options: choices } = open;
+    state.own.unshift({ question: lines[0], icons: pictures, answers: buttons, options: choices });
+    state.asked.pop();
+    open = null;
+  }
   if (answers) {
     // The operator has asked something new, so what the AI meant to ask next is out of date: one of its
     // questions may be this very one. It plans again once this is answered (wantsPlan).
@@ -342,11 +317,11 @@ export function cleanShow(show, isQuestion) {
 
 // The user tapped an answer under a question in words (null: they don't know).
 // Returns what to tell the operator: which button was pressed. The answer is remembered with its question.
-export function reply(state, value, { tapped = false } = {}) {
+export function reply(state, value) {
   const message = state.message;
   if (!message?.answers || message.read) return [];
   const mine = message.from === 'ai'; // nobody is waiting to hear about a question the AI asked by itself
-  let say = mine ? [] : [tapped ? LINES.notKnown : LINES.noAnswer];
+  let say = mine ? [] : [LINES.noAnswer];
   if (value != null) {
     let pressed, line;
     if (message.answers === 'yes_no') [pressed, line] = [PRESSED[value], REPLIED[value]];
@@ -405,7 +380,6 @@ export function tap(state, slot, value) {
   const changed = state.facts[slot] !== value;
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
   state.facts[slot] = value;
-  state.rechecks = state.rechecks.filter((s) => s !== slot);
   nextQuestion(state);
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
@@ -587,6 +561,6 @@ export function screenLine(state, waiting = false) {
     return line(['down', 'run', 'door'], 'جھک کر باہر نکلیں');
   if (state.status === 'ringing' && waiting)
     return line(['call'], 'آپریٹر ابھی دوسری کال پر ہیں۔ آپ کی کال انتظار میں ہے');
-  if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں، آپ اکیلے نہیں ہیں');
+  if (state.status === 'ringing') return line(['call'], 'ہم آپ کے لیے کال کر رہے ہیں');
   return line(['call'], 'ہم آپ کے ساتھ ہیں، بات ہو رہی ہے');
 }

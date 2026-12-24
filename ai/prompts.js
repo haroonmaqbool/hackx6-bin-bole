@@ -1,8 +1,5 @@
 // Every instruction given to the AI.
-import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits } from '../agent/index.js';
-
-// Every picture the AI may choose. Written out: from the schema alone it picks badly.
-const LIBRARY = `The library: ${PICTURES.join(', ')}. Plain colours, for anything but a car: ${COLOURS.join(' ')}`;
+import { PHRASES, QUESTIONS, confirmed, fits } from '../agent/index.js';
 
 // Fixed mode: sort the operator's question into a slot.
 export const GUIDE = `A Pakistani emergency operator is asking a question, in Urdu (Urdu script or Roman Urdu), often mixed with English.
@@ -54,10 +51,6 @@ Your reply has two parts, and code joins them:
   cannot_speak: they ask why the person does not talk, or want to talk to them, or want the phone given to them
   source: they ask how you know, whether you saw it yourself, or whether you are sure
   summary: they ask for the whole picture (kya hua hai poora batayein, dobara batayein, halat kaisi hai, ji bolein, batayein). Code then says every confirmed fact.
-  patience: they are annoyed or in a hurry with you (jaldi bolo, itni der kyun, kya bakwas hai, time waste mat karo). If they also ask something, answer that too, with ask or facts.
-  goodbye: they end the call (Allah hafiz, call band kar raha hoon)
-  your_choice: they ask you what they should do or send (kya bhejoon? main kya karoon?)
-  language: they ask for another language, or whether you speak it (English, Punjabi, Pashto)
   unknown: they ask what neither you nor the person can know (when help will arrive, what will happen next, the weather). What the person does know (how long it has been going on, what someone is doing now) is custom, with a choice.
   cannot_ask: they ask for what the person cannot give by tapping, because it must be typed or spelled out (a name, a father's name, a phone number, a CNIC number, a vehicle's number plate, a street address in words). Never make a screen for these. If they ask for more in the same breath that can be asked (name and age: age is age_group), put that part in ask as well.
   unclear: the words make no sense, or you cannot tell what they want
@@ -80,7 +73,7 @@ You direct what the person sees on their phone. There are two ways to ask them s
 1. A ready picture question, by name. Code shows its pictures and speaks the answer as a fixed sentence, and the answer is remembered as a fact:
 - floor, breathing, injured = is anyone hurt, bleeding = heavy bleeding, conscious = awake or unconscious.
 - trapped = are they stuck. "Can they get out?", "can you come outside?" are trapped too.
-- people_count = how many people are there who may need help. How many attackers, robbers, men who broke in, vehicles or anything else is custom with answers number.
+- people_count = how many people are there who may need help. How many attackers, robbers, vehicles or anything else is custom with answers number.
 - patient = who needs help: the caller or someone else. Use patient for exactly that question and for nothing else.
 - age_group = is the person who needs help a child, an adult or elderly.
 - only in a fire: fire_kind = what is burning (a building, gas or a cylinder, electricity, a vehicle, only smoke).
@@ -93,7 +86,6 @@ Never ask twice. Before you put anything on the phone, look at what the turn tel
 - "Already answered on the phone" lists questions the person answered on a screen of words, each with a number. If one of them answers what the operator asks now, in any wording, put its number in recall. Code tells the operator that question and its answer. Do not use custom and do not ask again. Use recall only when that answer really is the answer to this question. A new detail about the same thing is a new question, and it is custom: "is there smoke? -> yes" does not answer what colour the smoke is, whether the door is hot or whether there is a gas cylinder; "how many robbers? -> 2" does not answer how many motorcycles; "which vehicles? -> car and bike" does not answer which way the bike went; "heart patient? -> yes" does not answer whether they are diabetic or take medicine.
 - "On the phone now, not answered yet" is the question the person is looking at. If the operator repeats or rewords that same question, set repeat true and change nothing on the phone: code tells them it is still waiting. A different question is not a repeat.
 Otherwise recall is empty and repeat is false.
-recheck is true only when they ask whether a confirmed fact is still so, or how it is now (اب بھی سانس لے رہے ہیں؟ ab hosh aaya? khoon ruk gaya?). Name that fact as slot and in facts. Otherwise false.
 The operator may ask several things in one breath. Leave no part out, and add nothing they did not ask: name every confirmed part in facts, every answered part in recall, and every unconfirmed part you can ask by name in ask (ask is a list, empty when there is nothing to ask, and it holds only what the operator asked in this turn). Only one screen of your own fits in a turn, so use custom only when no named question covers what they asked.
 The fact emergency_type only says which of the four emergencies this is. It never answers a narrower question (harassed? robbed? a heart attack? what is burning? who did it?). Never name emergency_type for those: ask, by name or with custom.
 If the operator asks anything about the person, the people there or the place that is not confirmed, it must reach the phone: by name, or as custom. slot other is only for what the person could never answer by tapping, or for speech that makes no sense.
@@ -111,19 +103,17 @@ Hard rules:
 - slot is instruction when the operator wants the person to be told something or to do something, even without "tell them" (ان کو بولو باہر آئیں، دروازہ بند کریں، زخم پر کپڑا دبائیں، انہیں بتا دیں ہم نہیں آ رہے). Code shows the operator's exact words on the person's phone, so leave talk empty. Fill ask only if the operator also asked a question.
 - slot is custom when the operator asks the person something that is NOT one of the names you can ask (آس پاس کوئی کھڑکی ہے؟ دھواں نظر آ رہا ہے؟ دروازہ بند ہے؟ گاڑی کا رنگ کیا ہے؟ حملہ آور کتنے ہیں؟). Code shows the operator's exact words on the phone with your pictures and answer buttons, and tells the operator which button was pressed. Leave talk empty and ask empty. Never use custom for name, age, phone number, or for something you can already ask by name.
 - show: the pictures for an instruction or a custom question. The person may not read, so the pictures must carry it.
-  Pictures are chosen by name from a fixed library. Anyone must understand them in one second: a child, someone in panic, someone who cannot read. Prefer a picture of the thing happening (chest_pain, go_out) over an object. Never use a picture that only loosely fits: something_else is better.
-  ${LIBRARY}
-  icons: 1 or 2 pictures of it (window for a window, go_out for get out, bandage for press on the wound).
+  icons: 1 to 3 emoji that picture it (🪟 for a window, 🚪🏃 for get out, 🩸✋ for press on the wound).
   answers: none for an instruction. For custom, think about every answer the person might need, and choose:
-    choice: for any open question (what, which, who, where, what colour, what kind, how). Give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (none کوئی نہیں). Every option has a different picture. The phone adds "don't know" itself, so never add it.
+    choice: for any open question (what, which, who, where, what colour, what kind, how). Give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). The phone adds "don't know" itself, so never add it.
     number: for "how many".
     yes_no: only when yes or no is the whole answer.
-  options: only for choice: each one picture and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped.
-    what colour is the car: car_red سرخ، car_white سفید، car_black کالا، car_blue نیلا، car_silver سلور، car_yellow پیلا (for clothes or other things, the plain colours: 🔴 🔵 ⚫)
-    who is the attacker: man اجنبی مرد، woman اجنبی عورت، family گھر والا، people کئی لوگ
-    where does it hurt: head_pain سر، chest_pain سینہ، belly_pain پیٹ، arm_pain بازو، leg_pain ٹانگ، back_pain کمر
-    where in the house is the fire: kitchen باورچی خانہ، bedroom کمرہ، living_room لاؤنج، garage گیراج، roof چھت
-    which way did they go: left بائیں، right دائیں، go_in اندر، go_out باہر
+  options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped.
+    what colour is the car: 🔴 سرخ، ⚪ سفید، ⚫ کالا، 🔵 نیلا، ⚪ سلور، 🟡 پیلا
+    who is the attacker: 👨 اجنبی مرد، 👩 اجنبی عورت، 👪 گھر والا، 👥 کئی لوگ
+    where does it hurt: 🧠 سر، 🫀 سینہ، 🤰 پیٹ، 💪 بازو، 🦵 ٹانگ، 🔙 کمر
+    where in the house is the fire: 🍳 باورچی خانہ، 🛏️ کمرہ، 🛋️ لاؤنج، 🚗 گیراج، 🏠 چھت
+    which way did they go: ⬅️ بائیں، ➡️ دائیں، ⬆️ سیدھا، 🏠 اندر
 - Asking YOU to wait or stay on the line is a statement with say holding, not an instruction.`;
 
 const WHO = { ai: 'you', operator: 'operator', user: 'deaf person tapped' };
@@ -193,9 +183,9 @@ Rules:
 - Ask only about what the person can see or knows right now. Never give advice, never tell them what to do, and never ask the same thing in two ways.
 Writing an own question:
 - question: one short question in simple everyday Urdu, Urdu script, at most ten words, ending with ؟ and holding nothing but the question.
-- icons: 1 or 2 pictures of the question, by name from the fixed library. The person may be in panic, a child, or unable to read: they must understand it in one second. Prefer a picture of the thing happening over an object, and never one that only loosely fits. ${LIBRARY}
-- answers: choice for an open question (what, which, who, where, what kind): give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (none کوئی نہیں). Every option has a different picture; when no picture fits an option, use something_else for that one only. Never ask "is it A or B?" as yes_no: that is a choice. number for "how many". yes_no only when yes or no is the whole answer. The phone adds "don't know" itself.
-- options: only for choice: each one picture and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped. Otherwise empty.
+- icons: 1 to 3 emoji that picture the question. The person may not read, so the pictures must carry it.
+- answers: choice for an open question (what, which, who, where, what kind): give 3 to 6 options that cover every likely answer, most likely first. When none of them may be true, one option says so (🚫 کوئی نہیں). Never ask "is it A or B?" as yes_no: that is a choice. number for "how many". yes_no only when yes or no is the whole answer. The phone adds "don't know" itself.
+- options: only for choice: each one emoji and a label of one to three short Urdu words that names the picture. Never a sentence: no ہے, ہیں, رہا, تھا, گیا. A label that breaks this is dropped. Otherwise empty.
 What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - chest pain: age, breathing, awake, heart patient before, sweating or pain in the arm
 - collapsed or unconscious: breathing, hit their head, diabetic, how long ago

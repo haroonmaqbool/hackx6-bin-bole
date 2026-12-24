@@ -2,21 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BOOK, PICTURES, cleanShow } from '../agent/index.js';
+import { PICTURES, cleanShow } from '../agent/index.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('every name in the library has its file, and every file its name', () => {
   const files = readdirSync(new URL('../public/pictures', import.meta.url)).filter((f) => f.endsWith('.png'));
   assert.deepEqual(files.map((f) => f.slice(0, -4)).sort(), [...PICTURES].sort());
-});
-
-test('every question in the book is drawn from the library, with a different picture for each answer', () => {
-  for (const [slot, { icons, options = [] }] of Object.entries(BOOK)) {
-    const answers = options.map(({ icon }) => icon);
-    for (const name of [...icons, ...answers]) assert.ok(PICTURES.includes(name), `${slot}: ${name}`);
-    assert.equal(new Set(answers).size, answers.length, slot);
-  }
 });
 
 test('every ready question is drawn from the library', () => {

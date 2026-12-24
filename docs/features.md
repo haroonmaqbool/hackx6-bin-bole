@@ -127,13 +127,9 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 - **Memory:** each answer on a screen of words is kept with its question (`state.answers`). The AI sees the list on every turn and points to an answer by its number (`recall`); code speaks it. Answers given while the phone rang are told in the opening. The operator's card and the crew card show them too.
 - **The operator always comes first:** their question or instruction takes the screen from the AI's question, and the AI then plans again with the new answer.
 
-**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without Claude, follow-ups come from the question book (`agent/scenarios.js`).
+**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without a Claude key only the ready questions are asked.
 
 **Change it:** how many questions is `MOST_EXTRA` and `MOST_PLANNED` in `agent/call.js`; what a dispatcher asks is the guide at the end of `FOLLOW_UP_PROMPT`.
-
-**Suggested questions:** the desk offers up to five next questions as buttons, chosen by code from the answers so far (`agent/next.js`).
-
-**"Is he still breathing?"** tells the earlier answer and asks again (`recheck`): signs of life, trapped, and how near the attacker is.
 
 ## 20. Talking to the agent
 
@@ -214,10 +210,6 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 **How it sounds:** warm and caring, like a family member who stays calm. It thanks the operator, asks them to stay, and says it cares. It never says how the person feels ("they are terrified"), because nobody tapped that, and it never panics, because the operator must trust it. The user's phone is warm too: "we are with you".
 
-**Like a person, not a recording** (`agent/manner.js`): the same moment is said in different words each time. Very bad news brings a plea that fits it ("please hurry, every moment counts"), once. Good news brings "thank God", unless something else is life-threatening. An approval is thanked, and an impatient operator gets patience. Each of these is a fixed sentence and none adds a fact.
-
-**Feeling in the voice:** each set line has a mood (urgent, worried, warm, gentle). ElevenLabs is given a cue to act, and Azure a change of pace and pitch.
-
 **Change it:** the AI's tone is in `ai/prompts.js`; the fixed sentences are `LINES` in `agent/facts.js`; the opening is `situation` and when it rings is `readyToCall` in `agent/call.js`.
 
 ## 4. The gate: no invented facts
@@ -245,7 +237,7 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 - The operator's questions come first, then the first things a dispatcher needs: what kind of emergency it is (chest pain, a road crash, a robbery and so on) and the signs of life. A medical or accident call asks these before it rings; a danger call rings at once and asks while it rings. A fire asks nothing on its own until the person says they are stuck: getting out comes first.
 - After that the AI chooses what to ask next (section 19).
-- The question on screen stays until it is answered. Only one the AI added gives way to the operator's, and taps are ignored for a moment then, so none lands on the wrong one.
+- The question on screen never changes until it is answered, so a tap can't land on the wrong one.
 - "Don't know" is always there. After 20 seconds without an answer, the question is skipped.
 
 **Change it:** follow "Adding a new picture question" in the [setup guide](setup-and-demo.md#changing-things).
@@ -322,7 +314,7 @@ Three named steps show how far the call is: calling, talking, help. After approv
 - While the agent is speaking, words only count if the operator's own voice was loud, so the agent does not answer itself. The sensitivity slider sets how loud that is.
 - The microphone is open only during a call. After the page is reloaded in a call, **Turn on microphone** brings it back. The server also ignores words that arrive when no call was picked up.
 - If live listening cannot start, a loudness check cuts a clip at each pause and the server turns the clip into text.
-- If the chosen voice fails, or is not ready in 4.5 seconds, Azure says the line. The browser's own voice is the last resort. A reply is one clip, so the voice does not stop between sentences.
+- Only the chosen voice speaks. If it fails, the browser's own voice reads the line. A reply is one clip, so the voice does not stop between sentences.
 - **With the Retell voice** none of this runs: Retell hears the operator, takes turns and speaks, and asks our server for the words of every reply. See [retell.md](retell.md).
 
 **Change it:** listening (`listenLive`, `listenHandsFree`) and playback are in `public/operator/operator-audio.js`; the voice services are in `ai/voice.js`; the Retell call is `retell.js`.
@@ -339,12 +331,12 @@ Three named steps show how far the call is: calling, talking, help. After approv
 
 ## 12. When something fails
 
-| If this fails                | Then                                                                                                                              |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then word lists (`ai/offline.js`) and the question book take over |
-| A voice service              | The next one speaks                                                                                                               |
-| Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                                                                 |
-| A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                                                                 |
-| GPS                          | The call starts without it; the user can tap the map                                                                              |
-| The microphone               | The call is still answered, and the operator can type                                                                             |
-| The connection to the server | Both pages say so and keep retrying (a hidden screen stays black)                                                                 |
+| If this fails                | Then                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then a fixed sentence is used |
+| A voice service              | The next one speaks                                                                           |
+| Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                             |
+| A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                             |
+| GPS                          | The call starts without it; the user can tap the map                                          |
+| The microphone               | The call is still answered, and the operator can type                                         |
+| The connection to the server | Both pages say so and keep retrying (a hidden screen stays black)                             |

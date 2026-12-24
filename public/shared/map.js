@@ -143,14 +143,6 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     let next = 1; // the point it is driving towards
     const step = () => {
       const elapsed = performance.now() - start;
-      // A static route still ends at the same time, without a moving light or a stale vehicle position.
-      const quiet = calm.matches || document.body.classList.contains('silent');
-      if (van.getElement().hidden !== quiet) van.getElement().hidden = quiet;
-      if (quiet && elapsed < help.duration) {
-        ahead.setLatLngs(points);
-        arrivalTimer = setTimeout(step, help.duration - elapsed);
-        return;
-      }
       const metres = Math.min(1, elapsed / help.duration) * total;
       while (next < points.length - 1 && reached[next] < metres) next += 1;
       const [a, b] = [points[next - 1], points[next]];

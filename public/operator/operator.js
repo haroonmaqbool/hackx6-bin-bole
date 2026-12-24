@@ -321,19 +321,6 @@ function renderIncident(call) {
   $('unknown').textContent = call.status !== 'idle' && unknown.length ? `Not known yet: ${unknown.join(', ')}` : '';
 }
 
-// What to ask next, from the answers so far. One tap asks it.
-function renderSuggestions({ suggestions = [] }) {
-  $('suggest').hidden = !suggestions.length;
-  const chip = ({ slot, text }) => `<button data-slot="${slot}" lang="ur">${escapeHtml(text)}</button>`;
-  put($('suggest'), suggestions.map(chip).join(''), { y: 4, duration: 220 });
-}
-$('suggest').onclick = async ({ target }) => {
-  const slot = target.closest('button')?.dataset.slot;
-  if (!slot) return;
-  const { error } = await post('/ask', { slot });
-  if (error) hint(error);
-};
-
 // The AI's boxes on the photo: a hint where to look.
 const MARK_NAMES = { person: 'Person', blood: 'Blood', fire: 'Fire', smoke: 'Smoke', vehicle: 'Vehicle' };
 const percent = (n) => `${n * 100}%`;
@@ -495,7 +482,6 @@ function render(call) {
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
-  renderSuggestions(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);

@@ -24,42 +24,21 @@ function geminiPlan(state, event) {
         ask: { type: 'ARRAY', items: { type: 'STRING', enum: Object.keys(QUESTIONS) } },
         recall: { type: 'ARRAY', items: { type: 'INTEGER' } },
         repeat: { type: 'BOOLEAN' },
-        recheck: { type: 'BOOLEAN' },
         show: {
           type: 'OBJECT',
           properties: {
-            // Picture names are free text here: Gemini refuses a list this long. cleanShow drops unknown ones.
             icons: { type: 'ARRAY', items: { type: 'STRING' } },
             answers: { type: 'STRING', enum: ['none', 'yes_no', 'number', 'choice'] },
             options: {
               type: 'ARRAY',
-              items: {
-                type: 'OBJECT',
-                properties: {
-                  icon: { type: 'STRING' },
-                  label: { type: 'STRING' },
-                },
-                required: ['icon', 'label'],
-              },
+              items: { type: 'OBJECT', properties: { icon: { type: 'STRING' }, label: { type: 'STRING' } } },
             },
           },
         },
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
       ...(event.audio && {
-        propertyOrdering: [
-          'sound',
-          'heard',
-          'slot',
-          'say',
-          'facts',
-          'talk',
-          'ask',
-          'recall',
-          'repeat',
-          'recheck',
-          'show',
-        ],
+        propertyOrdering: ['sound', 'heard', 'slot', 'say', 'facts', 'talk', 'ask', 'recall', 'repeat', 'show'],
       }),
     },
   });
@@ -105,7 +84,6 @@ export async function think(state, event) {
     ask: [out.ask ?? []].flat().filter((slot) => slot && slot !== 'none'),
     recall: out.recall ?? [],
     repeat: out.repeat === true,
-    recheck: out.recheck === true,
     show: out.show,
   };
 }
