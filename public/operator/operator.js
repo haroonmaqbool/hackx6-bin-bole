@@ -401,7 +401,14 @@ $('incoming').onclick = ({ target }) => {
   if (row) pick(row.dataset.id);
 };
 
-// The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
+// Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
+const SEEMS = {
+  person: 'a person on the ground',
+  blood: 'blood',
+  fire: 'fire or smoke',
+  smoke: 'fire or smoke',
+  vehicle: 'a crashed vehicle',
+};
 let shownPhoto;
 function renderPhoto({ photo }) {
   if (photo?.id === shownPhoto) return;
@@ -409,21 +416,54 @@ function renderPhoto({ photo }) {
   $('photo').hidden = !photo;
   $('where').classList.toggle('withPhoto', !!photo);
   map.map.invalidateSize();
-  if (!photo) return $('bigPhoto').close();
+  const large = $('bigPhoto');
+  if (!photo) {
+    large.close();
+    large.replaceChildren();
+    return;
+  }
   const image = $('photo').querySelector('img');
+  const frame = image.parentElement;
+  frame.hidden = true;
+  if (large.open) large.replaceChildren();
+  const caption = $('photo').querySelector('.caption');
+  caption.textContent = 'Loading photo…';
+  image.onerror = () => {
+    caption.textContent = 'Photo unavailable';
+    large.close();
+  };
   image.onload = () => {
-    image.parentElement.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
+    if (shownPhoto !== photo.id) return;
+    const aspect = image.naturalWidth / image.naturalHeight;
+    frame.style.setProperty('--aspect', aspect);
+    const region = photo.region ?? focusRegion(photo, null, aspect, photo.x < 0.5 ? 1 : -1, false);
+    const highlight = photoHighlight();
+    placeHighlight(highlight, region, photo);
+    highlight.classList.add('planted');
+    if (photo.match) {
+      const match = document.createElement('b');
+      match.className = region.y < 0.08 ? 'match inside' : 'match';
+      match.textContent = `${photo.match}%`;
+      highlight.append(match);
+    }
+    // One place to look at: the other boxes show only when nothing is marked.
+    frame.querySelector('.marks').replaceChildren(...(photo.region ? [] : photo.marks.map(markBox)), highlight);
+    const label = !photo.region ? 'Photo marker' : region.manual ? 'Caller marked this area' : 'Suggested area';
+    $('photo').setAttribute('aria-label', `Enlarge photo. ${label} in mint.`);
+    const seems =
+      photo.sees && `Looks like ${SEEMS[photo.sees]}${photo.match ? `, ${photo.match}% match` : ''}. Not confirmed.`;
+    caption.innerHTML = `<strong>${label}</strong>${seems || (photo.marks.length && !photo.region ? 'AI boxes unverified' : 'Tap to enlarge')}`;
+    image.alt = `Photo from the caller. ${label} in mint.`;
+    frame.hidden = false;
+    if (large.open) large.replaceChildren(frame.cloneNode(true));
     map.map.invalidateSize();
   };
   image.src = `/photo/${photo.id}.jpg`;
-  $('photo').querySelector('.guide').innerHTML = RESCUER;
-  placeRescuer($('photo').querySelector('.guide'), photo);
-  $('photo')
-    .querySelector('.marks')
-    .replaceChildren(...photo.marks.map(markBox));
 }
 $('photo').onclick = () => {
-  $('bigPhoto').replaceChildren($('photo').querySelector('.frame').cloneNode(true));
+  const frame = $('photo').querySelector('.frame');
+  if (frame.hidden) return;
+  $('bigPhoto').replaceChildren(frame.cloneNode(true));
   $('bigPhoto').showModal();
 };
 $('bigPhoto').onclick = () => $('bigPhoto').close();

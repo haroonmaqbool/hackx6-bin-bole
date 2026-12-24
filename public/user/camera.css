@@ -16,6 +16,16 @@
   height: 100%;
   object-fit: cover;
 }
+#cameraStage {
+  container-type: size;
+  margin: auto;
+  overflow: hidden;
+}
+/* If the phone rotates after capture, keep the visible photo and the tap surface identical. */
+#camera[data-mode='still'] #cameraStage {
+  width: min(100cqw, 100cqh * var(--aspect));
+  height: min(100cqh, 100cqw / var(--aspect));
+}
 #camera:not([data-mode='live']) video,
 #camera:not([data-mode='still']) canvas,
 #camera:is([data-mode='starting'], [data-mode='file']) .guide {
@@ -141,4 +151,12 @@
   box-sizing: content-box;
   border-radius: 8px;
   background: var(--go);
+}
+
+/* One place is marked: the other boxes step back, but can still be tapped. */
+#cameraMarks .mark {
+  transition: opacity 300ms ease-out;
+}
+#camera.flagged #cameraMarks .mark {
+  opacity: 0.25;
 }

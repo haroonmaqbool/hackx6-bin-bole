@@ -4,6 +4,8 @@ import {
   ANSWERED,
   EMERGENCIES,
   LINES,
+  PHOTO_PLACE,
+  PHOTO_SHOWS,
   PRESSED,
   QUESTIONS,
   REPLIED,
@@ -55,7 +57,7 @@ export const newState = () => ({
   skipped: [], // slots the user didn't know
   rechecks: [], // slots being asked again: the old answer stands until a new one is tapped
   message: null, // what the operator wants the user to read: { lines, read }
-  photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
+  photo: null, // { id, x, y, marks, region?, sees?, match? }: photo coordinates from 0 to 1
   photoAsks: [], // slots worth asking about after seeing the photo
   plan: [], // slots the AI chose to ask next for this kind of emergency (planQuestions)
   own: [], // questions the AI wrote itself, waiting for a free screen: { question, icons, answers, options }
@@ -181,7 +183,7 @@ export function openingFacts(state) {
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
     ...state.answers.map((a) => a.line), // answered while the phone rang: nothing they tapped goes unsaid
-    ...(state.photo ? [LINES.photo] : []),
+    ...photoLines(state),
     ...phoneNotes(state),
     LINES.plea,
   ];
@@ -231,7 +233,7 @@ export function situation(state) {
     ...state.answers.map((a) => a.line),
     ...(kind === 'violence' ? [LINES.doNotCall] : []),
     locationLine(state),
-    ...(state.photo ? [LINES.photo] : []),
+    ...photoLines(state),
     ...phoneNotes(state),
     LINES.plea,
   ].join(' ');
@@ -505,11 +507,53 @@ export function cleanMarks(marks) {
 }
 
 // The user sent a photo, with a flag where help is needed. Returns what to tell the operator.
-export function addPhoto(state, { id, x, y, marks }) {
+export function addPhoto(state, { id, x, y, marks, region, sees, match }) {
   if (!mayPhotograph(state)) throw new Error('no photo now');
   if (![x, y].every((n) => n >= 0 && n <= 1)) throw new Error('bad flag');
   state.photo = { id, x, y, marks: cleanMarks(marks) };
-  return onTheLine(state) ? [UPDATE, LINES.photo] : [];
+  // The outline is only a visual aid. Ignore malformed bounds without losing the original photo.
+  if (region) {
+    const { x: left, y: top, w, h, box, side, manual } = region;
+    if (
+      [left, top, w, h].every(Number.isFinite) &&
+      left >= 0 &&
+      top >= 0 &&
+      w > 0 &&
+      h > 0 &&
+      left + w <= 1 &&
+      top + h <= 1 &&
+      x >= left &&
+      x <= left + w &&
+      y >= top &&
+      y <= top + h
+    ) {
+      state.photo.region = {
+        x: left,
+        y: top,
+        w,
+        h,
+        box: box === true,
+        side: side === -1 ? -1 : 1,
+        manual: manual === true,
+      };
+    }
+  }
+  // What two models both see in the marked box. Only a guess, and it is always told as one (PHOTO_SHOWS).
+  if (state.photo.region?.box && MARK_KINDS.includes(sees)) {
+    state.photo.sees = sees;
+    // How sure the second model is, in percent, for the operator's screen. It is not how often it is right.
+    if (Number.isInteger(match) && match > 0 && match < 100) state.photo.match = match;
+  }
+  return onTheLine(state) ? [UPDATE, ...photoLines(state)] : [];
+}
+
+// The photo in words: where to look and what it seems to show, or only that it is there.
+function photoLines({ photo }) {
+  if (!photo) return [];
+  if (!photo.sees) return [LINES.photo];
+  const middle = photo.region.x + photo.region.w / 2;
+  const side = middle < 0.38 ? 'left' : middle > 0.62 ? 'right' : 'middle';
+  return [PHOTO_PLACE[side], PHOTO_SHOWS[photo.sees], LINES.photoGuess];
 }
 
 // The AI looked at the photo. What it saw is only a reason to ask the user, never a fact.

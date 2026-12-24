@@ -466,7 +466,7 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .where.withPhoto {
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: min(46%, 260px) minmax(0, 1fr);
 }
 .incident #map {
   z-index: 0;
@@ -481,12 +481,18 @@
   max-width: 260px;
   cursor: zoom-in;
 }
-#photo .frame {
+#photo .photoArea {
   flex: 1;
   min-height: 0;
-  aspect-ratio: 390 / 844;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+#photo .frame {
+  width: min(100cqw, 100cqh * var(--aspect));
 }
 .frame {
+  aspect-ratio: var(--aspect);
   position: relative;
   display: block;
   overflow: hidden;
@@ -503,6 +509,37 @@
   font-weight: 600;
   padding: 6px 8px;
 }
+#photo .caption strong {
+  color: #72ffce;
+  display: block;
+}
+/* The marked area stays bright, the rest of the photo steps back but can still be read. */
+.frame .photoHighlight {
+  box-shadow:
+    0 0 0 var(--line-width) #071a27b3,
+    0 0 0 200vmax #071a2799;
+  background: none;
+}
+.frame .match {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% -50%;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: #72ffce;
+  color: #092538;
+  font-size: 13px;
+  line-height: 20px;
+}
+.frame .match.inside {
+  translate: -50% 4px;
+}
+#bigPhoto .match {
+  font-size: 20px;
+  line-height: 30px;
+  padding: 0 10px;
+}
 #bigPhoto {
   border: 0;
   padding: 0;
@@ -514,9 +551,7 @@
   background: #000c;
 }
 #bigPhoto .frame {
-  height: 90dvh;
-  max-width: 94vw;
-  aspect-ratio: 390 / 844;
+  width: min(94vw, 90dvh * var(--aspect));
 }
 #mapNote {
   font-size: 13px;

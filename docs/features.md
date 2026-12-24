@@ -26,22 +26,27 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
+**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. They tap a box, or any other spot. A small guide in green and white walks there and plants a flag. When two models agree on what a box shows, the guide goes there without a tap. She plants the flag, salutes and walks away, and the flag stays with an outline around the marked area. If both models agree on several boxes, she goes to the one the second model is most sure of; a tap still moves the flag, and nothing is sent before the tick. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it.
 
-**What the operator sees:** the photo with the same flag and boxes, beside the map, marked "Not checked". Clicking it makes it larger.
+**What the operator sees:** the photo beside the map, with the marked area bright and the rest darker. Clicking it makes it larger. When both models see the same thing on that photo, it also shows what it looks like and a percentage, always with "Not confirmed". The percentage is how sure the second model is, not how often it is right.
+
+**What the operator hears:** "They sent a photo, it is on your screen. The flag shows where help is needed." When both models agree: "Look at the left of their photo" (or middle, or right), what it looks like there, and "This is the camera's guess, not confirmed."
 
 **Why:** some things are quicker to show than to answer. HackX's own example, Mamdani, uses a phone camera and a small character in the same way.
 
 **How it works:**
 
-- The boxes are a hint for the eye. The AI never says what it sees, so the rule "only what the user tapped" still holds.
+- The boxes are a hint for the eye. What the camera seems to see is told like the smoke alarm: in fixed sentences (`PHOTO_SHOWS` in `agent/facts.js`), always as a guess, and only if both models saw it on the photo that was sent. It never becomes a fact and never fills in the incident card.
+- **Two models must agree before the flag plants itself.** Gemini draws the boxes. A ready-made vision transformer (CLIP ViT-B/32, not trained by us) then looks closely at each box, on the phone. It must see the same kind of thing and be at least 60% sure. Fire and smoke count as the same, and their scores are added. If it is unsure, slow or not loaded, the user taps as before.
+- The vision transformer is about 90 MB. It loads only in a call that may use the camera, and not when the browser reports a data-saving connection or one under 1.5 megabits a second (an iPhone reports neither). If it is still loading when the boxes appear, it looks again once it is ready.
+- **Measured on a laptop:** we set 139 photos small into a phone-shaped picture of another scene and gave the second model the exact box. It was right on 48 of 49 emergencies, with a wrong flag on 0 of 90 ordinary scenes. That is not 100% in real life: the way of looking was chosen on these same photos, real boxes are less exact, the people lying down look computer-made, and blood was only 6 photos. Not measured on an iPhone yet.
 - Once the photo is sent, the AI also picks which picture questions to ask next, two at most.
-- It stops looking as soon as it finds something, and looks at most five times each time the camera opens. The models are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
+- It stops looking as soon as it finds something, and looks at most five times each time the camera opens. The models that draw the boxes are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
 - The button is hidden for Danger, and for Fire unless the person is trapped. Nobody should stop to take photos while escaping or hiding.
 - **Privacy:** while the camera is open, a few small pictures go to Google's free Gemini service to find the boxes. They are not kept, and the operator sees nothing before the tick. The sent photo stays in memory for that call only. Use only staged scenes in the demo.
 - Without a camera or permission, it opens the phone's own camera app.
 
-**Change it:** who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `FIND_PROMPT` and `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
+**Change it:** how sure the second model must be is `SURE` in `public/user/sight.js`; who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `FIND_PROMPT` and `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
 
 ## 14. Landing page and city overview
 

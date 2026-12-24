@@ -5,7 +5,7 @@
 // "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
-import { FACT, LINES, REPLIED, SAY, UPDATE, URGENT, canChange, fits } from './facts.js';
+import { FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, canChange, fits } from './facts.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const clean = (s) =>
@@ -115,6 +115,8 @@ const askedIn = (piece) =>
 // Everything said word for word. The voice records these before a call, so they play without a wait.
 export const setLines = () => [
   ...Object.values(LINES),
+  ...new Set(Object.values(PHOTO_SHOWS)),
+  ...Object.values(PHOTO_PLACE),
   ...Object.values(SAY),
   ...Object.values(FACT).flatMap(Object.values),
   ...Object.keys(ASKING).map((slot) => askingLine(slot)),
