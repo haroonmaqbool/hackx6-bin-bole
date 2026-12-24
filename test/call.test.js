@@ -279,7 +279,7 @@ test("the AI's own questions: asked once, told with the question, and never in t
   assert.deepEqual(s.message.lines, ['گاڑی کا رنگ کیا ہے؟']);
   assert.equal(s.message.replaced, undefined);
   assert.deepEqual([s.own, s.asked, wantsPlan(s)], [[], [], false]);
-  assert.deepEqual(reply(s, 0), ['ان کا جواب ہے: سرخ۔']);
+  assert.deepEqual(reply(s, 0), ['انہوں نے بتایا، سرخ۔']);
   assert.equal(wantsPlan(s), true);
   planQuestions(s, [], own);
   assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);
@@ -291,14 +291,14 @@ test("the AI's own questions: asked once, told with the question, and never in t
   assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);
 
   // Its answer is news, told with the question exactly as the person saw it.
-  assert.deepEqual(reply(s, 1), ['میں نے پوچھا: کتنے ڈاکو ہیں؟ جواب ملا: دو۔']);
+  assert.deepEqual(reply(s, 1), ['میں نے یہ بھی پوچھا، کتنے ڈاکو ہیں؟ انہوں نے بتایا، دو۔']);
   assert.deepEqual(s.message.lines, ['وہ کس طرف گئے؟']);
   assert.deepEqual(reply(s, null), []); // "don't know" to a question nobody is waiting on: nothing to say
   assert.equal(s.message.read, true);
 
   // Asked again in other words, the operator gets the answer, not a second screen.
   const again = composeReply(s, { talk: '', facts: [], ask: [], slot: 'other', recall: [1, 9] });
-  assert.equal(again.say, 'میں نے پوچھا: گاڑی کا رنگ کیا ہے؟ جواب ملا: سرخ۔');
+  assert.equal(again.say, 'میں نے ان سے پوچھا، گاڑی کا رنگ کیا ہے؟ انہوں نے بتایا، سرخ۔');
   // A new plan never repeats what was asked or answered.
   planQuestions(s, [], [own[0], own[2], { question: 'کیا کوئی زخمی ہوا؟', icons: [], answers: 'yes_no', options: [] }]);
   assert.deepEqual(s.message.lines, ['کیا کوئی زخمی ہوا؟']);
@@ -329,8 +329,8 @@ test('what was answered while the phone rang is told when the operator picks up,
     ],
   );
   assert.deepEqual(reply(s, 0), []); // nobody is on the line yet
-  assert.ok(situation(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
-  assert.ok(intro(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
+  assert.ok(situation(s).includes('میں نے ان سے پوچھا، کیا چیز نگلی؟ انہوں نے بتایا، دوا۔'));
+  assert.ok(intro(s).includes('میں نے ان سے پوچھا، کیا چیز نگلی؟ انہوں نے بتایا، دوا۔'));
 
   const burning = callWith(fire);
   burning.status = 'ringing';
@@ -339,4 +339,17 @@ test('what was answered while the phone rang is told when the operator picks up,
   assert.equal(wantsPlan(burning), false);
   tap(burning, 'trapped', 'yes');
   assert.deepEqual(burning.message.lines, ['کیا دھواں کمرے میں ہے؟']); // stuck inside: now it helps
+});
+
+test('answers to several questions are not told in the same words each time', () => {
+  const s = callWith({ emergency_type: 'violence' });
+  const tell = (question, value) => {
+    s.message = { lines: [question], answers: 'yes_no', read: false, from: 'ai' };
+    return reply(s, value)[0];
+  };
+  assert.equal(
+    tell('کیا گھر میں بچے موجود ہیں؟', 'no'),
+    'میں نے ان سے پوچھا، کیا گھر میں بچے موجود ہیں؟ انہوں نے بتایا، جی نہیں۔',
+  );
+  assert.equal(tell('کیا دروازہ بند ہے؟', 'yes'), 'میں نے یہ بھی پوچھا، کیا دروازہ بند ہے؟ انہوں نے بتایا، جی ہاں۔');
 });

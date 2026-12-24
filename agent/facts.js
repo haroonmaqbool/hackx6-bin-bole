@@ -111,17 +111,19 @@ export const PHOTO_PLACE = {
 // never the AI's reading of it.
 const COUNTED = ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'];
 export const REPLIED = {
-  yes: 'ان کا جواب ہے: ہاں۔',
-  no: 'ان کا جواب ہے: نہیں۔',
-  number: COUNTED.map((n) => `ان کا جواب ہے: ${n}۔`),
-  choice: (label) => `ان کا جواب ہے: ${label}۔`,
+  yes: 'انہوں نے بتایا، جی ہاں۔',
+  no: 'انہوں نے بتایا، جی نہیں۔',
+  number: COUNTED.map((n) => `انہوں نے بتایا، ${n}۔`),
+  choice: (label) => `انہوں نے بتایا، ${label}۔`,
 };
-// The button itself, in a word: for telling an answer together with its question (ANSWERED).
+// The button itself, in a word: for the call's log and the AI's memory.
 export const PRESSED = { yes: 'ہاں', no: 'نہیں', number: COUNTED };
 // A question that was on the phone in words, told with its answer when the operator has not just asked it:
 // the AI's own question, or an answer the operator is asking about again. The question is quoted as it was
-// shown, so the operator hears exactly what the person answered.
-export const ANSWERED = (question, answer) => `میں نے پوچھا: ${question} جواب ملا: ${answer}۔`;
+// shown, so the operator hears exactly what the person answered. The way a person tells it, and not in the same
+// words twice in a row. replied: a line of REPLIED. before: how many answers were told already.
+const I_ASKED = ['میں نے ان سے پوچھا،', 'میں نے یہ بھی پوچھا،'];
+export const ANSWERED = (question, replied, before = 0) => `${I_ASKED[before % I_ASKED.length]} ${question} ${replied}`;
 
 // What the agent says about itself and about the call, when the operator talks to it rather than asks about
 // the emergency. The AI picks one by name and never writes them, so each is true of every call and is ready

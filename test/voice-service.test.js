@@ -12,7 +12,8 @@ Object.assign(process.env, {
   AZURE_SPEECH_KEY: 'x',
   AZURE_SPEECH_REGION: 'test',
 });
-const { CLIPS, tts } = await import('../ai/voice.js');
+const { CLIPS, record, tts } = await import('../ai/voice.js');
+const { FACT, LINES, URGENT, moodOf } = await import('../agent/index.js');
 const real = globalThis.fetch;
 after(async () => {
   globalThis.fetch = real;
@@ -40,4 +41,26 @@ test('a long reply never asks for more than three clips at once, and none is los
 test('with every voice down, the line is not lost: the browser reads it', async () => {
   globalThis.fetch = async () => new Response('down', { status: 500 });
   assert.equal(await tts('سب بند۔', 'elevenlabs'), null);
+});
+
+test('each sentence is acted with its own feeling, and the direction is never part of a plain line', async () => {
+  globalThis.fetch = async (url, { body }) => new Response(`<${JSON.parse(body).text}>`);
+  const urgent = `${URGENT} ${FACT.breathing.no}`;
+  const audio = said(await tts(`${urgent} ${FACT.floor[2]}`, 'elevenlabs', moodOf));
+  assert.equal(audio, `<[urgent] ${URGENT}><[urgent] ${FACT.breathing.no}><${FACT.floor[2]}>`);
+  await record([LINES.thanks], moodOf); // recorded ahead: the same take is played, not made again
+  globalThis.fetch = async () => new Response('down', { status: 500 });
+  assert.equal(said(await tts(LINES.thanks, 'elevenlabs', moodOf)), `<[gentle, caring] ${LINES.thanks}>`);
+});
+
+test('facts joined in the opening are told with the gravest feeling among them', () => {
+  const plain = (line) => line.replace('۔', '');
+  assert.equal(
+    moodOf(`${plain(FACT.emergency_type.medical)}، ${plain(FACT.patient.other)} اور ${FACT.breathing.no}`),
+    'urgent',
+  );
+  assert.equal(moodOf(`${plain(FACT.emergency_type.fire)} اور ${FACT.floor[2]}`), 'serious');
+  assert.equal(moodOf(`${FACT.emergency_type.fire} ${FACT.floor[2]}`), null); // two sentences: each has its own
+  assert.equal(moodOf(FACT.safe_place.yes), 'relieved');
+  assert.equal(moodOf(FACT.floor[2]), null);
 });

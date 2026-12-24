@@ -372,7 +372,7 @@ export function reply(state, value, { tapped = false, question } = {}) {
       line = REPLIED.choice(pressed);
     }
     if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Refused('bad reply');
-    const told = ANSWERED(message.lines.at(-1), pressed);
+    const told = ANSWERED(message.lines.at(-1), line, state.answers.length);
     state.answers.push({ question: message.lines.at(-1), answer: pressed, line: told });
     say = mine || message.expired ? [told] : [line];
   }
