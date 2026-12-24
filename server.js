@@ -75,6 +75,28 @@ function detail(call) {
   };
 }
 const summary = ({ facts, log, ...rest }) => rest;
+// Crew links: a long random key per call opens that call's crew card without signing in, so the operator can send
+// it to the crew's own phones. It keeps working after the call closes, with the card as it was then.
+const crewKeys = new WeakMap(); // by call: its key
+const crewLive = new Map(); // by key: the call, while it goes on
+const crewKept = new Map(); // by key: the card of a call that closed
+function crewKeyOf(call) {
+  if (!crewKeys.has(call)) {
+    crewKeys.set(call, randomUUID());
+    crewLive.set(crewKeys.get(call), call);
+  }
+  return crewKeys.get(call);
+}
+const crewCardOf = (key) =>
+  crewLive.has(key) ? agent.handover(crewLive.get(key), Date.now()) : (crewKept.get(key) ?? null);
+function keepCrewCard(call) {
+  const key = crewKeys.get(call);
+  if (!key) return;
+  crewLive.delete(key);
+  crewKept.set(key, { ...agent.handover(call, Date.now()), photo: null, closed: true }); // the photo goes with the call
+  // ponytail: the last 200 closed cards, in memory only; a restart forgets them. Save with the call if crews need longer.
+  if (crewKept.size > 200) crewKept.delete(crewKept.keys().next().value);
+}
 // Every call is kept, however it ends: End call, Resolve, or the server stopping with the call still going (stop).
 function archive(call, outcome) {
   if (!call.id) return;
@@ -151,6 +173,7 @@ const viewFor = (phone) =>
   phone === null
     ? {
         ...view(state),
+        crewLink: state.id ? `/crew/${crewKeyOf(state)}` : null,
         waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })),
         incoming: incoming(),
         canPick: !state.answeredAt,
@@ -766,6 +789,7 @@ const routes = {
 };
 function closeCall(id, outcome) {
   if (id && id !== state.id) return;
+  keepCrewCard(state);
   archive(state, outcome);
   clearTimeout(waitTimers.get(state));
   clearTimeout(replyTimers.get(state)?.timer);
@@ -849,6 +873,7 @@ const PAGES = {
 // The file behind an address, or null. Only these folders and file types can be opened from outside.
 function findFile(pathname) {
   if (Object.hasOwn(PAGES, pathname)) return `public/${PAGES[pathname]}`;
+  if (/^\/crew\/[\w-]{36}$/.test(pathname)) return 'public/operator/crew.html'; // the page holds nothing: the key is checked by /handover
   if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf|webp)$/.test(pathname))
     return `public${pathname}`;
   if (/^\/pictures\/(\w+\.png|index\.json)$/.test(pathname)) return `public${pathname}`;
@@ -874,7 +899,7 @@ function compressed(key, body) {
 const OPEN_PAGES = new Set(['dashboard/home.html', 'dashboard/launch.html', 'operator/login.html']);
 const OPEN_CALLS = new Set(['/launch', '/pin', '/login', '/logout']);
 const isOpen = (pathname) => {
-  if (OPEN_CALLS.has(pathname) || pathname.startsWith('/join/')) return true;
+  if (OPEN_CALLS.has(pathname) || pathname.startsWith('/join/') || pathname.startsWith('/crew/')) return true;
   const file = findFile(pathname);
   return Boolean(file) && (!file.endsWith('.html') || OPEN_PAGES.has(file.slice('public/'.length)));
 };
@@ -956,6 +981,18 @@ const server = createServer(async (req, res) => {
   if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
+    // A crew link's key stands in for signing in, for that one call's card and photo only.
+    if (searchParams.has('key') && req.method === 'GET') {
+      const key = searchParams.get('key');
+      res.setHeader('Cache-Control', 'no-store');
+      if (pathname === '/handover') {
+        const card = crewCardOf(key);
+        return card ? json(200, card) : json(404, { error: 'This crew link is not valid.' });
+      }
+      const photo = crewLive.get(key)?.photo;
+      if (photo && pathname === `/photo/${photo.id}.jpg`)
+        return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(photos.get(crewLive.get(key)));
+    }
     const operator = auth.operatorOf(req.headers.cookie);
     const role = operator ? 'host' : pin.roleOf(req.headers.cookie);
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
