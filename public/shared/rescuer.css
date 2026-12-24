@@ -1,20 +1,27 @@
-/* The guide and the flag (rescuer.js). The box around them needs: position, container-type: size. */
-/* The exact pole anchor in the 1024 by 1536 drawing is (146, 1480). */
+/* The pole tip in the 1024 × 1536 artwork is at (146, 1480). */
 .guide {
-  --height: calc(33cqh * var(--near, 1));
   position: absolute;
-  width: calc(var(--height) * 2 / 3);
-  height: var(--height);
+  top: 0;
+  left: 0;
+  height: min(28cqh, 45cqw, var(--headroom, 100cqh));
+  aspect-ratio: 2 / 3;
   transform: translate(-14.2578125%, -96.35416667%) scaleX(var(--side, 1));
   transform-origin: 14.2578125% 96.35416667%;
   pointer-events: none;
+  opacity: 0;
+}
+.guide::before {
+  content: '';
+  position: absolute;
+  inset: 93% 23% 0 16%;
+  background: radial-gradient(ellipse, #06162480, transparent 70%);
 }
 .rescuer {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 1.1px 1.2px #07142150);
+  filter: drop-shadow(0 2px 2px #07142150);
 }
 .bb-step-l,
 .bb-step-r,
@@ -29,75 +36,161 @@
   transform-origin: 580px 1280px;
 }
 .bb-upper {
-  transform-origin: 486px 1280px;
+  transform-origin: 495px 1290px;
 }
 .bb-greeting {
   transform-origin: 837px 671px;
 }
+
+/* A fine preview shows where the flag is going. The solid outline remains on both screens. */
+.photoHighlight {
+  --accent: #72ffce;
+  --line-width: clamp(2px, 0.85cqmin, 4px);
+  --curve: 50%;
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--curve);
+  box-shadow:
+    0 0 0 var(--line-width) #071a27b3,
+    inset 0 0 0 1px #fff9;
+  background: radial-gradient(ellipse, transparent 48%, #1ee6a735);
+}
+.photoHighlight.box {
+  --curve: 12%;
+}
+.photoHighlight:not(.box)::after {
+  content: '';
+  position: absolute;
+  left: var(--point-x);
+  top: var(--point-y);
+  translate: -50% -50%;
+  width: clamp(4px, 1.6cqmin, 8px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px #092538;
+}
+.photoHighlight > svg {
+  display: block;
+  overflow: visible;
+}
+.photoHighlight rect {
+  rx: var(--curve);
+  ry: var(--curve);
+  stroke: var(--accent);
+  stroke-width: var(--line-width);
+  stroke-linecap: round;
+}
+.photoHighlight .flagBadge {
+  position: absolute;
+  left: var(--badge-x);
+  top: var(--badge-y);
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: clamp(17px, 8cqmin, 36px);
+  aspect-ratio: 1;
+  background: var(--accent);
+  color: #092538;
+  border: 2px solid #092538;
+  border-radius: 50%;
+  box-shadow: 0 2px 5px #06132650;
+}
+.flagBadge .icon {
+  width: 48%;
+  height: 52%;
+}
+.photoHighlight:not(.planted) .flagBadge {
+  visibility: hidden;
+}
+.photoHighlight:not(.planted) rect {
+  stroke-dasharray: 0.035 0.025;
+  opacity: 0.8;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .walking .bb-upper {
-    animation: bbTravel 0.275s ease-in-out infinite;
+  .guide.walking {
+    opacity: 1;
   }
-  .walking .bb-step-l,
-  .walking .bb-step-r {
-    animation: bbStride 0.55s linear infinite;
-  }
-  .walking .bb-step-r {
-    animation-delay: -0.275s;
-  }
-  .walking .bb-greeting {
-    animation: bbCarry 0.55s ease-in-out infinite;
-  }
-  .planted .bb-greeting {
-    animation: bbSalam 2.25s ease-in-out 0.24s;
+  .guide.planted {
+    animation: stepAside 1250ms ease-in-out both;
   }
   .guide.planted .bb-upper {
-    animation: bbArrival 0.38s ease-out;
+    animation: plant 320ms ease-out;
+  }
+  .guide.planted .bb-greeting {
+    animation: greet 580ms ease-in-out 160ms;
+  }
+  #farewell.planted .bb-greeting {
+    animation: bbSalam 2.25s ease-in-out 0.24s;
+  }
+  .photoHighlight.planted rect {
+    stroke-dasharray: 1;
+    animation: traceArea 480ms var(--soft);
+  }
+  .photoHighlight.planted .flagBadge {
+    animation: raiseFlag 360ms var(--soft);
+  }
+  .photoHighlight.planted::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: var(--line-width) solid var(--accent);
+    border-radius: inherit;
+    opacity: 0;
+    animation: markRipple 720ms ease-out;
   }
 }
-@keyframes bbTravel {
+@keyframes stepAside {
   0%,
+  65% {
+    opacity: 1;
+  }
   100% {
-    transform: translateY(-15px);
+    opacity: 0;
+  }
+}
+@keyframes plant {
+  from {
+    transform: translateY(-32px);
   }
   50% {
-    transform: translateY(-29px);
+    transform: translateY(7px);
   }
-}
-@keyframes bbStride {
-  0%,
-  100% {
-    transform: rotate(-11deg);
-  }
-  25% {
-    transform: translateY(2px) rotate(0deg);
-  }
-  50% {
-    transform: rotate(11deg);
-  }
-  75% {
-    transform: translateY(-27px) rotate(0deg);
-  }
-}
-@keyframes bbCarry {
-  0%,
-  100% {
-    transform: rotate(1deg);
-  }
-  50% {
-    transform: rotate(7deg);
-  }
-}
-@keyframes bbArrival {
-  0% {
-    transform: translateY(-15px);
-  }
-  35% {
-    transform: translateY(-36px);
-  }
-  76%,
-  100% {
+  to {
     transform: none;
+  }
+}
+@keyframes greet {
+  30% {
+    transform: rotate(-12deg);
+  }
+  65% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes traceArea {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes raiseFlag {
+  from {
+    scale: 0.5;
+    opacity: 0.4;
+  }
+}
+@keyframes markRipple {
+  from {
+    scale: 1;
+    opacity: 0.85;
+  }
+  to {
+    scale: 1.32;
+    opacity: 0;
   }
 }
 @keyframes bbSalam {

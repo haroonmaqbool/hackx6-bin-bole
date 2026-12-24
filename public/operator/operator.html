@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bin Bole Operator</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/leaflet.css">
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/shared/rescuer.css">
@@ -51,7 +50,10 @@
     <dl id="card"></dl>
     <div id="unknown"></div>
     <div class="where" id="where">
-      <button id="photo" aria-label="enlarge the photo" hidden><span class="frame"><img alt="Photo from the caller"><span class="marks"></span><span class="guide planted"></span></span><span class="caption">Photo and AI boxes. Not checked.</span></button>
+      <button id="photo" aria-label="enlarge the photo" hidden>
+        <span class="photoArea"><span class="frame"><img alt="Photo from the caller"><span class="marks"></span></span></span>
+        <span class="caption"></span>
+      </button>
       <div id="map"></div>
     </div>
     <div id="mapNote"></div>
@@ -73,6 +75,7 @@
 <script src="/shared/drawings.js"></script>
 <script src="/shared/motion.js"></script>
 <script src="/shared/shared.js"></script>
+<script src="/shared/pictures.js"></script>
 <script src="/shared/rescuer.js"></script>
 <script src="/speech-sdk.js"></script>
 <script src="/operator/operator-audio.js"></script>

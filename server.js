@@ -31,7 +31,13 @@ const waiting = () => [...calls.values()].filter((call) => call !== state);
 const callOf = (phone) => calls.get(phone) ?? agent.newState();
 const hasEnded = (call) => ![...calls.values()].includes(call);
 // Which phone is asking: a random cookie from /config, so a reloaded page finds its own call again.
-const phoneOf = (req) => req.headers.cookie?.match(/(?:^|; )phone=([\w-]+)/)?.[1] ?? '';
+// A browser that keeps no cookies sends the same id by hand. '' is nobody: it never has a call.
+const phoneOf = (req) =>
+  req.headers.cookie?.match(/(?:^|; )phone=([\w-]+)/)?.[1] ??
+  [req.headers['x-phone'], new URL(req.url, 'http://x').searchParams.get('phone')].find((id) =>
+    /^[\w-]{36}$/.test(id),
+  ) ??
+  '';
 
 const waitTimers = new WeakMap(); // by call
 // 'retell': Retell carries the call's audio (retell.js); the others: we make each clip and the browser plays it.
@@ -412,6 +418,7 @@ async function receivePhoto(call, jpeg, flag) {
     x: Number(flag.get('x') ?? NaN),
     y: Number(flag.get('y') ?? NaN),
     marks: readMarks(flag.get('marks')),
+    region: readMarks(flag.get('region')),
   });
   photos.set(call, jpeg);
   call.log.push({ who: 'user', text: 'photo: sent, with a flag' });
@@ -463,7 +470,7 @@ const routes = {
     } catch {} // no usable location must never stop the call
     call.status = 'preparing';
     agent.nextQuestion(call);
-    calls.set(phone, call);
+    calls.set(phone || randomUUID(), call); // help must never fail for want of an id
     if (state.status === 'idle') state = call;
     setTimeout(publish, agent.PREPARE_MS); // ring by then, answered or not
     armWaitTimer(call);
@@ -527,6 +534,11 @@ const routes = {
     if (slot === call.pending) return skipQuestion(call);
   }, // the user tapped "don't know"
   'POST /alive': () => {}, // any touch on the phone during a call (see TOUCHES)
+  // The phone is still there: sent every few seconds, without anyone touching it.
+  'POST /here': async ({ hidden }, call) => {
+    agent.seen(call, Date.now(), hidden);
+    await tellContact(call);
+  },
   // The phone heard the beeps of an alarm (public/user/alarm.js). Told as heard, never as a fire.
   'POST /heard': async (_, call) => {
     const say = agent.heardAlarm(call, Date.now());
@@ -624,6 +636,9 @@ const TYPES = {
   mp3: 'audio/mpeg',
   ttf: 'font/ttf',
   svg: 'image/svg+xml',
+  png: 'image/png',
+  webp: 'image/webp',
+  json: 'application/json',
 };
 
 // Short addresses for the pages. Everything else is served from its own folder in public/.
@@ -645,8 +660,9 @@ const PAGES = {
 // The file behind an address, or null. Only these folders and file types can be opened from outside.
 function findFile(pathname) {
   if (Object.hasOwn(PAGES, pathname)) return `public/${PAGES[pathname]}`;
-  if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf)$/.test(pathname))
+  if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf|webp)$/.test(pathname))
     return `public${pathname}`;
+  if (/^\/pictures\/(\w+\.png|index\.json)$/.test(pathname)) return `public${pathname}`;
   if (/^\/leaflet\.(js|css)$/.test(pathname)) return `node_modules/leaflet/dist${pathname}`;
   if (pathname === '/speech-sdk.js')
     return 'node_modules/microsoft-cognitiveservices-speech-sdk/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js';
@@ -763,9 +779,10 @@ const server = createServer(async (req, res) => {
       return json(200, agent.handover(state, Date.now()));
     }
     if (pathname === '/config') {
-      if (!phoneOf(req))
-        res.setHeader('set-cookie', `phone=${randomUUID()}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
+      const id = phoneOf(req) ? undefined : randomUUID();
+      if (id) res.setHeader('set-cookie', `phone=${id}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
       return json(200, {
+        phone: id, // only on a first visit, for a browser that will not keep the cookie
         emergencies: agent.EMERGENCIES,
         questions: agent.QUESTIONS,
         voices: VOICES,
@@ -812,7 +829,8 @@ const server = createServer(async (req, res) => {
     const { mtimeMs, size } = await stat(url);
     const headers = {
       'content-type': TYPES[file.split('.').pop()],
-      'cache-control': 'no-cache',
+      // The library's pictures do not change: a question must not wait to ask whether they did.
+      'cache-control': file.endsWith('.png') ? 'max-age=86400' : 'no-cache',
       etag: `"${mtimeMs.toString(36)}-${size.toString(36)}"`,
     };
     if (req.headers['if-none-match'] === headers.etag) return res.writeHead(304, headers).end();

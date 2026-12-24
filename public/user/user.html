@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#10222e">
+<meta name="theme-color" content="#101d3a">
 <title>Bin Bole</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&display=swap">
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+<link rel="preload" href="/brand/NotoNastaliqUrdu.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/leaflet.css">
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/shared/motion.css">
@@ -41,9 +41,10 @@
   <div class="band"><span id="liveIcon"></span><span class="title" id="liveTitle"></span><button id="fixPin" aria-label="my location"><i data-icon="pin"></i></button></div>
   <div id="liveMap"></div>
   <div class="now" aria-live="polite">
-    <div class="progress" id="progress" role="img"><i></i><i></i><i></i></div>
+    <div class="progress" id="progress" role="img"><span><i></i><b lang="ur">کال</b></span><span><i></i><b lang="ur">بات</b></span><span><i></i><b lang="ur">مدد</b></span></div>
     <span class="icons" id="todoIcons"></span>
     <span id="screen" lang="ur"></span>
+    <div id="eta" hidden><i data-icon="ambulance"></i><span lang="ur"></span></div>
     <div id="talking" hidden><span class="bars"><i></i><i></i><i></i><i></i></span><span lang="ur">اے آئی آپ کی طرف سے بات کر رہا ہے</span></div>
     <div id="said"></div>
   </div>
@@ -85,6 +86,7 @@
 <script src="/shared/drawings.js"></script>
 <script src="/shared/motion.js"></script>
 <script src="/shared/shared.js"></script>
+<script src="/shared/pictures.js"></script>
 <script src="/shared/operator-message.js"></script>
 <script src="/user/silent-mode.js"></script>
 <script src="/user/picture-questions.js"></script>
@@ -92,5 +94,6 @@
 <script src="/user/camera.js"></script>
 <script src="/user/alarm.js"></script>
 <script src="/user/user.js"></script>
+<script>addEventListener('load', fetchPictures);</script>
 </body>
 </html>

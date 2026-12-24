@@ -11,13 +11,13 @@ const twoPeople = (callerNeedsHelp) => {
   return `<span class="who">${caller}${other}</span>`;
 };
 
-// Several picture answers in two columns: for each value the server allows, an emoji and one or two words.
+// Several picture answers in two columns: for each value the server allows, a picture from the library and one or two words.
 const pictures = (shown) => (values) => ({
   layout: 'grid',
   answers: values.map((value) => ({
     value,
     label: value,
-    picture: `<span class="picture">${shown[value][0]}</span><small lang="ur">${shown[value][1]}</small>`,
+    picture: `<span class="picture">${drawPicture(shown[value][0])}</span><small lang="ur">${shown[value][1]}</small>`,
   })),
 });
 
@@ -41,12 +41,12 @@ const PICTURE_QUESTIONS = {
     choices: () => ({
       layout: 'pair',
       answers: [
-        { ...no, label: 'unconscious', picture: icon('unconscious') },
-        { ...yes, label: 'awake', picture: icon('awake') },
+        { ...no, label: 'unconscious', className: 'pictured', picture: drawPicture('faint') },
+        { ...yes, label: 'awake', className: 'pictured', picture: drawPicture('face_awake') },
       ],
     }),
   },
-  bleeding: { text: 'کیا خون زیادہ بہہ رہا ہے؟', picture: 'bleeding', choices: yesOrNo },
+  bleeding: { text: 'کیا خون زیادہ بہہ رہا ہے؟', scene: 'bleeding', choices: yesOrNo },
   floor: {
     text: 'کون سی منزل؟',
     picture: 'building',
@@ -66,66 +66,71 @@ const PICTURE_QUESTIONS = {
       })),
     }),
   },
-  injured: { text: 'کیا کوئی زخمی ہے؟', picture: 'injured', choices: yesOrNo },
+  injured: { text: 'کیا کوئی زخمی ہے؟', scene: 'wound', choices: yesOrNo },
   trapped: { text: 'کیا آپ پھنسے ہوئے ہیں؟', picture: 'trapped', choices: yesOrNo },
-  breathing: { text: 'کیا سانس ٹھیک ہے؟', picture: 'lungs', choices: yesOrNo },
+  breathing: { text: 'کیا سانس ٹھیک ہے؟', scene: 'breathing', choices: yesOrNo },
   age_group: {
     text: 'مریض کون ہے؟',
     picture: 'people',
-    choices: pictures({ child: ['🧒', 'بچہ'], adult: ['🧑', 'بڑا'], elderly: ['🧓', 'بزرگ'] }),
+    choices: pictures({ child: ['child', 'بچہ'], adult: ['adults', 'بڑا'], elderly: ['elderly', 'بزرگ'] }),
   },
   fire_kind: {
     text: 'آگ کہاں لگی ہے؟',
     picture: 'fire',
     choices: pictures({
-      building: ['🏠', 'گھر یا عمارت'],
-      gas: ['🛢️', 'گیس یا سلنڈر'],
-      electric: ['⚡', 'بجلی'],
-      vehicle: ['🚗', 'گاڑی'],
-      smoke: ['💨', 'صرف دھواں'],
+      building: ['house_fire', 'گھر یا عمارت'],
+      gas: ['gas_leak', 'گیس یا سلنڈر'],
+      electric: ['electricity', 'بجلی'],
+      vehicle: ['car_fire', 'گاڑی'],
+      smoke: ['smoke', 'صرف دھواں'],
     }),
   },
   medical_kind: {
     text: 'کیا تکلیف ہے؟',
     picture: 'medical',
     choices: pictures({
-      chest: ['💔', 'سینے میں درد'],
-      collapse: ['😵', 'گر گئے'],
-      seizure: ['🥴', 'دورہ یا جھٹکے'],
-      birth: ['🤰', 'بچے کی پیدائش'],
-      poison: ['☠️', 'زہریلی چیز'],
-      burn: ['🔥', 'جل گئے'],
+      chest: ['chest_pain', 'سینے میں درد'],
+      collapse: ['faint', 'گر گئے'],
+      seizure: ['seizure', 'دورہ یا جھٹکے'],
+      birth: ['pregnant', 'بچے کی پیدائش'],
+      poison: ['poison', 'زہریلی چیز'],
+      burn: ['burn', 'جل گئے'],
     }),
   },
   accident_kind: {
     text: 'کیسا حادثہ ہے؟',
     picture: 'accident',
     choices: pictures({
-      road: ['🚗', 'سڑک کا حادثہ'],
-      fall: ['🧗', 'اونچائی سے گرے'],
-      drowning: ['🌊', 'پانی میں ڈوبے'],
-      shock: ['⚡', 'کرنٹ لگا'],
-      collapse: ['🏚️', 'چھت یا عمارت گری'],
-      machine: ['⚙️', 'مشین'],
+      road: ['crash', 'سڑک کا حادثہ'],
+      fall: ['fall', 'اونچائی سے گرے'],
+      drowning: ['drowning', 'پانی میں ڈوبے'],
+      shock: ['electrocuted', 'کرنٹ لگا'],
+      collapse: ['collapsed_house', 'عمارت گری'],
+      machine: ['machine', 'مشین'],
     }),
   },
   danger_kind: {
     text: 'کیا خطرہ ہے؟',
     picture: 'violence',
     choices: pictures({
-      harassment: ['👀', 'پیچھا یا ہراسانی'],
-      robbery: ['💰', 'ڈکیتی یا چوری'],
-      home: ['🏠', 'گھر میں مار پیٹ'],
-      attack: ['👊', 'حملہ'],
-      kidnap: ['🚐', 'اغوا'],
-      breakin: ['🚪', 'گھر میں گھس آیا'],
+      harassment: ['followed', 'پیچھا یا ہراسانی'],
+      robbery: ['robbery', 'ڈکیتی یا چوری'],
+      home: ['violence_at_home', 'گھر میں مار پیٹ'],
+      attack: ['beaten', 'حملہ'],
+      kidnap: ['hostage', 'اغوا'],
+      breakin: ['kick_door', 'گھر میں گھس آیا'],
     }),
   },
-  attacker_near: { text: 'کیا وہ شخص ابھی قریب ہے؟', picture: 'violence', choices: yesOrNo },
+  attacker_near: { text: 'کیا وہ شخص ابھی قریب ہے؟', scene: 'attacker_close', choices: yesOrNo },
   weapon: {
     text: 'کیا اس کے پاس ہتھیار ہے؟',
     picture: 'shield',
-    choices: pictures({ none: ['🚫', 'نہیں'], knife: ['🔪', 'چاقو'], gun: ['🔫', 'بندوق'], other: ['🏏', 'کچھ اور'] }),
+    choices: pictures({
+      none: ['no_weapon', 'نہیں'],
+      knife: ['knife', 'چاقو'],
+      gun: ['pistol', 'بندوق'],
+      other: ['stick', 'کچھ اور'],
+    }),
   },
   safe_place: { text: 'کیا آپ محفوظ جگہ پر ہیں؟', picture: 'door', choices: yesOrNo },
 };
@@ -141,9 +146,11 @@ function button({ className = '', label, html, onClick }) {
 
 // Fill the overlay with one question and show it. allowed: the answers the server accepts.
 function showQuestion(overlay, slot, allowed, { onAnswer, onSkip }) {
-  const { text, picture, choices } = PICTURE_QUESTIONS[slot];
+  const { text, picture, scene, choices } = PICTURE_QUESTIONS[slot];
   const { layout, answers } = choices(allowed);
-  overlay.innerHTML = `<div class="asked">${icon(picture)}<span lang="ur">${text}</span></div>`;
+  const readyAt = overlay.style.display === 'flex' ? Date.now() + SETTLE_MS : 0;
+  const settled = (act) => () => Date.now() >= readyAt && act();
+  overlay.innerHTML = `<div class="asked">${scene ? drawPicture(scene) : icon(picture)}<span lang="ur">${text}</span></div>`;
 
   const box = document.createElement('div');
   box.className = layout;

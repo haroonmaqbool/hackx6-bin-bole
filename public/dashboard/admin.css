@@ -1,8 +1,7 @@
 /* The city overview. Colours and type come from shared.css, the same as the operator's desk. */
 .city {
   --panel: #fff;
-  --hair: #e6e3d8;
-  --bar: #345061;
+  --hair: #e1e8f2;
   background: var(--desk);
   font-size: 14px;
   line-height: 1.45;
@@ -12,14 +11,16 @@
   margin: 0;
 }
 .city h1 {
-  font-size: 24px;
-  font-weight: 750;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 .city h2 {
-  font-size: 15px;
-  font-weight: 750;
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 .city a {
@@ -36,7 +37,7 @@ aside {
   flex-direction: column;
   gap: 28px;
   background: var(--ink);
-  color: #c3d0d7;
+  color: #d5def0;
 }
 .brand {
   padding: 0 10px;
@@ -58,7 +59,7 @@ nav a {
   text-decoration: none;
 }
 nav a:hover {
-  background: #1d344280;
+  background: #1d2d5280;
   color: #fff;
 }
 nav a.selected {
@@ -122,8 +123,7 @@ nav .icon {
 .city section,
 #figures {
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 20px;
 }
 .city section {
   padding: 16px 18px;
@@ -154,7 +154,7 @@ nav .icon {
 .plain,
 .source {
   height: 34px;
-  border: 1px solid #cfcbbd;
+  border: 1px solid #b9c5d9;
   border-radius: 8px;
   background: var(--panel);
   font-size: 13px;
@@ -195,7 +195,7 @@ nav .icon {
   color: var(--mute);
 }
 .source button + button {
-  border-left: 1px solid #cfcbbd;
+  border-left: 1px solid #b9c5d9;
 }
 .source [aria-pressed='false']:hover {
   background: var(--card);
@@ -235,10 +235,11 @@ aside :focus-visible {
   font-weight: 600;
 }
 #figures dd {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.4;
+  font-family: var(--display);
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 #figures p {
   font-size: 12.5px;
@@ -279,8 +280,11 @@ aside :focus-visible {
 }
 #plot .slot > div {
   width: 100%;
-  background: var(--bar);
-  border-radius: 2px 2px 0 0;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  border-radius: 5px 5px 0 0;
+  overflow: hidden;
   transform-origin: bottom;
   transition: background-color var(--quick);
 }
@@ -290,14 +294,20 @@ aside :focus-visible {
 @keyframes drawBar {
   from { transform: scaleY(0.18); opacity: 0.6 }
 }
+/* Each report in its emergency's colour. The table beside the chart names the colours. */
+#plot i {
+  flex: 0 0 0;
+  min-height: 0;
+  background: var(--sign);
+}
 #plot .slot:hover > div {
-  background: var(--ink);
+  filter: brightness(0.88);
 }
 #plot .slot:hover::before {
   content: '';
   position: absolute;
   inset: 0 -1px;
-  background: #1022300d;
+  background: #101d3a0d;
 }
 #plot small {
   position: absolute;
@@ -380,10 +390,10 @@ aside :focus-visible {
 }
 #types .share {
   display: block;
-  height: 4px;
-  margin-top: 3px;
-  border-radius: 2px;
-  background: linear-gradient(var(--bar), var(--bar)) left / var(--part) 100% no-repeat var(--hair);
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: linear-gradient(var(--sign), var(--sign)) left / var(--part) 100% no-repeat var(--hair);
 }
 #reports.reveal .share {
   animation: drawShare 420ms var(--soft);
@@ -476,7 +486,7 @@ section > .map:not(.leaflet-dragging) {
 .map .mapStyles,
 .map .mapExpand {
   margin: 10px;
-  border: 1px solid #cfcbbd;
+  border: 1px solid #b9c5d9;
   border-radius: 8px;
   background: var(--panel);
   overflow: hidden;
@@ -548,7 +558,7 @@ section > .map:not(.leaflet-dragging) {
   color: #fff;
   font-weight: 700;
   font-size: 13px;
-  box-shadow: 0 1px 4px #10222e59;
+  box-shadow: 0 1px 4px #101d3a59;
 }
 .incidentSymbol:hover span {
   background: var(--ink);
@@ -602,7 +612,7 @@ section > .map:not(.leaflet-dragging) {
   color: var(--ink);
 }
 .city dialog::backdrop {
-  background: #10222e8c;
+  background: #101d3a8c;
 }
 #detail {
   width: min(420px, 92vw);

@@ -170,8 +170,10 @@ function lineStep(most) {
 
 function renderPlot({ start, span, bins, now }, days) {
   const width = span / bins;
-  const counts = Array(bins).fill(0);
-  for (const r of records) counts[Math.floor((r.startedAt - start) / width)] += 1;
+  const types = Object.keys(names);
+  const byType = Array.from({ length: bins }, () => Object.fromEntries(types.map((type) => [type, 0])));
+  for (const r of records) if (r.type in names) byType[Math.floor((r.startedAt - start) / width)][r.type] += 1;
+  const counts = byType.map((bin) => types.reduce((total, type) => total + bin[type], 0));
   const step = lineStep(Math.max(...counts));
   const top = Math.max(1, Math.ceil(Math.max(...counts) / step)) * step;
   const lines = [];
@@ -181,10 +183,14 @@ function renderPlot({ start, span, bins, now }, days) {
   const slots = counts.map((count, i) => {
     const from = start + i * width;
     const when = days === 30 ? dayText(from) : `${dayText(from)}, ${clockText(from)} to ${clockText(from + width)}`;
-    const tip = from > now ? `${when}: still to come` : `${when}: ${count} report${count === 1 ? '' : 's'}`;
+    const parts = types.filter((type) => byType[i][type]);
+    const detail = parts.map((type) => `${names[type][0]} ${byType[i][type]}`).join(', ');
+    const total = `${count} report${count === 1 ? '' : 's'}${detail && `. ${detail}`}`;
+    const tip = from > now ? `${when}: still to come` : `${when}: ${total}`;
+    const stack = parts.map((type) => `<i data-kind="${type}" style="flex-grow:${byType[i][type]}"></i>`).join('');
     const label = days === 1 ? clockText(from) : dayText(from);
     const small = i % every ? '' : `<small class="${i % (every * 2) ? '' : 'wide'}">${label}</small>`;
-    return `<div class="slot" data-tip="${tip}"><div style="height:${(count / top) * 100}%;--delay:${i * 4}ms"></div>${small}</div>`;
+    return `<div class="slot" data-tip="${tip}"><div style="height:${(count / top) * 100}%;--delay:${i * 4}ms">${stack}</div>${small}</div>`;
   });
   $('plot').innerHTML = lines.join('') + slots.join('');
   $('interval').textContent = { 1: 'Each hour', 7: 'Every 6 hours', 30: 'Each day' }[days];
@@ -206,7 +212,7 @@ function renderTypes() {
       const part = share(of.length, records.length);
       const middle = median(of.map(answerTime).filter((t) => t != null));
       return `<tr><td>${kindLabel(type)}</td><td class="number">${of.length}</td>
-        <td class="number">${part}<span class="share" style="--part:${records.length ? part : '0%'}"></span></td>
+        <td class="number">${part}<span class="share" data-kind="${type}" style="--part:${records.length ? part : '0%'}"></span></td>
         <td class="number">${secondsText(middle)}</td></tr>`;
     })
     .join('');
@@ -361,7 +367,7 @@ function drawPins() {
     const single = rows.length === 1;
     const label = single ? `${names[first.type][0]}, ${statusLabel[first.status]}` : `${rows.length} reports`;
     const size = single ? 32 : Math.min(48, 30 + Math.round(Math.sqrt(rows.length) * 3));
-    const paint = single || category ? colors[first.type] : '#345061';
+    const paint = single || category ? colors[first.type] : '#101d3a';
     const html = `<span style="--paint:${paint}">${single ? icon(first.type) : rows.length}</span>`;
     const symbol = L.divIcon({ className: 'incidentSymbol', iconSize: [size, size], html });
     const marker = L.marker(map.unproject(at), { icon: symbol, title: label, riseOnHover: true }).addTo(pins);

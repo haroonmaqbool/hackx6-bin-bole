@@ -1,5 +1,4 @@
-// The guide who plants a flag where help is needed. The foot of the flag is the exact place.
-// Movement is in rescuer.css: add "walking" or "planted" to the element.
+// The guide plants her flag on the edge of the marked area. camera.js drives her stride.
 // One picture for every view. Each view has its own id, so that their cut-out shapes do not mix.
 const BB_ART = '/shared/farewell.svg';
 function bbGuide(id) {
@@ -36,12 +35,45 @@ function showFarewellPortrait(host) {
     };
 }
 
-// Put the guide at x, y (0 to 1) inside a box. Lower in the picture is nearer, so bigger.
-function placeRescuer(element, { x, y }) {
-  element.style.left = `${x * 100}%`;
-  element.style.top = `${y * 100}%`;
-  element.style.setProperty('--near', 0.55 + 0.6 * y);
-  // Near the right edge, stand on the other side of the flag. The gap between the two limits stops flickering.
-  if (x > 0.7) element.style.setProperty('--side', -1);
-  if (x < 0.55) element.style.setProperty('--side', 1);
+// Both photos use the same fractional bounds. The flag sits on the rim, leaving the subject visible.
+function photoHighlight() {
+  const el = document.createElement('span');
+  el.className = 'photoHighlight';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<svg width="100%" height="100%" fill="none">
+    <rect width="100%" height="100%" pathLength="1"/>
+  </svg><span class="flagBadge">${icon('flag')}</span>`;
+  return el;
+}
+
+function placeHighlight(el, { x, y, w, h, box, side }, point) {
+  const edge = box ? 1 : 0.5 + Math.SQRT1_2 / 2;
+  // When a box fills the photo, stand along its bottom edge instead of outside the frame.
+  const wide = box && x < 0.24 && x + w > 0.76;
+  const across = wide ? 0.5 : side === -1 ? 1 - edge : edge;
+  const down = wide ? 0.97 : box ? 0.85 : edge;
+  Object.assign(el.style, {
+    left: `${100 * x}%`,
+    top: `${100 * y}%`,
+    width: `${100 * w}%`,
+    height: `${100 * h}%`,
+  });
+  el.classList.toggle('box', box);
+  el.style.setProperty('--badge-x', `${across * 100}%`);
+  el.style.setProperty('--badge-y', `${down * 100}%`);
+  if (!box) {
+    el.style.setProperty('--point-x', `${(100 * (point.x - x)) / w}%`);
+    el.style.setProperty('--point-y', `${(100 * (point.y - y)) / h}%`);
+  }
+  return { x: x + across * w, y: y + down * h };
+}
+
+// A free tap marks a circle. A selected detection keeps its full bounds, including after tracking.
+function focusRegion(point, mark, aspect, side, manual) {
+  const limit = (v, max) => Math.max(0, Math.min(max, v));
+  const w = mark ? Math.min(1, mark.w + 0.04) : 0.29 * Math.min(1, 1 / aspect);
+  const h = mark ? Math.min(1, mark.h + 0.04 * aspect) : 0.29 * Math.min(1, aspect);
+  const x = limit(mark ? mark.x - 0.02 : point.x - w / 2, 1 - w);
+  const y = limit(mark ? mark.y - 0.02 * aspect : point.y - h / 2, 1 - h);
+  return { x, y, w, h, box: !!mark, side, manual };
 }

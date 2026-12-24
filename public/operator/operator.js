@@ -337,8 +337,8 @@ function markBox({ kind, x, y, w, h }) {
 function renderTheirScreen({ status, screen, message }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
-  const pictures = unread && message.icons?.length ? `${message.icons.join(' ')} ` : '';
-  put($('theirScreen'), escapeHtml(unread ? pictures + message.lines.join(' / ') : screen), { y: 4 });
+  const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
+  put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
   const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
   const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
   $('messageRead').textContent = unread ? waiting : message ? (message.answers ? 'Answered' : 'Message seen') : '';
@@ -388,7 +388,7 @@ $('incoming').onclick = ({ target }) => {
   if (row) pick(row.dataset.id);
 };
 
-// The caller's photo, with the rescuer's flag where they tapped. Drawn once, when it arrives.
+// Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
 let shownPhoto;
 function renderPhoto({ photo }) {
   if (photo?.id === shownPhoto) return;
@@ -396,21 +396,45 @@ function renderPhoto({ photo }) {
   $('photo').hidden = !photo;
   $('where').classList.toggle('withPhoto', !!photo);
   map.map.invalidateSize();
-  if (!photo) return $('bigPhoto').close();
+  const large = $('bigPhoto');
+  if (!photo) {
+    large.close();
+    large.replaceChildren();
+    return;
+  }
   const image = $('photo').querySelector('img');
+  const frame = image.parentElement;
+  frame.hidden = true;
+  if (large.open) large.replaceChildren();
+  const caption = $('photo').querySelector('.caption');
+  caption.textContent = 'Loading photo…';
+  image.onerror = () => {
+    caption.textContent = 'Photo unavailable';
+    large.close();
+  };
   image.onload = () => {
-    image.parentElement.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
+    if (shownPhoto !== photo.id) return;
+    const aspect = image.naturalWidth / image.naturalHeight;
+    frame.style.setProperty('--aspect', aspect);
+    const region = photo.region ?? focusRegion(photo, null, aspect, photo.x < 0.5 ? 1 : -1, false);
+    const highlight = photoHighlight();
+    placeHighlight(highlight, region, photo);
+    highlight.classList.add('planted');
+    frame.querySelector('.marks').replaceChildren(...photo.marks.map(markBox), highlight);
+    const label = !photo.region ? 'Photo marker' : region.manual ? 'Caller marked this area' : 'Suggested area';
+    $('photo').setAttribute('aria-label', `Enlarge photo. ${label} in mint.`);
+    caption.innerHTML = `<strong>${label}</strong>${photo.marks.length ? 'AI boxes unverified' : 'Tap to enlarge'}`;
+    image.alt = `Photo from the caller. ${label} in mint.`;
+    frame.hidden = false;
+    if (large.open) large.replaceChildren(frame.cloneNode(true));
     map.map.invalidateSize();
   };
   image.src = `/photo/${photo.id}.jpg`;
-  $('photo').querySelector('.guide').innerHTML = RESCUER;
-  placeRescuer($('photo').querySelector('.guide'), photo);
-  $('photo')
-    .querySelector('.marks')
-    .replaceChildren(...photo.marks.map(markBox));
 }
 $('photo').onclick = () => {
-  $('bigPhoto').replaceChildren($('photo').querySelector('.frame').cloneNode(true));
+  const frame = $('photo').querySelector('.frame');
+  if (frame.hidden) return;
+  $('bigPhoto').replaceChildren(frame.cloneNode(true));
   $('bigPhoto').showModal();
 };
 $('bigPhoto').onclick = () => $('bigPhoto').close();

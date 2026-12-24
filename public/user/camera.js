@@ -4,7 +4,6 @@
 
 const LONGEST_SIDE = 1280; // pixels: clear enough for the operator, small enough for a weak signal
 const LOOK_SIDE = 768; // the AI needs less
-const WALK_MS = 1100;
 const FIRST_LOOK_MS = 700; // the picture needs a moment to become sharp
 const NEXT_LOOK_MS = 2500;
 const MOST_LOOKS = 5; // each time the camera is opened
@@ -99,7 +98,7 @@ function makeTracker({ x, y }, first) {
   };
 }
 
-// find(jpeg): asks the AI for boxes. send(jpeg, { x, y, marks }): called when the user confirms the photo.
+// find(jpeg): asks the AI for boxes. send(jpeg, { x, y, marks, region }): only after confirmation.
 function makeCamera({ find, send }) {
   const [screen, video, still, guide, layer] = [
     'camera',
@@ -112,14 +111,19 @@ function makeCamera({ find, send }) {
   let stream;
   let frame;
   let opening = 0; // tells slow work that the user has already left
-  let from; // where the rescuer started walking, or null once there
-  let began;
+  let walk;
+  let region;
+  let selected;
+  let highlight;
   let flag; // where help is needed, from 0 to 1, or null until the user shows it
   let followFlag;
   let drawn; // where the rescuer is on screen
   let marks = []; // the AI's boxes: { kind, x, y, w, h, element, follow, lostFor }
 
   guide.innerHTML = RESCUER;
+  const upper = guide.querySelector('.bb-upper');
+  const legs = [guide.querySelector('.bb-step-l'), guide.querySelector('.bb-step-r')];
+  const hand = guide.querySelector('.bb-greeting');
   const ratio = () => screen.clientWidth / screen.clientHeight;
   const mode = (name) => (screen.dataset.mode = name); // starting, live, still or file
   const isLive = () => screen.dataset.mode === 'live';
@@ -152,7 +156,6 @@ function makeCamera({ find, send }) {
     if (seen && marks.length) scheduleFrame();
   }
   const middleOf = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 });
-  const footOf = ({ x, y, w, h }) => ({ x: x + w / 2, y: Math.min(0.97, y + h) });
 
   function follow(mark, now, ...reach) {
     const place = mark.follow(now, ...reach);
@@ -178,11 +181,6 @@ function makeCamera({ find, send }) {
 
   // --- The rescuer ---
 
-  function draw(place) {
-    drawn = place;
-    placeRescuer(guide, place);
-  }
-
   const canWalk = () => !calm.matches && !screen.closest('.silent');
 
   // A still photo needs frames only while the guide walks. Live tracking continues after it stops.
@@ -190,44 +188,98 @@ function makeCamera({ find, send }) {
     if (frame == null) frame = requestAnimationFrame(animate);
   }
 
-  // Comes in from the nearer side, and only once there is somewhere to go.
-  function walkTo(place) {
-    from = flag ? drawn : { x: place.x < 0.5 ? -0.25 : 1.25, y: place.y };
-    flag = place;
-    if (isLive()) followFlag = makeTracker(place, see(ratio()));
-    began = performance.now();
-    if (!canWalk()) from = null;
-    draw(from ?? flag);
-    guide.className = from ? 'guide walking' : 'guide planted';
-    screen.classList.add('flagged');
-    if (from || isLive()) scheduleFrame();
+  function positionGuide(point) {
+    drawn = point;
+    guide.style.translate = `${point.x * 100}cqw ${point.y * 100}cqh`;
   }
 
+  function plant(at) {
+    walk = null;
+    positionGuide(at);
+    for (const part of [upper, hand, ...legs]) part.style.transform = '';
+    guide.className = canWalk() ? 'guide planted' : 'guide';
+    highlight.classList.add('planted');
+  }
+
+  // Enter from the side with room to stand. Retarget a moving guide from its current position.
+  function walkTo(point, mark, manual) {
+    selected = mark;
+    flag = mark ? middleOf(mark) : point;
+    if (isLive() && !mark) followFlag = makeTracker(flag, see(ratio()));
+    const moving = walk || (region && Number(getComputedStyle(guide).opacity) > 0.5);
+    const side = moving && flag.x > 0.35 && flag.x < 0.65 ? region.side : flag.x < 0.5 ? 1 : -1;
+    const aspect = isLive() ? ratio() : still.width / still.height;
+    region = focusRegion(flag, mark, aspect, side, manual);
+    highlight?.remove();
+    highlight = photoHighlight();
+    guide.before(highlight);
+    const target = placeHighlight(highlight, region, flag);
+    screen.classList.add('flagged');
+    const from = moving ? drawn : { x: side === 1 ? 1.08 : -0.08, y: target.y };
+    const distance = Math.hypot(target.x - from.x, (target.y - from.y) / aspect);
+    if (!canWalk() || distance < 0.035) plant(target);
+    else {
+      const cycles = Math.min(4, Math.max(1, Math.round(distance * 5)));
+      walk = { from, cycles, start: performance.now(), duration: Math.min(1450, 380 + distance * 1250) };
+      guide.style.setProperty('--side', side);
+      guide.style.setProperty('--headroom', `${target.y * 100}cqh`);
+      guide.className = 'guide walking';
+      positionGuide(from);
+    }
+    if (walk || isLive()) scheduleFrame();
+  }
+
+  // Drive feet, weight transfer and the carrying arm from one stride clock. Ease into the
+  // first and last steps, keeping an even pace in between. Finish with both feet on the ground.
+  function stride(now, target) {
+    const { from, start, duration, cycles } = walk;
+    const t = Math.max(0, (now - start) / duration);
+    if (!canWalk() || t >= 1) return plant(target);
+    const ease = (v) => (v * v) / 0.32;
+    const p = (t < 0.16 ? ease(t) : t > 0.84 ? 0.84 - ease(1 - t) : t - 0.08) / 0.84;
+    positionGuide({ x: from.x + (target.x - from.x) * p, y: from.y + (target.y - from.y) * p });
+    const phase = 2 * Math.PI * cycles * p;
+    const swing = Math.sin(phase);
+    const weight = Math.min(1, t * 8, (1 - t) * 8);
+    legs.forEach((leg, i) => {
+      const direction = i ? -1 : 1;
+      const lift = Math.max(0, direction * Math.cos(phase)) ** 2 * weight;
+      leg.style.transform = `translate(${direction * swing * 49}px, ${-48 * lift}px) rotate(${direction * swing * 10}deg)`;
+    });
+    upper.style.transform = `translateY(${-32 - 22 * swing ** 2}px) rotate(${swing * 1.6}deg)`;
+    hand.style.transform = `rotate(${-7 * swing}deg)`;
+  }
+
+  let lastTracked = -Infinity;
   function animate(now) {
     frame = null;
-    if (isLive() && (flag || marks.length)) {
+    // Keep expensive pixel matching at camera speed, independent of the display's refresh rate.
+    const track = isLive() && (flag || marks.length) && now - lastTracked >= 1000 / 30;
+    if (track) {
+      lastTracked = now;
       const picture = see(ratio());
-      if (flag) flag = followFlag(picture);
       for (const mark of marks) follow(mark, picture);
+      if (flag) {
+        flag = selected ? middleOf(selected) : followFlag(picture);
+        region = focusRegion(flag, selected, ratio(), region.side, region.manual);
+      }
       const gone = marks.filter((mark) => mark.lostFor > 45);
       gone.forEach((mark) => mark.element.remove());
       if (gone.length) marks = marks.filter((mark) => !gone.includes(mark));
       marks.forEach(placeMark);
     }
-    if (flag) {
-      const t = from && canWalk() ? Math.max(0, Math.min(1, (now - began) / WALK_MS)) : 1;
-      const progress = t * t * (3 - 2 * t);
-      draw(t < 1 ? { x: from.x + (flag.x - from.x) * progress, y: from.y + (flag.y - from.y) * progress } : flag);
-      if (t === 1 && from) {
-        from = null;
-        guide.className = 'guide planted';
-      }
+    if (region && (walk || track)) {
+      const target = placeHighlight(highlight, region, flag);
+      if (walk) stride(now, target);
+      else if (isLive()) positionGuide(target);
     }
-    if (from || (isLive() && (flag || marks.length))) scheduleFrame();
+    if (walk || (isLive() && (flag || marks.length))) scheduleFrame();
   }
 
   function begin() {
-    flag = from = null;
+    lastTracked = -Infinity;
+    flag = walk = region = selected = null;
+    highlight?.remove();
     showMarks([]);
     guide.className = 'guide';
     screen.classList.remove('flagged');
@@ -275,6 +327,7 @@ function makeCamera({ find, send }) {
   async function freeze(source, width, height) {
     const mine = opening;
     drawVisible(source, width, height, ratio(), LONGEST_SIDE, still);
+    screen.style.setProperty('--aspect', still.width / still.height);
     mode('still');
     if (!marks.length) {
       const picture = document.createElement('canvas');
@@ -283,17 +336,17 @@ function makeCamera({ find, send }) {
       if (mine !== opening || screen.dataset.mode !== 'still') return;
       showMarks(found);
     }
-    if (!flag) walkTo(marks.length ? footOf(marks[0]) : { x: 0.5, y: 0.66 });
+    if (!flag) walkTo({ x: 0.5, y: 0.66 }, marks[0], false);
   }
 
   $('cameraStage').onclick = ({ clientX, clientY }) => {
     if (!isLive() && screen.dataset.mode !== 'still') return;
-    const box = screen.getBoundingClientRect();
+    const box = $('cameraStage').getBoundingClientRect();
     const place = { x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height };
     const inside = marks
       .filter(({ x, y, w, h }) => place.x >= x && place.x <= x + w && place.y >= y && place.y <= y + h)
       .sort((a, b) => a.w * a.h - b.w * b.h);
-    walkTo(inside.length ? footOf(inside[0]) : place); // the smallest box under the finger
+    walkTo(place, inside[0], true); // the smallest box under the finger
   };
   $('cameraShoot').onclick = () => {
     if (!video.videoWidth) return; // no picture yet: an empty photo would be worse than a second tap
@@ -301,21 +354,26 @@ function makeCamera({ find, send }) {
     stopVideo();
   };
   $('cameraFile').onchange = async ({ target }) => {
+    const mine = opening;
     const [file] = target.files;
     target.value = ''; // so the same photo can be chosen again
     if (!file) return;
     const picture = await createImageBitmap(file).catch(() => null);
-    if (picture && !screen.hidden) freeze(picture, picture.width, picture.height);
+    if (picture && mine === opening && !screen.hidden) freeze(picture, picture.width, picture.height);
+    picture?.close();
   };
   $('cameraClose').onclick = close;
   $('cameraRetake').onclick = open;
   $('cameraSend').onclick = async () => {
+    const mine = opening;
+    const chosen = region;
     const within = (n) => Math.max(0, Math.min(1, n));
     const { x, y } = flag ?? { x: 0.5, y: 0.66 };
     const boxes = marks.map(({ kind, x, y, w, h }) => ({ kind, x: within(x), y: within(y), w, h }));
     const jpeg = await toJpeg(still, 0.82);
+    if (mine !== opening || !jpeg) return;
     close();
-    send(jpeg, { x: within(x), y: within(y), marks: boxes });
+    send(jpeg, { x: within(x), y: within(y), marks: boxes, region: chosen });
   };
   return { open, close };
 }
