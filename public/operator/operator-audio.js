@@ -7,16 +7,19 @@
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
 // the pitch stays the same. 1 is the voice as recorded.
 const PACE = 1; // as recorded: faster sounded rushed
-// Who is calling, what can kill, what the operator asked, then everything else.
-const placeOf = ({ first, urgent, reply }) => (first ? 0 : urgent ? 1 : reply ? 2 : 3);
+// Who is calling, what can kill, what the operator asked, what kind it is (a robbery, a fall), then everything else.
+// Last, "please send help, ask me anything": it gives the operator the turn, so nothing should still be waiting.
+const tellsKind = ({ facts = {} }) => Object.keys(facts).some((slot) => slot.endsWith('_kind'));
+const placeOf = (line) => (line.first ? 0 : line.urgent ? 1 : line.reply ? 2 : line.last ? 5 : tellsKind(line) ? 3 : 4);
 const speaker = {
   queue: [],
   playing: null,
-  line: null, // what is playing: { id, text, audio, first, urgent, reply, facts, corrects }
+  line: null, // what is playing: { id, text, audio, first, last, urgent, reply, facts, corrects }
   told: {}, // the facts the operator has heard, by slot
   held: false, // paused, because someone may be speaking
   endedAt: -Infinity,
   stillTrue: () => true, // set by operator.js: does the call still say what this line says?
+  onLine: () => {}, // set by operator.js: this line is being said now, or null
   onOutdated: () => {}, // set by operator.js: this line was left out, because it is no longer true
 
   say(line) {
@@ -46,6 +49,7 @@ const speaker = {
     speechSynthesis.cancel();
     this.playing = this.line = null;
     this.held = false;
+    this.onLine(null);
   },
 
   sounding() {
@@ -79,8 +83,9 @@ const speaker = {
       this.queue.shift();
       if (!unheard) this.onOutdated(next);
     }
-    if (!this.queue.length) return;
+    if (!this.queue.length) return this.onLine(null);
     this.line = this.queue.shift();
+    this.onLine(this.line);
     Object.assign(this.told, this.line.facts);
     const { text, audio } = this.line;
     let clip;

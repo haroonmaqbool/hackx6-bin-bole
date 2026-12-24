@@ -336,7 +336,10 @@ function logLine({ who, text, from = [] }, facts) {
   const taps = from.length
     ? `<span class="from" dir="ltr">${icon('tap')}From taps: ${from.map((slot) => escapeHtml(tapLabel(slot, facts))).join(' · ')}</span>`
     : '';
-  return `<li class="${who}">${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
+  // Which tap this is, so that it goes once its sentence is there (renderLog).
+  const [, slot, question] = (who === 'user' && text.match(/^(?:(\w+): |answer to "(.+)": )/)) || [];
+  const tap = slot ? ` data-slot="${slot}"` : question ? ` data-question="${escapeHtml(question)}"` : '';
+  return `<li class="${who}"${tap}>${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
 }
 
 function factCell(call, slot) {
@@ -546,6 +549,14 @@ function renderMap(call) {
   map.drive(call.help);
 }
 
+// Several sentences may be waiting for the voice: the one being said now stands out.
+let spoken = null;
+function markSpoken() {
+  const lines = [...$('log').querySelectorAll('.ai')];
+  const now = spoken && lines.findLast((line) => line.querySelector('[lang="ur"]').textContent === spoken);
+  for (const line of lines) line.classList.toggle('spoken', line === now);
+}
+
 // Only new lines are added, so they can slide in while the rest stays still.
 let shownCall;
 function renderLog({ id, log, facts }) {
@@ -560,6 +571,18 @@ function renderLog({ id, log, facts }) {
       .map((line) => logLine(line, facts))
       .join(''),
   );
+  // A tap and the sentence made from it say the same thing. When someone taps fast, showing both buries the rest, so
+  // the tap goes once its sentence is there: "From taps" under the sentence still names it.
+  log.forEach(({ who, text, from: slots = [] }, i) => {
+    if (i < from || who !== 'ai') return;
+    const before = [...$('log').children].slice(0, i).filter((line) => line.matches('.user:not(.told)'));
+    const told = [
+      ...slots.map((slot) => before.findLast((line) => line.dataset.slot === slot)),
+      ...before.filter((line) => line.dataset.question && text.includes(line.dataset.question)),
+    ];
+    told.forEach((line) => line?.classList.add('told'));
+  });
+  markSpoken();
   // A reconnect can bring an entire transcript. Only ease in the last few new lines.
   [...$('log').children].slice(Math.max(from, log.length - 3)).forEach((line, i) => {
     if (!line.matches('.gate')) glide(line, { y: 7, delay: i * 35 });
@@ -609,4 +632,8 @@ const applyAiVoice = () => {
 $('aiVoice').onchange = applyAiVoice;
 speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([slot, value]) => current.facts?.[slot] === value);
 speaker.onOutdated = ({ id }) => post('/outdated', { id });
+speaker.onLine = (line) => {
+  spoken = line?.text ?? null;
+  markSpoken();
+};
 connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });

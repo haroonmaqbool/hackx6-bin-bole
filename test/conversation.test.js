@@ -225,3 +225,20 @@ test('every fact in a flowing sentence of the opening is known to be in it', () 
   const [, first] = agent.situationParts(state);
   assert.deepEqual(agent.factsIn(state, first).sort(), ['conscious', 'emergency_type', 'medical_kind']);
 });
+
+test('what the person taps during the opening is told by what matters, before the operator is given the turn', () => {
+  const { speaker, played } = desk();
+  const spoken = [];
+  speaker.onLine = (now) => spoken.push(now?.text ?? null);
+  speaker.say(line('who is calling', { first: true }));
+  speaker.say(line('danger', { first: true }));
+  speaker.say(line('location'));
+  speaker.say(line('ask me', { last: true }));
+  speaker.say(line('injured', { facts: { injured: 'yes' } }));
+  speaker.say(line('robbery', { facts: { danger_kind: 'robbery' } }));
+  speaker.say(line('bleeding', { urgent: true, facts: { bleeding: 'yes' } }));
+  const order = ['who is calling', 'danger', 'bleeding', 'robbery', 'location', 'injured', 'ask me'];
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(spoken, [...order, null]);
+  assert.ok(played.length >= order.length);
+});

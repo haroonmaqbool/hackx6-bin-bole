@@ -263,6 +263,14 @@
   margin-top: 0.7em;
   color: var(--go);
 }
+/* Being said right now. */
+#log .spoken {
+  background: #dff7ee;
+  box-shadow: inset -5px 0 var(--go);
+}
+#log .told {
+  display: none;
+}
 #log .operator {
   align-self: flex-start;
   background: var(--ink);

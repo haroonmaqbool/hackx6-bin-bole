@@ -245,7 +245,7 @@ const factsNow = (call, slots) =>
 
 // Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
 const greeting = new WeakSet(); // calls whose opening is still being made: news waits for it, or the operator never hears who is calling
-async function speak(call, lines, urgent = false, { first = false, reply = false, corrects } = {}) {
+async function speak(call, lines, urgent = false, { first = false, last = false, reply = false, corrects } = {}) {
   if (call !== state) return;
   if (!voices.has(call))
     voices.set(call, { last: Promise.resolve(), cuts: 0, urgent: 0, urgentAt: -Infinity, facts: new Map() });
@@ -291,7 +291,7 @@ async function speak(call, lines, urgent = false, { first = false, reply = false
       if (from.length) said.facts.set(id, facts);
       for (const [client, phone] of clients)
         if (phone === null || callOf(phone) === call)
-          sendTo(client, 'say', { id, text, audio, first, urgent, reply, facts, corrects });
+          sendTo(client, 'say', { id, text, audio, first, last, urgent, reply, facts, corrects });
     }
   } finally {
     if (cutsIn) said.urgent -= 1;
@@ -650,11 +650,12 @@ function answerCall() {
     greeting.delete(call);
     return speak(state, [agent.situation(state)]);
   }
-  // The first two say who is calling and what happened: nothing comes before them.
+  // The first two say who is calling and what happened: nothing comes before them. The last one gives the operator
+  // the turn, so what is tapped meanwhile comes before it.
   const parts = agent
     .situationParts(state)
     .filter(Boolean)
-    .map((part, i) => speak(state, [part], false, { first: i < 2 }));
+    .map((part, i, all) => speak(state, [part], false, { first: i < 2, last: i === all.length - 1 }));
   // Once the desk has every part, it puts urgent news in the right place itself. A slow voice holds it up only so long.
   const longest = new Promise((done) => setTimeout(done, Number(process.env.GREETING_MS ?? 9000)));
   Promise.race([Promise.allSettled(parts), longest]).then(() => greeting.delete(call));
