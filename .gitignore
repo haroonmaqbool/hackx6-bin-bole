@@ -8,3 +8,4 @@ voices/*.mp3
 !voices/85d32d5647b9c46279624cfe0a58e4b8c7ada4d9.mp3
 .retell-agent
 .voice-cache/
+.vercel
