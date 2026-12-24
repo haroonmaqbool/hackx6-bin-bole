@@ -22,7 +22,7 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 
 - **Never click "Upgrade" in the Azure portal.** The free-trial subscription cannot charge a card unless it is upgraded.
 - Application Insights and Defender were left off on purpose. Leave them off.
-- **Never deploy during a demo.** The app keeps its calls in memory, so a deploy or a restart ends every call in progress.
+- **Never deploy during a demo.** The app keeps calls in progress in memory, so a deploy or a restart ends every one of them. Ended calls are saved to Supabase and stay.
 - One instance only. Do not scale out: a second instance would not know about the call.
 - `main` is the live app: deploys come from `main` only. Work happens on other branches and reaches `main` by pull request.
 - Never contact real 1122 or 15 from the hosted app.
@@ -32,15 +32,16 @@ Anyone with this address can use the app and spend our voice and AI credits. Do 
 The keys live in Azure, not in git: open the app, then **Settings → Environment variables**. `.env` is never uploaded.
 Changing a setting restarts the app.
 
-| Name                                        | Notes                                         |
-| ------------------------------------------- | --------------------------------------------- |
-| `GEMINI_API_KEY`                            | Required                                      |
-| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`   | Required: Azure hears the operator            |
-| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Required                                      |
-| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`         | Required                                      |
-| `VOICE`                                     | `elevenlabs`                                  |
-| `UPLIFTAI_API_KEY`, `UPLIFTAI_VOICE_ID`     | Optional                                      |
-| Retell keys                                 | Not set on purpose: Retell is off on the host |
+| Name                                                              | Notes                                                                               |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY`                                                  | Required                                                                            |
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`                         | Required: Azure hears the operator                                                  |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`                       | Required                                                                            |
+| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`                               | Required                                                                            |
+| `VOICE`                                                           | `elevenlabs`                                                                        |
+| `UPLIFTAI_API_KEY`, `UPLIFTAI_VOICE_ID`                           | Optional                                                                            |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | Required: operator sign-in and saved calls. Without them the desk is open to anyone |
+| Retell keys                                                       | Not set on purpose: Retell is off on the host                                       |
 
 ## What is deployed
 
