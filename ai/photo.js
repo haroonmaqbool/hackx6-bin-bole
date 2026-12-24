@@ -2,18 +2,31 @@
 // that was sent, it says which picture questions are worth asking.
 // Nothing it sees reaches the operator as a fact: only what the user taps does.
 import { MARK_KINDS, cleanMarks } from '../agent/index.js';
-import { fastest } from './gemini.js';
+import { MODELS as SPEECH_MODELS, fastest } from './gemini.js';
 import { FIND_PROMPT, PHOTO_PROMPT } from './prompts.js';
 
-// Both drew the same boxes on our test scenes. The second is Google's model for finding things in space, but
-// its free tier allows only 20 requests a day, so it is asked only if the first is slow or fails.
-const MODELS = (process.env.VISION_MODELS || 'gemini-3.1-flash-lite,gemini-robotics-er-2-preview').split(',');
+// All three find the right things on our test pictures. Each next one is asked only if those before it are slow or fail.
+// The second is Google's model for finding things in space: 20 free requests a day, but nothing else needs them.
+// The third is also the backup that understands the operator, so the camera may use only a few of its requests.
+const MODELS = (
+  process.env.VISION_MODELS || 'gemini-3.1-flash-lite,gemini-robotics-er-2-preview,gemini-3.5-flash-lite'
+).split(',');
+const SPEECH_BACKUPS = SPEECH_MODELS.slice(1);
+const MOST_BORROWED = 15; // a day, from the backups for speech
+const borrowed = { day: '', times: 0 };
+function mayAsk(model) {
+  if (!SPEECH_BACKUPS.includes(model)) return true;
+  const day = new Date().toDateString();
+  if (borrowed.day !== day) Object.assign(borrowed, { day, times: 0 });
+  return ++borrowed.times <= MOST_BORROWED;
+}
 const ASKABLE = ['conscious', 'bleeding', 'injured', 'trapped', 'people_count'];
 const MOST = 2; // more would keep someone in an emergency answering pictures
 
 async function look(jpeg, prompt, responseSchema) {
   const image = { inlineData: { mimeType: 'image/jpeg', data: jpeg.toString('base64') } };
-  return fastest([image, { text: prompt }], { responseMimeType: 'application/json', responseSchema }, MODELS);
+  const config = { responseMimeType: 'application/json', responseSchema };
+  return fastest([image, { text: prompt }], config, MODELS, mayAsk);
 }
 
 // Boxes around what looks wrong: [{ kind, x, y, w, h }], from 0 to 1.

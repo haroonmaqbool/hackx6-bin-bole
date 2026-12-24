@@ -12,6 +12,7 @@ Run `npm test`. One file for each part of `agent/`.
 | `server.test.js` | Nobody is asked or answered before the operator picks up or after the call ends. Two callers at once never mix or end each other's call |
 | `voice-service.test.js` | A busy voice service: at most three clips asked for at once, and no line is lost |
 | `conversation.test.js` | What the operator hears is true at that moment: a lost phone, the same question twice, noise, echo and pictures that look alike |
+| `camera-models.test.js` | The camera has a working backup, and never uses up the quota that understands the operator |
 | `guide.test.js` | The guide's flag stands exactly on the place, and she smiles at the end only when she may |
 | `edge-cases.test.js` | Two things at the same moment, a phone with a bad signal, and requests that make no sense |
 | `fake-services.js` | Made-up voice and road services for `edge-cases.test.js` |
