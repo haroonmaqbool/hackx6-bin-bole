@@ -64,21 +64,36 @@ function uplift(text) {
 }
 
 // --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
-// Urdu needs the eleven_v3 model. Free plan: 10,000 characters a month (about 1 credit a character).
-function elevenlabs(text) {
-  // Brian, a built-in voice: free plans can't use Voice Library voices (e.g. Hassan, 2pg8v7TIQjDTP7apefCe) by API.
-  const voiceId = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb';
-  return clip(voiceId + text, async () =>
-    audioOf(
-      await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
-        method: 'POST',
-        headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
-        body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v3' }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      }),
-      'elevenlabs',
-    ),
+// Urdu needs the eleven_v3 model: about 1 credit a character, and about 1 second per 20 characters.
+// ponytail: long lines are made as two halves at once (plans allow 2+ requests at a time); more if lines grow.
+const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
+
+const askElevenlabs = async (text) =>
+  audioOf(
+    await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}?output_format=mp3_44100_128`, {
+      method: 'POST',
+      headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v3' }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    }),
+    'elevenlabs',
   );
+
+// Two halves at a sentence end, as even as possible: "a۔ b۔ c۔" -> ["a۔ b۔", "c۔"].
+export function halves(text) {
+  const sentences = text.split(/(?<=[۔؟!?.])\s+/);
+  if (text.length < 80 || sentences.length < 2) return [text];
+  let best = 1;
+  for (let i = 1; i < sentences.length; i++) {
+    const gap = (i) => Math.abs(text.length - 2 * sentences.slice(0, i).join(' ').length);
+    if (gap(i) < gap(best)) best = i;
+  }
+  return [sentences.slice(0, best).join(' '), sentences.slice(best).join(' ')];
+}
+
+function elevenlabs(text) {
+  // MP3 files joined end to end play as one.
+  return clip(ELEVENLABS_VOICE + text, async () => Buffer.concat(await Promise.all(halves(text).map(askElevenlabs))));
 }
 
 // --- Azure: any sentence in about a second, free up to 500,000 characters a month.
