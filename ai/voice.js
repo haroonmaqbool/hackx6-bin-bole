@@ -40,7 +40,8 @@ const saved = new Set(await readdir(SAVED).catch(() => []));
 const recorded = (key) => CLIPS.has(clipId(key)) || saved.has(`${clipId(key)}.mp3`);
 const MAKING = new Map(); // words asked for twice at the same moment are made once
 
-function audio(key, synthesise) {
+// Always a promise, also for a clip made a moment ago: two set lines with the same words stopped the server.
+async function audio(key, synthesise) {
   const id = clipId(key);
   if (CLIPS.has(id)) return CLIPS.get(id);
   if (!MAKING.has(id)) {
