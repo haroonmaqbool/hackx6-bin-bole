@@ -44,7 +44,10 @@ It returns:
 | `heard` | What the operator said, in Urdu script                                       |
 | `facts` | The names of the confirmed facts to say now. Code speaks each one's sentence |
 | `talk`  | Its own few words around them (greeting, "one moment", "I don't know that")  |
-| `ask`   | A picture question to put to the user, or none                               |
+| `ask`   | The picture questions to put to the user: none, one or several               |
+| `recall` | Answers the user already gave on a screen of words, to tell again, by number |
+| `say`   | A set line about the agent or the call, by name, or `summary` for every fact |
+| `repeat` | True when the operator repeats the question still waiting on the phone       |
 | `slot`  | What was asked, so code can answer or ask even if the AI forgot to           |
 
 **The gate** (`agent.composeReply`) builds what is spoken:

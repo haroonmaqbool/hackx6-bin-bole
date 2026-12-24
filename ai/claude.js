@@ -1,47 +1,47 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { QUESTIONS, SLOTS, toSlot } from '../agent/index.js';
+import { QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
-import { GUIDE, ROLE, turnContext } from './prompts.js';
+import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
 export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 // Live mode: the same plan the Gemini planner returns (ai/live-mode.js), from the operator's words as text.
 // Claude takes no audio, so a spoken clip still goes to Gemini.
 // One fixed schema and a fixed system prompt, so both are prepared once and reused on every turn.
+// Claude writes no words of its own here (no talk, no copy of what was heard): it only chooses, so the
+// answer is short and comes back sooner.
 const text = { type: 'string' };
+const SHOW = {
+  icons: { type: 'array', items: text },
+  answers: { type: 'string', enum: ['none', 'yes_no', 'number', 'choice'] },
+  options: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { icon: text, label: text },
+      required: ['icon', 'label'],
+      additionalProperties: false,
+    },
+  },
+};
 const PLAN = jsonSchemaOutputFormat({
   type: 'object',
   properties: {
-    heard: text,
-    slot: { type: 'string', enum: SLOTS },
+    // The names come first: Claude settles which ready questions the words touch before it may call them custom.
     facts: {
       type: 'array',
       items: { type: 'string', enum: ['emergency_type', ...Object.keys(QUESTIONS), 'location'] },
     },
-    talk: text,
-    ask: { type: 'string', enum: ['none', ...Object.keys(QUESTIONS)] },
-    show: {
-      type: 'object',
-      properties: {
-        icons: { type: 'array', items: text },
-        answers: { type: 'string', enum: ['none', 'yes_no', 'number', 'choice'] },
-        options: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { icon: text, label: text },
-            required: ['icon', 'label'],
-            additionalProperties: false,
-          },
-        },
-      },
-      required: ['icons', 'answers', 'options'],
-      additionalProperties: false,
-    },
+    ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
+    recall: { type: 'array', items: { type: 'integer' } },
+    slot: { type: 'string', enum: SLOTS },
+    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
+    repeat: { type: 'boolean' },
+    show: { type: 'object', properties: SHOW, required: ['icons', 'answers', 'options'], additionalProperties: false },
   },
-  required: ['heard', 'slot', 'facts', 'talk', 'ask', 'show'],
+  required: ['facts', 'ask', 'recall', 'slot', 'say', 'repeat', 'show'],
   additionalProperties: false,
 });
 
@@ -64,6 +64,71 @@ export async function claudePlan(state, event) {
   console.log(
     `  answered by ${r.model} (${input_tokens} in, ${cache_read_input_tokens ?? 0} cached, ${output_tokens} out)`,
   );
+  return r.parsed_output;
+}
+
+// Between the operator's questions, Claude directs the phone: it reads the call so far and chooses what to ask
+// next, the way a dispatcher would for exactly this situation. Ready picture questions by name, and questions
+// of its own with picture answers (agent.planQuestions checks them). Without a key, or if it fails, the call
+// goes on with its set questions.
+const FOLLOW_UPS = jsonSchemaOutputFormat({
+  type: 'object',
+  properties: {
+    ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
+    own: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { question: text, ...SHOW },
+        required: ['question', 'icons', 'answers', 'options'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['ask', 'own'],
+  additionalProperties: false,
+});
+const list = (lines) => lines.map((line) => `- ${line}`).join('\n') || '(nothing)';
+export async function followUps(state) {
+  if (!claudeReady()) return { ask: [], own: [] };
+  const kind = state.facts.emergency_type;
+  const open = Object.keys(QUESTIONS).filter(
+    (slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot),
+  );
+  claude ??= new Anthropic();
+  const r = await claude.messages.parse(
+    {
+      model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5',
+      max_tokens: 1024,
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low', format: FOLLOW_UPS },
+      system: [{ type: 'text', text: FOLLOW_UP_PROMPT, cache_control: { type: 'ephemeral' } }],
+      messages: [
+        {
+          role: 'user',
+          content: `Confirmed:
+${list(Object.entries(state.facts).map(([slot, value]) => `${slot}: ${value} (${factLine(slot, value)})`))}
+Already answered on the phone:
+${list(state.answers.map((a) => `${a.question} -> ${a.answer}`))}
+Already asked, with no answer (never ask these again):
+${list([...state.asked.filter((q) => !state.answers.some((a) => a.question === q)), ...state.skipped])}
+What the operator asked last:
+${list(
+  state.log
+    .filter((line) => line.who === 'operator')
+    .slice(-4)
+    .map((line) => line.text),
+)}
+Ready questions you may choose by name: ${open.join(', ') || 'none left'}.
+Questions you may still ask in this call: ${questionsLeft(state)}.`,
+        },
+      ],
+    },
+    { timeout: TIMEOUT_MS, maxRetries: 0 },
+  );
+  if (r.stop_reason !== 'end_turn' || !r.parsed_output) throw new Error(`claude stopped: ${r.stop_reason}`);
+  const { ask, own } = r.parsed_output;
+  console.log(`follow-ups: [${ask}] own [${own.map((q) => `${q.question} (${q.answers})`).join(' | ')}]`);
   return r.parsed_output;
 }
 

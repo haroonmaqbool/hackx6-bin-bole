@@ -52,3 +52,35 @@ export function quickSlot(text) {
   const found = Object.keys(WORDS).filter((slot) => WORDS[slot].test(said));
   return found.length === 1 && onlyAbout(found[0], said) ? found[0] : null;
 }
+
+// The same reflex for what an operator says to the agent itself: a greeting, "who is this?", "hold on".
+// The whole sentence must be one of these, so "ok, we are sending an ambulance" still goes to the AI.
+// Returns the plan for agent.composeReply: its answer is a set line, with nobody to wait for.
+// ponytail: word lists like WORDS above. Add what operators really say.
+const CHAT = [
+  [
+    'are_you_ai',
+    null,
+    /^(aap|ap|tum|ye|yeh|آپ|تم|یہ)? ?(kaun|kon|kaunsa|konsa|kaun sa|kon sa|کون|کونسا|کون سا) ?(ai|اے آئی)? ?(ho|hain|hai|bol raha hai|bol rahe hain|ہو|ہیں|ہے|بول رہا ہے|بول رہے ہیں)?$/,
+  ],
+  [
+    'statement',
+    'listening',
+    /^(hello|helo|hallo|ji|jee|g|acha|achha|ok|okay|theek hai|thik hai|han|haan|hmm|awaaz aa rahi hai|sun rahe hain|ہیلو|جی|اچھا|اوکے|ٹھیک ہے|ہاں|آواز آ رہی ہے|سن رہے ہیں)( (ji|jee|hello|جی|ہیلو))?$/,
+  ],
+  [
+    'statement',
+    'holding',
+    /^(ek|aik|ایک)? ?(minute|minat|second|lamha|منٹ|سیکنڈ|لمحہ)? ?(hold|ruk|ruko|rukein|rukiye|line par rahein|line pe rahein|call cut na karein|ہولڈ|رکو|رکیں|رکیے|لائن پر رہیں|کال نہ کاٹیں) ?(karo|karein|kijiye|کرو|کریں|کیجیے)?$/,
+  ],
+  ['statement', 'grateful', /^(bohat |bahut |بہت )?(shukriya|thank you|thanks|شکریہ)( (ji|جی))?$/],
+];
+export function quickSay(text) {
+  const said = text
+    .toLowerCase()
+    .replace(/[?؟۔.,،!]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+  const found = said && CHAT.find(([, , words]) => words.test(said));
+  return found ? { slot: found[0], say: found[1], facts: [], ask: [], talk: '' } : null;
+}

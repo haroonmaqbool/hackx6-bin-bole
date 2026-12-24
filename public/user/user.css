@@ -327,11 +327,47 @@ html:has(.phone) {
   font-weight: 700;
 }
 #overlay .asked:has(+ .tower),
-#overlay .asked:has(+ .crowd) {
+#overlay .asked:has(+ .crowd),
+#overlay .asked:has(+ .grid) {
   flex: none;
 }
 #overlay .asked:has(+ .crowd) .icon {
   font-size: min(96px, 14dvh);
+}
+#overlay .asked:has(+ .grid) .icon {
+  font-size: min(64px, 9dvh);
+}
+/* Up to six picture answers, each with one or two words under it. */
+.grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+.grid button {
+  background: var(--card);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 4px;
+}
+.grid .picture {
+  font-size: min(54px, 7.5dvh);
+  line-height: 1.15;
+}
+.grid small {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.9;
+}
+/* An odd one out takes the whole row. */
+.grid button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 #overlay .asked:has(+ .tower) .icon {
   display: none;

@@ -1,8 +1,8 @@
 // The gate between the AI and the operator. The AI names the facts to say and code speaks their
 // sentences; its own words ("talk") are small talk, built only from the word lists below.
 // Any word not listed blocks the talk, so something nobody thought of is blocked too.
-import { FACT, LINES, QUESTIONS, REPLIED, UPDATE, URGENT } from './facts.js';
-import { known, messageLine, openingFacts, sentence } from './call.js';
+import { FACT, LINES, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
+import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const wordList = (s) => new Set(s.trim().split(/\s+/));
 // Left out on purpose: ہاں، بالکل، درست (agreeing with a leading question), ضرور، ٹھیک، صرف، numbers, آ/آئی (help is coming),
@@ -62,14 +62,25 @@ const ASKING = {
   injured: 'کیا کوئی زخمی ہے',
   trapped: 'کیا وہ پھنسے ہوئے ہیں',
   breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
+  age_group: 'متاثرہ شخص بچہ ہے، بالغ یا بزرگ',
+  fire_kind: 'آگ کس چیز میں لگی ہے',
+  medical_kind: 'طبی مسئلہ کیا ہے',
+  accident_kind: 'حادثہ کس قسم کا ہے',
+  danger_kind: 'خطرہ کس قسم کا ہے',
+  attacker_near: 'کیا خطرے والا شخص ابھی قریب ہے',
+  weapon: 'کیا اس شخص کے پاس ہتھیار ہے',
+  safe_place: 'کیا وہ محفوظ جگہ پر ہیں',
 };
-const askingLine = (slot) => `ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ ${ASKING[slot]}۔`;
+// Two questions asked in one breath are told in one sentence.
+const askingLine = (...slots) =>
+  `ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ ${slots.map((slot) => ASKING[slot]).join(' اور ')}۔`;
 
 // Everything said word for word. The voice records these before a call, so they play without a wait.
 export const setLines = () => [
   ...Object.values(LINES),
+  ...Object.values(SAY),
   ...Object.values(FACT).flatMap(Object.values),
-  ...Object.keys(ASKING).map(askingLine),
+  ...Object.keys(ASKING).map((slot) => askingLine(slot)),
   REPLIED.yes,
   REPLIED.no,
   ...REPLIED.number,
@@ -103,9 +114,11 @@ export function checkTalk(talk) {
   return sentences.length && !substance ? 'only a yes' : null; // a bare "جی" agrees with whatever was asked
 }
 
+const MOST_ASKS = 3; // picture questions from one turn of the operator
 const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
 
-// Build what is actually spoken from the AI's plan { talk, facts, ask, slot }.
+// Build what is actually spoken from the AI's plan { talk, facts, ask, slot, recall }.
+// ask: one name or several. recall: numbers of answers the person already gave on a screen of words.
 // event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
 export function composeReply(state, plan, event = {}) {
   // "They had a heart attack, right?" is a question, whatever the AI sorted it into: thanks would sound like a yes.
@@ -117,18 +130,32 @@ export function composeReply(state, plan, event = {}) {
   // An instruction for the user needs no words from the AI: they are on the user's screen.
   const instruction = !event.intro && !event.slot && ['instruction', 'custom'].includes(plan.slot);
   if (instruction) talk = '';
+  // A fixed line about the agent or the call, picked by name. With an instruction only thanks fits:
+  // "we are coming, tell them" is thanked and passed on.
+  const summary = !event.intro && plan.say === 'summary';
+  // "Who are you?" has its own answer (LINES.ai), whatever line the AI picked beside it.
+  const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
+  const fixed = quiet ? null : (SAY[plan.say] ?? null);
 
+  const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
   const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])]);
   const facts = event.intro
     ? openingFacts(state)
-    : [...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot));
+    : summary
+      ? openingFacts(state).slice(0, -1) // everything confirmed, without asking for help again
+      : [...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)), ...again];
 
-  const ask = event.intro
-    ? null
-    : ([plan.ask, event.slot ? null : plan.slot].find(
-        (slot) => Object.hasOwn(QUESTIONS, slot ?? '') && !known(state, slot),
-      ) ?? null);
+  // Everything asked in one breath goes to the phone, so no part of the operator's question is dropped.
+  // "Tell me everything again" asks nothing. And when a remembered answer is the reply, the kind the AI sorted
+  // the question into is not asked as well ("how many robbers?" is not "how many people?").
+  const asks =
+    event.intro || summary
+      ? []
+      : [...new Set([plan.ask, event.slot || again.length ? null : plan.slot].flat())]
+          .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, slot))
+          .slice(0, MOST_ASKS);
+  const ask = asks[0] ?? null;
 
   const isAi = clean(talk).includes('AI');
   if (event.intro && !isAi) talk = LINES.intro;
@@ -137,13 +164,15 @@ export function composeReply(state, plan, event = {}) {
   if (!event.intro && plan.slot === 'statement') talk = LINES.thanks;
   // A fact is the whole answer, and asking has its set line: both are recorded, so the operator does not
   // wait for the voice to learn the AI's own words around them.
-  if (facts.length && !event.intro && talk !== LINES.ai) talk = '';
-  if (ask) talk = askingLine(ask);
+  if (fixed) talk = fixed;
+  if (facts.length && !event.intro && talk !== LINES.ai && talk !== fixed) talk = '';
+  // "Their name and age?": the part that cannot be asked is said, and the part that can is asked.
+  if (ask) talk = [fixed, askingLine(...asks)].filter(Boolean).join(' ');
   // Don't claim to be asking when nothing is, or when this very reply is the answer.
-  if (!ask && (facts.length || !state.pending) && talk.includes('پوچھ')) talk = '';
+  if (!ask && (facts.length || !state.pending) && talk !== fixed && talk.includes('پوچھ')) talk = '';
   if (instruction) facts.unshift(messageLine(state));
   if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : LINES.other;
   if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';
   // The answer comes before "I'm asking them", except in a greeting.
-  return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, blocked };
+  return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, asks, blocked };
 }

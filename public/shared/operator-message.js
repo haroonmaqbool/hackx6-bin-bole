@@ -53,6 +53,7 @@ function showMessage(message) {
     button.onclick = () => (showMessage(null), onClick());
     box.append(button);
   };
+  box.classList.toggle('many', unread.options?.length > 4);
   if (!answers) {
     box.classList.add('one');
     const tick = { className: 'yes', html: icon('check'), onClick: () => send('/read') };

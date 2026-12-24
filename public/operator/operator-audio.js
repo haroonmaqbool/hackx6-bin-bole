@@ -1,6 +1,9 @@
 // The operator's sound: the AI's voice out, and hands-free listening in.
 
 // --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing.
+// How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
+// the pitch stays the same. 1 is the voice as recorded.
+const PACE = 1.12;
 const speaker = {
   queue: [],
   playing: null,
@@ -28,6 +31,7 @@ const speaker = {
     };
     if (audio) {
       clip = this.playing = new Audio(audio);
+      clip.playbackRate = PACE;
       clip.onended = clip.onerror = done;
       clip.play().catch(done);
     } else {

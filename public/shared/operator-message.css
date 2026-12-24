@@ -79,6 +79,16 @@
   color: #fff;
   font-size: 48px;
 }
+/* Five or six answers: three rows have to fit under the question. */
+#operatorMessage .answers.many button:not(.unsure) {
+  min-height: 92px;
+}
+#operatorMessage .answers.many .picture {
+  font-size: 42px;
+}
+#operatorMessage .answers.many small {
+  font-size: 18px;
+}
 #operatorMessage button.yes {
   background: var(--go, #0c7a59);
 }

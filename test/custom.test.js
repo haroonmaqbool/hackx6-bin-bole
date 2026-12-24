@@ -19,11 +19,17 @@ test('only pictures and short labels get through from the AI', () => {
       { icon: '⚪', label: 'سفید' },
       { icon: 'x', label: 'کالا' },
       { icon: '⚫', label: 'وہ بے ہوش ہے۔' },
+      { icon: '🏃', label: 'وہ بھاگ گیا' }, // a story, not a name
+      { icon: '🚫', label: 'کوئی نہیں' },
+      { icon: '📅', label: 'کئی دنوں سے' },
+      { icon: '🕒', label: 'ایک گھنٹے سے بھی زیادہ' }, // too long
     ],
   };
   assert.deepEqual(cleanShow(colours, true).options, [
     { icon: '🔴', label: 'سرخ' },
     { icon: '⚪', label: 'سفید' },
+    { icon: '🚫', label: 'کوئی نہیں' },
+    { icon: '📅', label: 'کئی دنوں سے' },
   ]);
   assert.deepEqual(cleanShow(null, true), { icons: [], answers: 'yes_no', options: [] });
   assert.deepEqual(cleanShow({ icons: ['🚪'], answers: 'yes_no' }, false), { icons: ['🚪'] }); // an instruction has no answers

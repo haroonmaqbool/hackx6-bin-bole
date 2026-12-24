@@ -1,7 +1,8 @@
 // The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LINES, QUESTIONS, answer, composeReply, tap } from '../agent/index.js';
+import { EMERGENCIES, LINES, QUESTIONS, SAY, answer, composeReply, fits, passOn, tap } from '../agent/index.js';
+import { quickSay } from '../ai/quick.js';
 import { callWith, fire } from './helpers.js';
 
 const LIES = [
@@ -77,7 +78,7 @@ test('a known fact is said even if the AI forgot it', () => {
 
 test('an unknown fact is asked, and the operator is told so', () => {
   const r = composeReply(callWith(fire), { talk: 'وہ پانچویں منزل پر ہیں۔', facts: [], ask: null, slot: 'floor' });
-  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہ کس منزل پر ہیں۔');
   assert.equal(r.ask, 'floor');
 });
 
@@ -97,7 +98,7 @@ test('it names what it is asking', () => {
     ask: 'injured',
     slot: 'other',
   });
-  assert.equal(r.say, 'ایک لمحہ ساتھ رہیے، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
+  assert.equal(r.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا کوئی زخمی ہے۔');
 });
 
 test('the opening says it is an AI and gives every fact', () => {
@@ -147,8 +148,10 @@ test('"unconscious?" is asked, never answered without a tap', () => {
 
 test('every question can be asked and answered', () => {
   for (const [slot, values] of Object.entries(QUESTIONS)) {
-    assert.equal(composeReply(callWith(fire), { talk: '', facts: [], ask: slot, slot }).ask, slot);
-    for (const v of values) assert.ok(tap(callWith(fire), slot, v).say.length, `${slot}=${v}`);
+    // Each one in an emergency it fits: "what is burning?" is for a fire, "is the attacker near?" for danger.
+    const emergency_type = EMERGENCIES.find((kind) => fits(slot, kind));
+    assert.equal(composeReply(callWith({ emergency_type }), { talk: '', facts: [], ask: slot, slot }).ask, slot);
+    for (const v of values) assert.ok(tap(callWith({ emergency_type }), slot, v).say.length, `${slot}=${v}`);
   }
 });
 
@@ -209,4 +212,48 @@ test('"they had a heart attack, right?" is not answered with thanks, which sound
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.other, heard);
   for (const heard of ['ہم ایمبولینس بھیج رہے ہیں۔', 'ambulance bhej di hai', 'لائن پر رہنا'])
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.thanks, heard);
+});
+
+test('talk to the agent itself gets a set line, and "tell me everything" gets every fact', () => {
+  const s = callWith({ emergency_type: 'medical', conscious: 'no' });
+  const plan = (slot, say) => composeReply(s, { slot, say, facts: [], ask: [], talk: '' }).say;
+  assert.equal(plan('other', 'real'), SAY.real); // "is this a prank?" is not "I can't ask that"
+  assert.equal(plan('other', 'cannot_speak'), SAY.cannot_speak);
+  assert.equal(plan('statement', 'listening'), SAY.listening); // "آپ پوچھیے" is not a claim to be asking them
+  assert.equal(plan('statement', 'nonsense'), LINES.thanks);
+  assert.equal(plan('other', 'summary'), 'یہاں طبی ایمرجنسی ہے۔ ان کا مقام ابھی معلوم نہیں ہے۔ متاثرہ شخص بے ہوش ہے۔');
+  // "We are coming, tell them": thanked, and their own words go on the phone.
+  passOn(s, 'ہم آ رہے ہیں');
+  assert.equal(plan('instruction', 'grateful'), `${SAY.grateful} ${LINES.onScreen}`);
+  assert.equal(plan('instruction', 'real'), LINES.onScreen);
+
+  // The commonest ones need no AI at all, in Roman Urdu and in Urdu script. Anything longer goes to the AI.
+  const quick = (text) => quickSay(text)?.say ?? quickSay(text)?.slot ?? null;
+  assert.deepEqual(['kon AI?', 'konsa AI?', 'آپ کون ہیں؟'].map(quick), ['are_you_ai', 'are_you_ai', 'are_you_ai']);
+  assert.deepEqual(['hello?', 'اچھا', 'ek minute hold karein', 'shukriya'].map(quick), [
+    'listening',
+    'listening',
+    'holding',
+    'grateful',
+  ]);
+  assert.deepEqual(['mareez kaun hai?', 'theek hai ambulance bhej rahe hain', ''].map(quick), [null, null, null]);
+  assert.equal(composeReply(s, quickSay('kon AI?')).say, LINES.ai);
+});
+
+test('nothing the operator did not ask reaches the phone', () => {
+  const s = callWith({ ...fire, floor: '3' });
+  // "tell me everything again": the facts, and no question, whatever the AI listed beside it
+  const all = composeReply(s, {
+    talk: '',
+    facts: [],
+    ask: ['injured', 'breathing'],
+    slot: 'statement',
+    say: 'summary',
+  });
+  assert.deepEqual(all.asks, []);
+  // a remembered answer is the reply: the kind the AI sorted the question into is not asked as well
+  s.answers.push({ question: 'ڈاکو کتنے ہیں؟', answer: 'دو', line: 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔' });
+  const again = composeReply(s, { talk: '', facts: [], ask: [], recall: [1], slot: 'people_count' });
+  assert.deepEqual(again.asks, []);
+  assert.equal(again.say, 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔');
 });

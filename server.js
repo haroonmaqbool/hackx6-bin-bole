@@ -6,8 +6,9 @@ import { gzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
+import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { quickSlot } from './ai/quick.js';
+import { quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -107,6 +108,10 @@ const publish = () => {
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs') tts(agent.situation(state), voice);
+  for (const call of calls.values()) {
+    planFollowUps(call);
+    armReplyTimer(call);
+  }
   for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
 };
 
@@ -159,22 +164,25 @@ async function tellContact(call) {
 // A phone that went away is noticed without anyone tapping.
 setInterval(() => [...calls.values()].forEach(tellContact), 3000).unref();
 
-// A question in the operator's own words gets the same time as a picture question, then counts as unanswered.
-let replyTimer;
-function armReplyTimer() {
-  clearTimeout(replyTimer);
-  const call = state;
-  const message = state.message;
-  if (!message?.answers || message.read) return;
-  replyTimer = setTimeout(async () => {
-    if (state.message !== message || message.read) return;
-    agent.missed(state);
-    const say = agent.reply(state, null);
-    state.log.push({ who: 'user', text: 'answer: none in time' });
+// A question in words (the operator's, or the AI's own) gets the same time as a picture question, then counts
+// as unanswered. One timer for each question: publish calls this on every change, and a question already
+// being timed keeps its time.
+const replyTimers = new WeakMap(); // by call: { message, timer }
+function armReplyTimer(call) {
+  const message = call.message?.answers && !call.message.read ? call.message : null;
+  const armed = replyTimers.get(call);
+  if (armed?.message === message) return;
+  clearTimeout(armed?.timer);
+  const timeUp = async () => {
+    if (call.message !== message || message.read || hasEnded(call)) return;
+    agent.missed(call);
+    const say = agent.reply(call, null);
+    call.log.push({ who: 'user', text: 'answer: none in time' });
     publish();
     if (say.length) await speak(call, say);
     await tellContact(call);
-  }, agent.answerWait(state));
+  };
+  replyTimers.set(call, { message, timer: message && setTimeout(timeUp, agent.answerWait(call)) });
 }
 
 // If the user never answers, say so instead of leaving the operator hanging.
@@ -199,17 +207,28 @@ async function live(event, fallback) {
       return r;
     }
     if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
-    if (['instruction', 'custom'].includes(r.slot) && !event.intro && !event.slot) {
+    // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
+    // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
+    // second again. Queue the second screen if operators do ask two such things at once.
+    const named = r.ask.find((slot) => agent.fits(slot, state.facts.emergency_type));
+    if (r.slot === 'custom' && named) r.slot = named;
+    // Already answered on the phone: the answer is told again, and the question is not sent again.
+    if (r.slot === 'custom' && agent.recalled(state, r.recall).length) r.slot = 'other';
+    // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
+    // operator was talking to it, so their words are not put on the person's phone as a question.
+    if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
+    // The operator repeated the question the person is still looking at: it stays as it is.
+    const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
+    if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {
       agent.passOn(state, r.heard, agent.cleanShow(r.show, r.slot === 'custom'));
-      armReplyTimer();
       publish(); // the user reads it at once; the voice follows
     }
-    const { say, ask, blocked } = agent.composeReply(state, r, event);
+    const { say, asks, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log(`  gate blocked (${blocked})`);
       state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
     }
-    if (ask) agent.askUser(state, ask);
+    for (const slot of asks) agent.askUser(state, slot);
     armWaitTimer(call);
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
     await speak(call, [say]);
@@ -219,6 +238,26 @@ async function live(event, fallback) {
     await speak(call, fallback());
     return {};
   }
+}
+
+// Whenever the person's screen is free and something new is known, Claude chooses what to ask them next:
+// ready picture questions, and questions of its own for exactly this situation (agent.wantsPlan decides when).
+// Nobody waits for this. Until it answers, and if it never does, the call goes on with its set questions.
+const planning = new WeakSet();
+function planFollowUps(call) {
+  if (planning.has(call) || !agent.wantsPlan(call)) return;
+  planning.add(call);
+  call.plannedWith = agent.learned(call);
+  followUps(call)
+    .then(({ ask, own }) => {
+      if (hasEnded(call)) return;
+      const asking = call.pending;
+      agent.planQuestions(call, ask, own);
+      if (call.pending !== asking) armWaitTimer(call);
+      publish();
+    })
+    .catch((e) => console.error('follow-ups not planned:', e.message))
+    .finally(() => planning.delete(call));
 }
 
 // Words count only on a call that was picked up: the microphone may still hear the room before and after it.
@@ -232,6 +271,14 @@ async function handleQuestion(input) {
     if (state !== call) return NO_CALL; // it ended while the clip was being heard
     if (text === '') return { sound: 'noise' };
     if (text) input = { text };
+  }
+  // What operators say to the agent itself (hello? who is this? hold on) has a set answer: no AI, no wait.
+  const chat = input.text && quickSay(input.text);
+  if (chat) {
+    console.log(`quick: "${input.text}" -> ${chat.say ?? chat.slot}`);
+    state.log.push({ who: 'operator', text: input.text });
+    await speak(call, [agent.composeReply(state, chat).say]);
+    return { text: input.text, slot: chat.slot };
   }
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   const quick = input.text && quickSlot(input.text);
@@ -256,7 +303,6 @@ async function handleQuestion(input) {
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);
   if (slot === 'custom') agent.passOn(state, transcript, agent.cleanShow(null, true)); // no AI pictures here: yes or no
-  armReplyTimer();
   publish();
   // No answer in time, or nothing heard: ask to repeat rather than guess.
   await speak(call, slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat]);
@@ -484,7 +530,7 @@ const routes = {
     if (id && id !== state.id) return;
     archive(state);
     clearTimeout(waitTimers.get(state));
-    clearTimeout(replyTimer);
+    clearTimeout(replyTimers.get(state)?.timer);
     for (const [phone, call] of calls) if (call === state) calls.delete(phone);
     state = calls.values().next().value ?? agent.newState();
     publish();

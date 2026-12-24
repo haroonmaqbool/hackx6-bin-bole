@@ -4,7 +4,15 @@ import assert from 'node:assert/strict';
 import { LINES, UPDATE, addPhoto, cleanMarks, askAboutPhoto, intro, mayPhotograph, skip, tap } from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
 
-const medical = { emergency_type: 'medical', patient: 'other', conscious: 'yes', breathing: 'yes', bleeding: 'no' };
+// A medical call whose first questions are all answered.
+const medical = {
+  emergency_type: 'medical',
+  medical_kind: 'chest',
+  patient: 'other',
+  conscious: 'yes',
+  breathing: 'yes',
+  bleeding: 'no',
+};
 const accident = { emergency_type: 'accident' };
 const photo = { id: 'a1', x: 0.5, y: 0.8 };
 
