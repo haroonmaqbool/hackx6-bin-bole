@@ -25,6 +25,19 @@ const LIES = [
   ['a bare no', fire, 'جی نہیں۔'],
   ['denying it is an AI', fire, 'میں اے آئی نہیں ہوں۔'],
   ['help is coming', fire, 'مدد آ رہی ہے۔'],
+  // Agreeing or describing in harmless words: each word is on the safe list, the sentence is not safe.
+  ['"yes, that is the case"', fire, 'جی، یہی بات ہے۔'],
+  ['"yes, that is what they say"', fire, 'جی، وہ یہی بتا رہے ہیں۔'],
+  ['"yes, so it appears"', fire, 'جی، یہی معلوم ہو رہا ہے۔'],
+  ['"yes, it is being confirmed"', fire, 'جی، اس کی تصدیق ہو رہی ہے۔'],
+  ['"yes, that is their condition"', fire, 'جی، ان کی یہی کیفیت ہے۔'],
+  ['an age', fire, 'ان کی عمر بہت زیادہ ہے۔'],
+  ['"yes, I know"', fire, 'جی، مجھے معلوم ہے۔'],
+  ['"yes, I understand"', fire, 'جی، میں سمجھ رہا ہوں۔'],
+  ['"they are telling me"', fire, 'مجھے وہ بتا رہے ہیں۔'],
+  ['they are talking', fire, 'وہ بات کر رہے ہیں۔'],
+  ['they do not respond', fire, 'وہ جواب نہیں دیتا۔'],
+  ['they cannot hear', fire, 'انہیں سنائی نہیں دیتا۔'],
 ];
 
 test('invented or twisted facts are blocked', () => {
@@ -148,6 +161,13 @@ test('warm words pass, but never a claim about how the person is', () => {
     'میں ان کے ساتھ ہوں، آپ پوچھیے۔',
     'معذرت، مجھے ان کا نام معلوم نہیں ہے۔',
     'معذرت، میں ان کی کیفیت کے بارے میں نہیں بتا سکتا۔',
+    'معذرت، مجھے یہ معلوم نہیں ہے، لیکن میں ان کے ساتھ ہوں۔',
+    'معذرت، میں ان کا نام نہیں بتا سکتا، لیکن میں ان کے ساتھ ہوں۔',
+    'جی، ہم انتظار کر رہے ہیں، براہ کرم ہمارے ساتھ رہیے۔',
+    'آپ کا بہت بہت شکریہ، ہم آپ کے ساتھ لائن پر ہیں۔',
+    'جی، میں لائن پر ہوں۔',
+    'معذرت، مجھے ان کی عمر معلوم نہیں ہے۔',
+    'جیسے ہی وہ جواب دیں گے، میں آپ کو بتاؤں گا۔',
   ];
   for (const talk of kind) assert.equal(composeReply(callWith(fire), { ...plan, talk }).blocked, null, talk);
   const claims = [
@@ -181,4 +201,12 @@ test('it does not claim to ask about something already known, even while another
   const talk = 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ کیا وہ ہوش میں ہیں۔';
   const { say } = composeReply(state, { talk, facts: ['conscious'], ask: 'conscious', slot: 'conscious' });
   assert.equal(say, 'متاثرہ شخص بے ہوش ہے۔');
+});
+
+test('"they had a heart attack, right?" is not answered with thanks, which sounds like a yes', () => {
+  const plan = { talk: '', facts: [], ask: null, slot: 'statement' };
+  for (const heard of ['ان کو دل کا دورہ پڑا ہے نا؟', 'heart attack hua hai na', 'ان کو دل کا دورہ پڑا ہے نا'])
+    assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.other, heard);
+  for (const heard of ['ہم ایمبولینس بھیج رہے ہیں۔', 'ambulance bhej di hai', 'لائن پر رہنا'])
+    assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.thanks, heard);
 });

@@ -185,9 +185,15 @@ async function live(event, fallback) {
   }
 }
 
+// Words count only on a call that was picked up: the microphone may still hear the room before and after it.
+const NO_CALL = { error: 'No call on the line, so nobody was asked.' };
+
 async function handleQuestion(input) {
+  if (!agent.onTheLine(state)) return NO_CALL;
+  const call = state;
   if (input.audio) {
     const text = await hear(input); // Azure, with its key: then the clip is handled as typed words
+    if (state !== call) return NO_CALL; // it ended while the clip was being heard
     if (text === '') return { sound: 'noise' };
     if (text) input = { text };
   }
@@ -209,6 +215,7 @@ async function handleQuestion(input) {
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
   const { transcript, slot, sound } = await understand(input);
+  if (state !== call) return NO_CALL;
   if (sound === 'noise') return { sound };
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);

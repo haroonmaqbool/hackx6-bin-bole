@@ -32,7 +32,7 @@ export const newState = () => ({
 
 // The operator is on the line, so news is spoken. Before that, facts wait for intro().
 // After a rejection too: something new from the user may change the operator's mind.
-const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
+export const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
 // Help is approved or rejected only by someone who has picked up and heard what happened.
 export const canDecide = onTheLine;
 
@@ -168,7 +168,14 @@ export function passOn(state, text, { icons = [], answers = null, options = [] }
 // What the AI wants beside the operator's words: pictures (emoji, which every phone can draw) and, for a
 // question, the answer buttons. Anything that isn't a picture or a short label is dropped.
 const isPicture = (s) => typeof s === 'string' && s.length <= 12 && /^\p{Extended_Pictographic}/u.test(s);
-const isLabel = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 24 && !/[۔؟!?.\n]/.test(s);
+// A label names the picture in one or two words. It is spoken as the user's choice, so it may not tell a story.
+const TELLS = /(^| )(ہے|ہیں|ہو|ہوا|ہوئی|ہوئے|تھا|تھی|تھے|گیا|گئی|گئے|رہا|رہی|رہے|نہیں)( |$)/;
+const isLabel = (s) =>
+  typeof s === 'string' &&
+  /^\S+( \S+)?$/.test(s.trim()) &&
+  s.trim().length <= 24 &&
+  !/[۔؟!?.\n]/.test(s) &&
+  !TELLS.test(s.trim());
 export function cleanShow(show, isQuestion) {
   const icons = (Array.isArray(show?.icons) ? show.icons : []).filter(isPicture).slice(0, 3);
   if (!isQuestion) return { icons };

@@ -1,7 +1,7 @@
 // The reflex before the AI: the questions every operator asks are recognised by their words, with no
 // request to anyone, so the picture reaches the phone at once. Anything else goes to the AI.
 // A wrong match can only ask the user a standard picture question: it can never state a fact.
-// ponytail: keyword lists, Roman Urdu and Urdu script. Add spellings as operators use them.
+// ponytail: word lists, Roman Urdu and Urdu script. Add spellings as operators use them.
 const WORDS = {
   floor: /manzil|floor|منزل|فلور/,
   people_count: /kitn[eay]+ (log|loug|afrad|banday)|کتنے (لوگ|افراد|بندے)/,
@@ -18,17 +18,37 @@ const TELLING =
   /\b(bol[oe]|bolein|kah[oe]|kahein|keh d|bata ?d|batao|rakh|daba|kar[oe]|karein|band|niklein|nikl[oe])|بول|کہو|کہیں|بتا ?د|بتاؤ|رکھ|دبا|کریں|کرو|نکل/;
 const ASKING = /\?|؟|\b(kya|kaun|kon|kitn|kahan|kidhar|kis|kaisa|hai|hain)\b|کیا|کون|کتن|کہاں|کدھر|کس|ہے|ہیں/;
 
-// The same words about something else: blood group, how tall the building is, where the wound or the attacker is.
-// A fixed answer would mislead, so these go to the AI.
+// "How many floors does the building have" uses the same words as "which floor are you on".
 const HOW_MANY_FLOORS =
   /(kitn[eiay]+|کتنی|کتنے) (manzil|floor|منزل|فلور)[^\s?؟]*(?=[\s?؟]|$)(?!\s+(par|pe|pr|per|پر|پہ)([\s?؟]|$))/;
-const SOMETHING_ELSE =
-  /group|گروپ|zaroorat|ضرورت|bimari|بیماری|zakhm (kaha|kidhar)|زخم (کہاں|کدھر)|dard|درد|cho[ot]+ |چوٹ|hamla|حملہ|hospital|haspatal|ہسپتال|اسپتال/;
+
+// Every word of the question must be known here. "Is anyone injured?" is, "how old is the injured person?" is
+// not: a fixed answer to that would mislead, so one unknown word leaves the question to the AI.
+const list = (s) => s.trim().split(/\s+/);
+const ANY_QUESTION = list(`
+  kya kia hai hain he hen ho raha rahe rahi wo woh wahan ap aap ji abhi un unka unki unke unko unhein ka ki ke ko se me mein main par pe pr per
+  کیا ہے ہیں ہو رہا رہے رہی وہ وہاں آپ جی ابھی ان انہیں کا کی کے کو سے میں پر پہ`);
+const PERSON = list('mareez patient shakhs مریض متاثرہ شخص');
+const ALSO = {
+  floor: list('kaun kon kaunsi konsi si kis kitni kitne کون کونسی سی کس کتنی کتنے'),
+  people_count: list('kitna kitne kitni kitnay log loug afrad banday کتنے لوگ افراد بندے موجود'),
+  injured: list('koi کوئی'),
+  bleeding: list('zyada ziada zyaada bohat bahut beh زیادہ بہت بہہ'),
+  conscious: ['be', 'بے', ...PERSON],
+  trapped: list('koi hua hue huay کوئی ہوا ہوئے'),
+  breathing: [...list('le aa theek thik sahi لے آ ٹھیک صحیح'), ...PERSON],
+  location: [...list('aag lagi hadsa hua آگ لگی حادثہ ہوا'), ...PERSON],
+  emergency_type: list('hua masla ہوا مسئلہ'),
+};
+const onlyAbout = (slot, said) =>
+  list(said.replace(/[?؟۔.,،!]/g, ' ')).every(
+    (word) => ANY_QUESTION.includes(word) || ALSO[slot].includes(word) || WORDS[slot].test(word),
+  );
 
 export function quickSlot(text) {
   const said = text.toLowerCase().trim();
   if (said.split(/\s+/).length > 8 || TELLING.test(said) || !ASKING.test(said)) return null;
-  if (HOW_MANY_FLOORS.test(said) || SOMETHING_ELSE.test(said)) return null;
+  if (HOW_MANY_FLOORS.test(said)) return null;
   const found = Object.keys(WORDS).filter((slot) => WORDS[slot].test(said));
-  return found.length === 1 ? found[0] : null;
+  return found.length === 1 && onlyAbout(found[0], said) ? found[0] : null;
 }

@@ -50,7 +50,7 @@ const openMicrophone = () =>
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 
 // options: isMuted(), threshold() from 0 to 1, onLevel(level), onHearing(boolean), onTurn(blob)
-// Returns heardVoice(): was the operator's own voice loud enough in the last few seconds?
+// Returns heardVoice(): was the operator's own voice loud enough in the last few seconds? And stop().
 function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTurn }) {
   const context = new AudioContext();
   const analyser = context.createAnalyser();
@@ -79,7 +79,7 @@ function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTur
     onHearing(false);
   }
 
-  setInterval(() => {
+  const checking = setInterval(() => {
     analyser.getFloatTimeDomainData(samples);
     const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
     onLevel(level);
@@ -90,12 +90,23 @@ function listenHandsFree(stream, { isMuted, threshold, onLevel, onHearing, onTur
       if (!recorder) startTurn(now);
     } else if (recorder && now - lastLoud > SILENCE_MS) endTurn();
   }, CHECK_EVERY_MS);
-  return { heardVoice: () => performance.now() - lastLoud < 3000 };
+  return {
+    heardVoice: () => performance.now() - lastLoud < 3000,
+    stop() {
+      clearInterval(checking);
+      if (recorder) {
+        recorder.onstop = null; // words cut off by the end of the call are not a turn
+        recorder.stop();
+      }
+      context.close();
+    },
+  };
 }
 
 // --- Voice in, live: Azure hears the microphone while the operator speaks and returns their words about a
 // second after the last one, instead of a clip sent once they stop. Uses Microsoft's open-source Speech SDK.
-// Resolves false if it cannot start; the clips above are used then. onStop: it broke mid-call.
+// Resolves to a function that stops it, or false if it cannot start; the clips above are used then.
+// onStop: it broke mid-call.
 async function listenLive(stream, { onWords, onTurn, onStop }) {
   const sdk = window.SpeechSDK;
   const pass = () =>
@@ -115,14 +126,20 @@ async function listenLive(stream, { onWords, onTurn, onStop }) {
   recognizer.recognized = (_, event) => event.result.text && onTurn(event.result.text);
   recognizer.canceled = onStop;
   // The pass lasts ten minutes.
-  setInterval(async () => {
+  const renewing = setInterval(async () => {
     const next = await pass();
     if (next) recognizer.authorizationToken = next.token;
   }, 8 * 60_000);
+  const stop = () => {
+    clearInterval(renewing);
+    recognizer.recognizing = recognizer.recognized = recognizer.canceled = undefined;
+    const close = () => recognizer.close();
+    recognizer.stopContinuousRecognitionAsync(close, close);
+  };
   return new Promise((started) =>
     recognizer.startContinuousRecognitionAsync(
-      () => started(true),
-      () => started(false),
+      () => started(stop),
+      () => (clearInterval(renewing), started(false)),
     ),
   );
 }

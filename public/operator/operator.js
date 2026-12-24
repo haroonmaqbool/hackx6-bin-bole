@@ -31,8 +31,13 @@ const FACTS = {
 
 // --- Talking to the AI -----------------------------------------------------
 
-let microphone;
+let current = { status: 'idle' }; // the call, as last sent by the server
+let microphone = null; // open only during a call
+let micCall; // the id of the call it was opened for
+let stopListening;
 let muted = false;
+
+const onTheLine = () => ['active', 'approved', 'rejected'].includes(current.status);
 
 const hint = (text) => {
   $('hint').textContent = text;
@@ -40,18 +45,40 @@ const hint = (text) => {
 
 let retellCall = null;
 
+// Also behind "Turn on microphone": a reloaded page has lost its microphone, but the call goes on.
 async function accept() {
+  const { id } = current;
   const { voice, retell } = await getConfig();
   if (voice === 'retell' && retell && window.startRetellCall) return acceptWithRetell(retell);
   try {
     if (!microphone) {
-      microphone = await openMicrophone();
-      listen();
+      const opened = await openMicrophone();
+      // The call ended while the browser asked for permission, or a second press got here first.
+      if (current.id !== id || microphone) return release(opened);
+      [microphone, micCall] = [opened, id];
+      stopListening = listen();
+      renderMicrophone();
     }
   } catch {
     hint('No microphone. You can still type your questions.'); // never leave a call unanswered
   }
   post('/accept');
+}
+
+const release = (stream) => stream.getTracks().forEach((track) => track.stop());
+
+// The call is over: what is said in the room now is nobody's business, and must not start a turn.
+function closeMicrophone() {
+  stopListening();
+  release(microphone);
+  microphone = null;
+  $('mic').classList.remove('on', 'rec');
+  $('meter').style.width = 0;
+  $('micState').textContent = 'Microphone turns on when you accept';
+}
+
+function renderMicrophone() {
+  $('micOn').hidden = !onTheLine() || !!microphone || !!retellCall;
 }
 
 // Retell hears the operator and speaks the AI's Urdu; picking up its call answers ours (server.js).
@@ -68,11 +95,13 @@ function acceptWithRetell(retell) {
     onEnd: () => {
       retellCall = null;
       $('micState').textContent = 'Call ended';
+      renderMicrophone();
     },
     onError: (error) => hint(`Retell: ${error.message}. Switch Voice to uplift to use the built-in call.`),
   });
 }
 
+// Returns how to stop.
 function listen() {
   const onHearing = (hearing) => {
     if (hearing) speaker.stop(); // talking over the AI stops it, like on a real call
@@ -81,6 +110,8 @@ function listen() {
   };
   $('mic').classList.add('on');
   onHearing(false);
+  let stopped = false;
+  let stopLive;
   let live = false; // Azure is hearing the words as they are spoken (listenLive), so no clip is sent
   const ears = listenHandsFree(microphone, {
     isMuted: () => muted,
@@ -90,15 +121,24 @@ function listen() {
       $('meter').style.width = `${Math.min(100, level * 1000)}%`;
     },
     onHearing,
-    onTurn: (blob) => live || sendTurn(blob),
+    onTurn: (blob) => live || !onTheLine() || sendTurn(blob),
   });
   // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
-  const mine = () => !muted && (!speaker.playing || ears.heardVoice());
+  const mine = () => onTheLine() && !muted && (!speaker.playing || ears.heardVoice());
   listenLive(microphone, {
     onWords: (words) => mine() && hint(`Hearing: ${words}`),
     onTurn: (words) => mine() && sendSpoken(words),
     onStop: () => (live = false),
-  }).then((on) => (live = on));
+  }).then((stop) => {
+    if (stopped) return stop && stop(); // the call ended while it was starting
+    live = !!stop;
+    stopLive = stop;
+  });
+  return () => {
+    stopped = true;
+    ears.stop();
+    if (stopLive) stopLive();
+  };
 }
 
 async function sendSpoken(text) {
@@ -128,7 +168,7 @@ async function sendTyped(event) {
 
 // --- Buttons ---------------------------------------------------------------
 
-$('accept').onclick = accept;
+$('accept').onclick = $('micOn').onclick = accept;
 $('typed').onsubmit = sendTyped;
 $('mute').onclick = () => {
   muted = !muted;
@@ -275,6 +315,9 @@ function renderLog({ id, log }) {
 }
 
 function render(call) {
+  current = call;
+  if (microphone && call.id !== micCall) closeMicrophone();
+  renderMicrophone();
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
   $('ring').style.display = call.status === 'ringing' ? 'flex' : 'none';

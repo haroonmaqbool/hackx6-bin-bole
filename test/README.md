@@ -9,4 +9,5 @@ Run `npm test`. One file for each part of `agent/`.
 | `photo.test.js` | What the AI sees in a photo is asked, never stated |
 | `comfort.test.js` | The phone's words are kind and true: it never claims an answer or help too early |
 | `alarm.test.js` | The phone hears a smoke alarm's beeps, and not other sounds |
+| `server.test.js` | Nobody is asked or answered before the operator picks up or after the call ends |
 | `helpers.js` | Sets up a call for a test |

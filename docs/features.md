@@ -146,7 +146,7 @@ Each step sends the whole call to both pages again, so they always show the same
 | `live`  | Understands the question, picks which facts to say, adds a few polite words | Normally                                  |
 | `fixed` | Only sorts the question into a topic; every sentence is fixed               | If the free AI service is slow on the day |
 
-The questions every operator asks (floor, people, injuries, breathing and so on) are recognised by their words and answered straight away. Anything else goes to the AI. A tap from the user is always passed on as its fixed sentence.
+The questions every operator asks (floor, people, injuries, breathing and so on) are recognised by their words and answered straight away. One word the check doesn't know ("how **old** is the injured person?") leaves the question to the AI. Anything else goes to the AI. A tap from the user is always passed on as its fixed sentence.
 
 **The opening** is not written by the AI. Code joins the fixed sentences into flowing ones, up to three facts each ("there was an accident, there is heavy bleeding and two people are there"), so it starts at once and is the same every time.
 
@@ -164,7 +164,8 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 - The AI only **names** a fact, such as `floor`. Code speaks the fixed sentence for the tapped answer.
 - The AI's own words may only use a short list of harmless words. One word outside the list, and all of its words are dropped. The facts are still spoken.
-- Agreeing with a leading question ("they're on the fifth floor, right?") is blocked too.
+- Agreeing with a leading question ("they're on the fifth floor, right?") is blocked too. Harmless words can still agree ("yes, that is the case"), so a sentence that states something must be about the agent itself ("I am on the line").
+- An answer picture the AI draws has a name of one or two words, never a sentence, because that name is spoken as the user's choice.
 
 **Change it:** the sentences are in `agent/facts.js`; the word lists are in `agent/safety-gate.js`. Before adding a word, check that it can't carry a fact.
 
@@ -250,6 +251,7 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 - Azure hears the words while they are spoken, through Microsoft's Speech SDK in the browser. A pause of 0.7 s ends the turn and the text goes to the agent. The page shows what is being heard.
 - While the agent is speaking, words only count if the operator's own voice was loud, so the agent does not answer itself. The sensitivity slider sets how loud that is.
+- The microphone is open only during a call. After the page is reloaded in a call, **Turn on microphone** brings it back. The server also ignores words that arrive when no call was picked up.
 - If live listening cannot start, a loudness check cuts a clip at each pause and the server turns the clip into text.
 - Only the chosen voice speaks. If it fails, the browser's own voice reads the line. A reply is one clip, so the voice does not stop between sentences.
 - **With the Retell voice** none of this runs: Retell hears the operator, takes turns and speaks, and asks our server for the words of every reply. See [retell.md](retell.md).
