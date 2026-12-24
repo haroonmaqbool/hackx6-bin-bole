@@ -8,7 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { quickSay, quickSlot } from './ai/quick.js';
+import { looksAsked, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { roadRoute } from './road-route.js';
@@ -96,6 +96,7 @@ const view = (call) => {
     screen: line.text,
     screenIcons: line.icons,
     camera: agent.mayPhotograph(call),
+    matters: agent.factsThatMatter(call),
   };
 };
 // A phone sees its own call and nothing about the others. The operator also sees who is waiting.
@@ -124,14 +125,14 @@ async function speak(call, lines, urgent = false) {
   if (retell) {
     // Retell speaks it. During the operator's turn the words are the answer to that turn;
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
-    for (const text of lines) state.log.push({ who: 'ai', text });
+    for (const text of lines) state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
     const text = lines.join(' ');
     if (retell.turn && !urgent) retell.turn.push(text);
     else retell.line.interrupt(text);
     return publish();
   }
   for (const text of lines) {
-    state.log.push({ who: 'ai', text });
+    state.log.push({ who: 'ai', text, from: agent.factsIn(state, text) });
     const audio = await tts(text, voice);
     if (state !== call) return;
     for (const [client, phone] of clients)
@@ -226,7 +227,7 @@ async function live(event, fallback) {
     const { say, asks, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
       console.log(`  gate blocked (${blocked})`);
-      state.log.push({ who: 'gate', text: `blocked the AI's own words: ${blocked}` });
+      state.log.push({ who: 'gate', text: r.talk, why: blocked }); // shown to the operator: what was stopped
     }
     for (const slot of asks) agent.askUser(state, slot);
     armWaitTimer(call);
@@ -263,6 +264,16 @@ function planFollowUps(call) {
 // Words count only on a call that was picked up: the microphone may still hear the room before and after it.
 const NO_CALL = { error: 'No call on the line, so nobody was asked.' };
 
+// The AI failed or was too slow, but the operator's words were heard: show them on the phone as they
+// are, a question with yes and no under it. Saying "I couldn't hear you" would be untrue.
+function showWords(call, text) {
+  call.log.push({ who: 'operator', text });
+  agent.passOn(call, text, agent.cleanShow(null, looksAsked(text)));
+  armReplyTimer(call);
+  publish();
+  return [agent.messageLine(call)];
+}
+
 async function handleQuestion(input) {
   if (!agent.onTheLine(state)) return NO_CALL;
   const call = state;
@@ -293,12 +304,15 @@ async function handleQuestion(input) {
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
-    const r = await live(input, () => [agent.LINES.repeat]);
+    const r = await live(input, () => (input.text ? showWords(call, input.text) : [agent.LINES.repeat]));
     armWaitTimer(call);
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
-  const { transcript, slot, sound } = await understand(input);
+  const understood = await understand(input);
   if (state !== call) return NO_CALL;
+  const { transcript, sound } = understood;
+  // Not sorted (the AI failed), but heard: the words go to the phone, never "please repeat".
+  const slot = understood.slot ?? (transcript && (looksAsked(transcript) ? 'custom' : 'instruction'));
   if (sound === 'noise') return { sound };
   state.log.push({ who: 'operator', text: transcript || '(unclear)' });
   if (slot === 'instruction') agent.passOn(state, transcript);
@@ -512,7 +526,7 @@ const routes = {
       value == null
         ? "don't know"
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
-    call.log.push({ who: 'user', text: `answer: ${tapped}` });
+    call.log.push({ who: 'user', text: `answer to "${message.lines.at(-1)}": ${tapped}` });
     publish();
     if (say.length) await speak(call, say);
   },

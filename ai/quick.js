@@ -45,6 +45,10 @@ const onlyAbout = (slot, said) =>
     (word) => ANY_QUESTION.includes(word) || ALSO[slot].includes(word) || WORDS[slot].test(word),
   );
 
+// For when the AI is not there: is this a question, or something to tell the person?
+export const looksAsked = (text) =>
+  /\?|؟|\b(kya|kaun|kon|kitn|kahan|kidhar|kis|kaisa)\b|کیا|کون|کتن|کہاں|کدھر|کس/.test(text.toLowerCase());
+
 export function quickSlot(text) {
   const said = text.toLowerCase().trim();
   if (said.split(/\s+/).length > 8 || TELLING.test(said) || !ASKING.test(said)) return null;

@@ -246,19 +246,88 @@ html:has(.phone) {
     background: var(--coral);
   }
 }
+/* They can't hear the call, so they read it: the last thing said, large, up to three lines. */
 #said {
   min-height: 30px;
   max-width: 100%;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #a9b8c0;
-  font-size: 14px;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--ink-2);
+  color: #e6eef1;
+  font-size: 18px;
+  text-align: start;
+}
+#said:empty {
+  display: none;
+}
+#said .icon {
+  flex: none;
+  margin-top: 0.6em;
+  color: var(--mint);
 }
 #said [lang='ur'] {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 2;
+}
+/* Once the place is confirmed, the map steps back and the call takes the room. */
+#live[data-placed='true'] .leaflet-container {
+  flex: 0 0 34vh;
+}
+#live[data-placed='true'] .now {
+  flex: 1;
+  justify-content: center;
+}
+/* While the AI speaks for them: moving bars, so a person who can't hear knows it is happening. */
+#talking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--coral);
+  font-size: 16px;
+  font-weight: 700;
+}
+#talking[hidden] {
+  display: none;
+}
+#talking .bars {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 22px;
+}
+#talking .bars i {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  animation: bar 0.8s ease-in-out infinite alternate;
+}
+#talking .bars i:nth-child(2) {
+  animation-delay: -0.6s;
+}
+#talking .bars i:nth-child(3) {
+  animation-delay: -0.3s;
+}
+#talking .bars i:nth-child(4) {
+  animation-delay: -0.45s;
+}
+@keyframes bar {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #talking .bars i {
+    animation: none;
+  }
 }
 
 .bar {
