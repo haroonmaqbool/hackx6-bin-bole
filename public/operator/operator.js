@@ -292,6 +292,15 @@ const hangUp =
   };
 $('newCall').onclick = $('endCall').onclick = hangUp('/reset');
 $('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
+// The crew's own phones open this link without signing in. It shows this one call, also after it closes.
+$('copyCrew').onclick = async () => {
+  const link = new URL(current.crewLink, location.origin).href;
+  const copied = await navigator.clipboard.writeText(link).then(
+    () => true,
+    () => false,
+  );
+  hint(copied ? 'Crew link copied. Send it to the crew.' : `Crew link: ${link}`);
+};
 $('approve').onclick = () => post('/decision', { approve: true, id: current.id });
 $('reject').onclick = () => {
   speaker.stop();
@@ -574,6 +583,8 @@ function render(call) {
   $('endCall').hidden = call.status === 'idle';
   $('resolve').hidden = call.status !== 'approved';
   $('crewCard').hidden = call.status === 'idle';
+  $('copyCrew').hidden = !call.crewLink;
+  if (call.crewLink) $('crewCard').href = call.crewLink; // the same link the crew gets
   $('crewCard').classList.toggle('ready', call.status === 'approved'); // the moment to send it
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
   renderIncident(call);

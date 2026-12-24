@@ -123,6 +123,35 @@ test('a page nobody listed is closed to all but an operator', async () => {
   ]);
 });
 
+test("a crew link shows its own call's card and opens nothing else", async () => {
+  const cookie = `${cookies.host}; phone=${randomUUID()}`;
+  await ask(locked, 'POST', '/start', { cookie, body: '{"emergency_type":"accident"}' });
+  const desk = await ask(locked, 'GET', '/events', { cookie });
+  const reader = desk.body.getReader();
+  let text = '';
+  while (!text.includes('\n\n')) text += new TextDecoder().decode((await reader.read()).value);
+  await reader.cancel();
+  const { crewLink, id } = JSON.parse(text.match(/data: (.*)/)[1]);
+  const key = crewLink.slice('/crew/'.length);
+
+  // Someone with the link and nothing else.
+  assert.equal((await ask(locked, 'GET', crewLink)).status, 200);
+  const card = await (await ask(locked, 'GET', `/handover?key=${key}`)).json();
+  assert.equal(card.title, 'Accident');
+  for (const path of ['/dashboard/activity', '/events', '/config', '/speech-token', `/dashboard/call`])
+    assert.equal((await ask(locked, 'GET', `${path}?key=${key}`)).status, 401, path);
+  assert.equal((await ask(locked, 'GET', `/operator.html?key=${key}`)).status, 302);
+  assert.equal((await ask(locked, 'POST', `/reset?key=${key}`)).status, 401);
+  assert.equal((await ask(locked, 'GET', `/photo/${randomUUID()}.jpg?key=${key}`)).status, 401);
+  for (const wrong of [randomUUID(), '', '__proto__', id])
+    assert.equal((await ask(locked, 'GET', `/handover?key=${wrong}`)).status, 404, wrong);
+
+  await ask(locked, 'POST', '/reset', { cookie, body: JSON.stringify({ id }) });
+  const closed = await (await ask(locked, 'GET', `/handover?key=${key}`)).json();
+  assert.equal(closed.closed, true);
+  assert.equal(closed.photo, null);
+});
+
 test('without operator accounts, a made-up operator pass opens nothing', async () => {
   const body = Buffer.from(JSON.stringify({ email: 'x@example.com', until: Date.now() + 1e9 })).toString('base64url');
   const cookie = `op=${body}.${createHmac('sha256', '').update(body).digest('base64url')}`; // signed with no key

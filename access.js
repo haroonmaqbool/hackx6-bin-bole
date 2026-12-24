@@ -60,6 +60,7 @@ export const ROUTES = {
 export function levelOf(method, pathname, { file = null, asUser = false } = {}) {
   if (file) {
     if (method !== 'GET' && method !== 'HEAD') return null;
+    if (pathname.startsWith('/crew/')) return 'anyone'; // an empty page: server.js checks the link's key for its one call
     return file.endsWith('.html') ? (PAGES[file] ?? 'account') : 'anyone'; // scripts, styles and pictures hold no call
   }
   if (method === 'GET' && /^\/join\/[\w-]{1,32}$/.test(pathname)) return 'anyone'; // the code in it is the key
