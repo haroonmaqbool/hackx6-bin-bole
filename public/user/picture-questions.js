@@ -140,22 +140,17 @@ function button({ className = '', label, html, onClick }) {
 }
 
 // Fill the overlay with one question and show it. allowed: the answers the server accepts.
-// A new question may replace one while a finger is on its way down: that tap must not answer the new one.
-const SETTLE_MS = 400;
-
 function showQuestion(overlay, slot, allowed, { onAnswer, onSkip }) {
   const { text, picture, choices } = PICTURE_QUESTIONS[slot];
   const { layout, answers } = choices(allowed);
-  const readyAt = overlay.style.display === 'flex' ? Date.now() + SETTLE_MS : 0;
-  const settled = (act) => () => Date.now() >= readyAt && act();
   overlay.innerHTML = `<div class="asked">${icon(picture)}<span lang="ur">${text}</span></div>`;
 
   const box = document.createElement('div');
   box.className = layout;
   for (const { value, className, label = value, picture: html } of answers) {
-    box.append(button({ className, label, html, onClick: settled(() => onAnswer(value)) }));
+    box.append(button({ className, label, html, onClick: () => onAnswer(value) }));
   }
   const dontKnow = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
-  overlay.append(box, button({ className: 'unsure', html: dontKnow, onClick: settled(onSkip) }));
+  overlay.append(box, button({ className: 'unsure', html: dontKnow, onClick: onSkip }));
   overlay.style.display = 'flex';
 }

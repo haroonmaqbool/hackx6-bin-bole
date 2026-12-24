@@ -24,7 +24,6 @@ function geminiPlan(state, event) {
         ask: { type: 'ARRAY', items: { type: 'STRING', enum: Object.keys(QUESTIONS) } },
         recall: { type: 'ARRAY', items: { type: 'INTEGER' } },
         repeat: { type: 'BOOLEAN' },
-        recheck: { type: 'BOOLEAN' },
         show: {
           type: 'OBJECT',
           properties: {
@@ -39,19 +38,7 @@ function geminiPlan(state, event) {
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
       ...(event.audio && {
-        propertyOrdering: [
-          'sound',
-          'heard',
-          'slot',
-          'say',
-          'facts',
-          'talk',
-          'ask',
-          'recall',
-          'repeat',
-          'recheck',
-          'show',
-        ],
+        propertyOrdering: ['sound', 'heard', 'slot', 'say', 'facts', 'talk', 'ask', 'recall', 'repeat', 'show'],
       }),
     },
   });
@@ -97,7 +84,6 @@ export async function think(state, event) {
     ask: [out.ask ?? []].flat().filter((slot) => slot && slot !== 'none'),
     recall: out.recall ?? [],
     repeat: out.repeat === true,
-    recheck: out.recheck === true,
     show: out.show,
   };
 }

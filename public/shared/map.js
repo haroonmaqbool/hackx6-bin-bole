@@ -144,7 +144,7 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     const step = () => {
       const elapsed = performance.now() - start;
       // A static route still ends at the same time, without a moving light or a stale vehicle position.
-      const quiet = calm.matches || document.body.classList.contains('silent');
+      const quiet = calm.matches; // the phone of someone hiding still sees help coming
       if (van.getElement().hidden !== quiet) van.getElement().hidden = quiet;
       if (quiet && elapsed < help.duration) {
         ahead.setLatLngs(points);

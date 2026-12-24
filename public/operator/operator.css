@@ -645,7 +645,7 @@
   animation: appear 220ms ease-out;
 }
 @media (hover: hover) and (pointer: fine) {
-  .desk :is(.quiet, #suggest button):hover {
+  .desk .quiet:hover {
     background: var(--line);
   }
   #incoming button:enabled:hover {
@@ -712,24 +712,8 @@
   color: var(--mute);
 }
 
-/* Suggested next questions: one tap asks it. */
-#suggest {
-  display: flex;
-  flex-wrap: wrap;
-  direction: rtl;
-  gap: 6px;
-  padding: 8px 18px;
-}
-#suggest[hidden],
 #resolve[hidden] {
   display: none;
-}
-#suggest button {
-  background: var(--desk);
-  padding: 2px 14px;
-  border-radius: 999px;
-  font-size: 14px;
-  line-height: 2;
 }
 .actions .done {
   background: var(--ink-2, #1d3443);

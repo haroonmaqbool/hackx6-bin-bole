@@ -266,12 +266,8 @@ test('nothing the operator did not ask reaches the phone', () => {
   });
   assert.deepEqual(all.asks, []);
   // a remembered answer is the reply: the kind the AI sorted the question into is not asked as well
-  s.answers.push({
-    question: 'ڈاکو کتنے ہیں؟',
-    answer: 'دو',
-    line: 'میں نے ان سے پوچھا: ڈاکو کتنے ہیں؟ انہوں نے بتایا: دو۔',
-  });
+  s.answers.push({ question: 'ڈاکو کتنے ہیں؟', answer: 'دو', line: 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔' });
   const again = composeReply(s, { talk: '', facts: [], ask: [], recall: [1], slot: 'people_count' });
   assert.deepEqual(again.asks, []);
-  assert.equal(again.say, 'میں نے ان سے پوچھا: ڈاکو کتنے ہیں؟ انہوں نے بتایا: دو۔');
+  assert.equal(again.say, 'ان سے پوچھا گیا: ڈاکو کتنے ہیں؟ ان کا جواب: دو۔');
 });
