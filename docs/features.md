@@ -125,9 +125,13 @@ It opens on sample data, labelled as such. "Demo activity" shows the real calls 
 - **Memory:** each answer on a screen of words is kept with its question (`state.answers`). The AI sees the list on every turn and points to an answer by its number (`recall`); code speaks it. Answers given while the phone rang are told in the opening. The operator's card and the crew card show them too.
 - **The operator always comes first:** their question or instruction takes the screen from the AI's question, and the AI then plans again with the new answer.
 
-**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without a Claude key only the ready questions are asked.
+**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without Claude, follow-ups come from the question book (`agent/scenarios.js`).
 
 **Change it:** how many questions is `MOST_EXTRA` and `MOST_PLANNED` in `agent/call.js`; what a dispatcher asks is the guide at the end of `FOLLOW_UP_PROMPT`.
+
+**Suggested questions:** the desk offers up to five next questions as buttons, chosen by code from the answers so far (`agent/next.js`).
+
+**"Is he still breathing?"** tells the earlier answer and asks again (`recheck`): signs of life, trapped, and how near the attacker is.
 
 ## 20. Talking to the agent
 
@@ -329,7 +333,7 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 | If this fails                | Then                                                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
-| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then a fixed sentence is used |
+| The AI is slow               | A second model is asked after 2.5 seconds. Each gets 8 seconds; then word lists (`ai/offline.js`) and the question book take over |
 | A voice service              | The next one speaks                                                                           |
 | Retell or its tunnel         | Switch Voice to `azure` or `uplift`: the built-in call takes over                             |
 | A Retell call left open      | It ends after 15 seconds of silence, and after 10 minutes at most                             |

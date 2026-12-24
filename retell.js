@@ -3,12 +3,17 @@
 // server over a WebSocket (its "custom LLM" mode), and our agent and safety gate write the words.
 // Docs: https://docs.retellai.com/api-references/llm-websocket
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { WebSocketServer } from 'ws';
+import { problem } from './log.js';
 
 const { env } = process;
 const API = 'https://api.retellai.com';
 const AGENT_FILE = new URL('./.retell-agent', import.meta.url); // the agent's id, kept between runs (git-ignored)
+
+// The address Retell connects to has a secret in it: whoever connects there can answer the call and hear it.
+const SOCKET_PATH = `/llm-websocket/${env.RETELL_SOCKET_SECRET || randomBytes(24).toString('hex')}`;
 
 export const retellReady = () => Boolean(env.RETELL_API_KEY && env.RETELL_PUBLIC_KEY);
 
@@ -66,7 +71,7 @@ const publicHost = () =>
 
 export async function setupRetell(port) {
   const host = publicHost() || (await openTunnel(port)).replace('https://', '');
-  const response_engine = { type: 'custom-llm', llm_websocket_url: `wss://${host}/llm-websocket` };
+  const response_engine = { type: 'custom-llm', llm_websocket_url: `wss://${host}${SOCKET_PATH}` };
   // A host forgets files on every deploy: RETELL_AGENT_ID keeps one agent instead of making a new one each time.
   let agentId = env.RETELL_AGENT_ID || (await readFile(AGENT_FILE, 'utf8').catch(() => '')).trim();
   if (agentId) {
@@ -85,7 +90,7 @@ export async function setupRetell(port) {
 export function attachRetell(server, handlers) {
   const sockets = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
-    if (!req.url.startsWith('/llm-websocket/')) return socket.destroy();
+    if (!req.url.startsWith(`${SOCKET_PATH}/`)) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (ws) => connect(ws));
   });
 
@@ -99,6 +104,8 @@ export function attachRetell(server, handlers) {
         sendJson({ response_type: 'agent_interrupt', interrupt_id: ++interruptId, content, content_complete: true }),
     };
     sendJson({ response_type: 'config', config: { auto_reconnect: true, call_details: false } });
+    // Nothing that arrives may stop the server.
+    ws.on('error', (e) => console.error('retell socket:', problem(e)));
     ws.on('message', (raw) => {
       let event;
       try {
@@ -106,11 +113,12 @@ export function attachRetell(server, handlers) {
       } catch {
         return;
       }
-      if (event.interaction_type === 'ping_pong') sendJson({ response_type: 'ping_pong', timestamp: event.timestamp });
-      else if (event.interaction_type === 'reminder_required')
+      if (event?.interaction_type === 'ping_pong') sendJson({ response_type: 'ping_pong', timestamp: event.timestamp });
+      else if (event?.interaction_type === 'reminder_required')
         line.respond(event.response_id, ''); // stay quiet
-      else if (event.interaction_type === 'response_required') {
-        const said = event.transcript.findLast((u) => u.role === 'user')?.content?.trim() ?? '';
+      else if (event?.interaction_type === 'response_required') {
+        const lines = Array.isArray(event.transcript) ? event.transcript : [];
+        const said = String(lines.findLast((u) => u?.role === 'user')?.content ?? '').trim();
         handlers.onTurn(said, line, event.response_id);
       }
     });

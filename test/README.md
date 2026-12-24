@@ -5,6 +5,7 @@ Run `npm test`. One file for each part of `agent/`.
 | File | What it proves |
 |---|---|
 | `call.test.js` | Nothing unconfirmed is said, and no question is lost |
+| `offline.test.js` | With no AI at all, hundreds of ways a dispatcher asks still reach the phone as the right pictures |
 | `safety-gate.test.js` | Invented facts are blocked, and kind words are not |
 | `photo.test.js` | What the AI sees in a photo is asked, never stated |
 | `comfort.test.js` | The phone's words are kind and true: it never claims an answer or help too early |

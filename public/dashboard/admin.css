@@ -424,7 +424,7 @@ aside :focus-visible {
   --dot: var(--blue);
   color: var(--blue);
 }
-.state.approved {
+.state:is(.approved, .resolved) {
   --dot: var(--go);
 }
 .pager {

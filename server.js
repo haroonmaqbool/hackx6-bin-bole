@@ -8,6 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
+import { meantForThem, offlinePlan } from './ai/offline.js';
 import { looksAsked, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
@@ -15,8 +16,11 @@ import { placeName, roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
 import { saveCall, recentCalls } from './db.js';
 import * as auth from './auth.js';
+import { problem } from './log.js';
 
 const PORT = process.env.PORT || 3000;
+// One failed request in the background (a voice, a map, a database row) must never end every call.
+process.on('unhandledRejection', (e) => console.error('unhandled:', problem(e ?? {})));
 
 // Every call that has not ended, by the phone it came from, oldest first.
 const calls = new Map();
@@ -58,10 +62,11 @@ function summary(call) {
     flags: flags.length,
   };
 }
-function archive(call) {
+function archive(call, outcome) {
   if (!call.id) return;
   const item = summary(call);
-  if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
+  if (outcome) item.status = outcome;
+  else if (['active', 'ringing', 'preparing'].includes(item.status)) item.status = 'ended';
   history.unshift({ ...item, endedAt: Date.now() });
   history.length = Math.min(history.length, 100);
   const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
@@ -135,6 +140,7 @@ const viewFor = (phone) =>
         waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })),
         incoming: incoming(),
         canPick: !state.answeredAt,
+        suggestions: agent.onTheLine(state) ? agent.suggestions(state) : [],
       }
     : view(callOf(phone));
 // Every change passes through here, so this is where a prepared call starts to ring.
@@ -230,8 +236,8 @@ function armWaitTimer(call) {
 }
 
 // Live mode: the AI plans the reply and agent.composeReply builds what is spoken from it.
-// If the AI fails or is slow, fall back to the fixed sentences.
-async function live(event, fallback) {
+// Returns null if the AI fails or is too slow: the words are then understood without it (offline).
+async function live(event) {
   const call = state;
   try {
     const r = await think(state, event);
@@ -252,6 +258,7 @@ async function live(event, fallback) {
     // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
     // operator was talking to it, so their words are not put on the person's phone as a question.
     if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
+    if (r.slot === 'statement' && meantForThem(r.heard)) r.slot = 'instruction';
     // The operator repeated the question the person is still looking at: it stays as it is.
     const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
     if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {
@@ -260,7 +267,7 @@ async function live(event, fallback) {
     }
     const { say, asks, blocked } = agent.composeReply(state, r, event);
     if (blocked) {
-      console.log(`  gate blocked (${blocked})`);
+      console.log("  gate blocked the AI's own words");
       state.log.push({ who: 'gate', text: r.talk, why: blocked }); // shown to the operator: what was stopped
     }
     for (const slot of asks) agent.askUser(state, slot);
@@ -269,9 +276,8 @@ async function live(event, fallback) {
     await speak(call, [say]);
     return r;
   } catch (e) {
-    console.error('think failed:', e.errors?.map((x) => x.message) ?? e.message);
-    await speak(call, fallback());
-    return {};
+    console.error('think failed:', problem(e));
+    return null;
   }
 }
 
@@ -284,6 +290,10 @@ function planFollowUps(call) {
   planning.add(call);
   call.plannedWith = agent.learned(call);
   followUps(call)
+    .catch((e) => {
+      console.error('follow-ups from the question book:', problem(e));
+      return agent.nextFromBook(call);
+    })
     .then(({ ask, own }) => {
       if (hasEnded(call)) return;
       const asking = call.pending;
@@ -291,7 +301,7 @@ function planFollowUps(call) {
       if (call.pending !== asking) armWaitTimer(call);
       publish();
     })
-    .catch((e) => console.error('follow-ups not planned:', e.message))
+    .catch((e) => console.error('follow-ups not planned:', problem(e)))
     .finally(() => planning.delete(call));
 }
 
@@ -308,6 +318,50 @@ function showWords(call, text) {
   return [agent.messageLine(call)];
 }
 
+// The AI could not be reached: the words are understood by lists (ai/offline.js), so the right pictures still
+// reach the phone. Words that fit nothing go to the phone as they are.
+async function offline(call, text) {
+  if (state !== call) return NO_CALL;
+  if (!text) {
+    await speak(call, [agent.LINES.repeat]);
+    return { slot: null };
+  }
+  const plan = offlinePlan(text);
+  const nothing =
+    !plan.slot || (!plan.book.length && plan.ask.length && !plan.ask.some((slot) => answerable(call, slot)));
+  if (nothing) {
+    await speak(call, showWords(call, text));
+    return { text, slot: plan.slot };
+  }
+  call.log.push({ who: 'operator', text });
+  if (plan.slot === 'instruction') agent.passOn(call, text);
+  agent.askFromBook(call, plan.book, plan.ask.length ? null : text);
+  const { say, asks } = agent.composeReply(call, plan);
+  for (const slot of asks) agent.askUser(call, slot);
+  armWaitTimer(call);
+  publish();
+  await speak(call, [say]);
+  return { text, slot: plan.slot };
+}
+const answerable = (call, slot) =>
+  ['location', 'emergency_type'].includes(slot) || agent.fits(slot, call.facts.emergency_type);
+
+// A suggested question, tapped on the desk: no AI needed to understand it.
+async function askSuggested(slot) {
+  if (!agent.onTheLine(state)) return NO_CALL;
+  const call = state;
+  const inBook = Object.hasOwn(agent.BOOK, slot);
+  if (!inBook && !agent.fits(slot, call.facts.emergency_type)) throw Error('Unknown question');
+  call.log.push({ who: 'operator', text: inBook ? agent.BOOK[slot].question : `${agent.ASKING[slot]}؟` });
+  if (inBook) agent.askFromBook(call, [slot]);
+  const { say, asks } = agent.composeReply(call, { talk: '', facts: [], ask: null, slot: inBook ? 'custom' : slot });
+  for (const asked of asks) agent.askUser(call, asked);
+  armWaitTimer(call);
+  publish();
+  await speak(call, [say]);
+  return { slot };
+}
+
 async function handleQuestion(input) {
   if (!agent.onTheLine(state)) return NO_CALL;
   const call = state;
@@ -320,7 +374,7 @@ async function handleQuestion(input) {
   // What operators say to the agent itself (hello? who is this? hold on) has a set answer: no AI, no wait.
   const chat = input.text && quickSay(input.text);
   if (chat) {
-    console.log(`quick: "${input.text}" -> ${chat.say ?? chat.slot}`);
+    console.log(`quick -> ${chat.say ?? chat.slot}`);
     state.log.push({ who: 'operator', text: input.text });
     await speak(call, [agent.composeReply(state, chat).say]);
     return { text: input.text, slot: chat.slot };
@@ -328,7 +382,7 @@ async function handleQuestion(input) {
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   const quick = input.text && quickSlot(input.text);
   if (quick) {
-    console.log(`quick: "${input.text}" -> ${quick}`);
+    console.log(`quick -> ${quick}`);
     state.log.push({ who: 'operator', text: input.text });
     const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
     if (ask) agent.askUser(state, ask);
@@ -338,7 +392,7 @@ async function handleQuestion(input) {
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
-    const r = await live(input, () => (input.text ? showWords(call, input.text) : [agent.LINES.repeat]));
+    const r = (await live(input)) ?? (await offline(call, input.text));
     armWaitTimer(call);
     return { text: r.heard, slot: r.slot, sound: r.sound };
   }
@@ -371,7 +425,7 @@ async function lookForProblems(call, jpeg) {
   try {
     return await findProblems(jpeg);
   } catch (e) {
-    console.error('camera not understood:', e.errors?.map((x) => x.message) ?? e.message);
+    console.error('camera not understood:', problem(e));
     return []; // the camera works without the AI
   } finally {
     looking = false;
@@ -420,7 +474,7 @@ async function receivePhoto(call, jpeg, flag) {
       if (call.pending !== asking) armWaitTimer(call);
       publish();
     })
-    .catch((e) => console.error('photo not understood:', e.errors?.map((x) => x.message) ?? e.message));
+    .catch((e) => console.error('photo not understood:', problem(e)));
   if (say.length) await speak(call, say);
 }
 
@@ -439,7 +493,7 @@ async function retellTurn(line, id, run) {
   try {
     await run();
   } catch (e) {
-    console.error('retell turn:', e.message);
+    console.error('retell turn:', problem(e));
   }
   if (retell?.turn === turn) retell.turn = null;
   line.respond(id, turn.join(' '));
@@ -541,7 +595,8 @@ const routes = {
     publish();
     if (say.length) await speak(call, say);
   },
-  'POST /ask': ({ text }) => handleQuestion({ text: String(text ?? '').trim() }),
+  'POST /ask': ({ text, slot }) =>
+    slot == null ? handleQuestion({ text: String(text ?? '').trim() }) : askSuggested(slot),
   'POST /decision': ({ approve }) => {
     if (!agent.canDecide(state)) return;
     state.status = approve ? 'approved' : 'rejected';
@@ -568,6 +623,7 @@ const routes = {
         ? "don't know"
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
     call.log.push({ who: 'user', text: `answer to "${message.lines.at(-1)}": ${tapped}` });
+    armWaitTimer(call); // the question behind it gets its full time
     publish();
     if (say.length) await speak(call, say);
   },
@@ -581,16 +637,21 @@ const routes = {
   },
   // The call on the desk ends and the caller who waited longest comes next.
   // id: the call the operator meant, so a second press cannot end the next one.
-  'POST /reset': ({ id }) => {
-    if (id && id !== state.id) return;
-    archive(state);
-    clearTimeout(waitTimers.get(state));
-    clearTimeout(replyTimers.get(state)?.timer);
-    for (const [phone, call] of calls) if (call === state) calls.delete(phone);
-    state = calls.values().next().value ?? agent.newState();
-    publish();
+  'POST /reset': ({ id }) => closeCall(id),
+  // Help arrived.
+  'POST /resolve': ({ id }) => {
+    if (agent.canResolve(state)) closeCall(id, 'resolved');
   },
 };
+function closeCall(id, outcome) {
+  if (id && id !== state.id) return;
+  archive(state, outcome);
+  clearTimeout(waitTimers.get(state));
+  clearTimeout(replyTimers.get(state)?.timer);
+  for (const [phone, call] of calls) if (call === state) calls.delete(phone);
+  state = calls.values().next().value ?? agent.newState();
+  publish();
+}
 
 function readBody(req, limit = 5e6) {
   return new Promise((resolve, reject) => {
@@ -672,6 +733,7 @@ const STAFF_CALLS = new Set([
   '/talk',
   '/decision',
   '/reset',
+  '/resolve',
   '/voice',
   '/mode',
   '/speech-token',
@@ -689,9 +751,10 @@ const safeNext = (next) => (/^\/(?!\/)[\w./-]*$/.test(next ?? '') ? next : '/ope
 const TOUCHES = new Set(['/tap', '/skip', '/read', '/reply', '/flag', '/alive', '/scanning', '/photo']);
 
 const server = createServer(async (req, res) => {
-  const { pathname, searchParams } = new URL(req.url, 'http://x');
   const json = (code, data) =>
     res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(data ?? {}));
+  if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
+  const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
     const operator = auth.operatorOf(req.headers.cookie);
     if (auth.required && !operator && forStaff(pathname, searchParams)) {
@@ -813,7 +876,8 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, headers).end(body);
   } catch (e) {
-    console.error(e.message);
+    console.error(`${pathname}:`, problem(e));
+    if (res.headersSent) return res.end();
     json(e.code === 'ENOENT' ? 404 : 500, { error: e.message });
   }
 });

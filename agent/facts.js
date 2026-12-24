@@ -72,6 +72,7 @@ export const LINES = {
   asked: 'جی، ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   repeat: 'معذرت، میں ٹھیک سے سن نہیں سکا۔ براہ کرم دوبارہ بتائیے۔',
+  earlier: 'انہوں نے پہلے یہ بتایا تھا۔', // before a fact that is being asked again
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
   // What the phone itself measured. Never what the AI thinks it means.
   quiet: 'انہوں نے پچھلے دو سوالوں کا جواب نہیں دیا اور فون کو نہیں چھوا۔',
@@ -108,6 +109,7 @@ export const SAY = {
   listening: 'جی، میں سن رہا ہوں۔ آپ پوچھیے۔',
   holding: 'جی، میں لائن پر ہی ہوں۔',
   grateful: 'آپ کا بہت شکریہ۔ براہ کرم جلدی کیجیے۔',
+  language: 'معذرت، میں صرف اردو میں بات کر سکتا ہوں۔',
   unknown: 'معذرت، یہ مجھے معلوم نہیں۔',
   cannot_ask: LINES.other,
   unclear: LINES.repeat,
@@ -197,3 +199,7 @@ export function factLine(slot, value) {
 // Signs that can kill in minutes: they interrupt, and come first in the opening.
 const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes', attacker_near: 'yes' };
 export const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
+
+// Answers that can change within minutes: "is he still breathing?" asks again.
+const CAN_CHANGE = ['conscious', 'breathing', 'bleeding', 'trapped', 'attacker_near', 'safe_place'];
+export const canChange = (slot) => CAN_CHANGE.includes(slot);

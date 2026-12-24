@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +25,7 @@ before(async () => {
     AZURE_SPEECH_KEY: 'none',
     AZURE_SPEECH_REGION: 'test.invalid',
     VOICE: 'azure',
+    RETELL_SOCKET_SECRET: 'test-secret',
     PLACE_SERVICE: 'https://test.invalid',
   };
   const { PATH, SystemRoot } = process.env;
@@ -225,4 +226,61 @@ test('the city view counts the waiting calls too', async () => {
   const rows = await (await fetch(`${address}/dashboard/activity`)).json();
   const open = rows.filter(({ status }) => ['preparing', 'ringing', 'active'].includes(status));
   assert.deepEqual(open.map(({ type }) => type).sort(), ['accident', 'fire']);
+});
+
+// Suggested questions, words the AI never answers about (there is none here), and the end of a call.
+test('a whole call goes on without the AI, and approved help can be marked as resolved', async () => {
+  await clearDesk();
+  const phone = await newPhone();
+  await phone.post('/start', { emergency_type: 'fire', lat: 31.47, lng: 74.41, confirmed: true });
+  await post('/accept');
+  let desk = await call();
+  assert.ok(desk.suggestions.length);
+  assert.equal((await phone.sees()).suggestions, undefined); // the caller does not see the desk's
+  await post('/ask', { slot: 'smoke' });
+  assert.match((await phone.sees()).message.lines[0], /دھواں/);
+  await phone.post('/reply', { value: 'yes' });
+  desk = await call();
+  assert.equal(desk.answers.length, 1);
+  assert.ok(!desk.suggestions.some(({ slot }) => slot === 'smoke'));
+  assert.ok((await post('/ask', { slot: 'constructor' })).error);
+
+  await post('/resolve', { id: desk.id });
+  assert.equal((await call()).status, 'active'); // only approved help can have arrived
+  await post('/decision', { approve: true });
+  await post('/resolve', { id: desk.id });
+  assert.equal((await call()).status, 'idle');
+  const [latest] = await (await fetch(`${address}/dashboard/activity`)).json();
+  assert.equal(latest.status, 'resolved');
+});
+
+test('an address that is not one gets an error, and the server goes on', async () => {
+  const { port } = new URL(address);
+  const socket = connect(port, 'localhost');
+  socket.end('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+  let answer = '';
+  for await (const chunk of socket) answer += chunk;
+  assert.match(answer, /^HTTP\/1.1 400/);
+  assert.equal((await fetch(`${address}/config`)).status, 200);
+});
+
+test('the address Retell uses is secret, and strange messages there do not stop the server', async () => {
+  const socketAt = (path) => new WebSocket(`${address.replace('http', 'ws')}${path}`);
+  const stranger = socketAt('/llm-websocket/any');
+  assert.equal(
+    await new Promise((done) => ((stranger.onerror = () => done('refused')), (stranger.onopen = () => done('open')))),
+    'refused',
+  );
+  const line = socketAt('/llm-websocket/test-secret/any');
+  await new Promise((open) => (line.onopen = open));
+  for (const text of [
+    'null',
+    '7',
+    '{"interaction_type":"response_required","transcript":7}',
+    '{"interaction_type":"response_required","transcript":[null]}',
+  ])
+    line.send(text);
+  await new Promise((next) => setTimeout(next, 100));
+  line.close();
+  assert.equal((await fetch(`${address}/config`)).status, 200);
 });

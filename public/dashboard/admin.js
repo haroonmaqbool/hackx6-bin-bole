@@ -9,7 +9,8 @@ const ANSWER_GOAL = 30 * SECOND;
 const openedAt = Date.now();
 
 const isOpen = (r) => ['preparing', 'ringing', 'active'].includes(r.status);
-const isDecided = (r) => ['approved', 'rejected'].includes(r.status);
+const isDecided = (r) => ['approved', 'resolved', 'rejected'].includes(r.status);
+const wasApproved = (r) => ['approved', 'resolved'].includes(r.status); // resolved: the approved help arrived
 const answerTime = (r) => (r.answeredAt ? r.answeredAt - r.startedAt : null);
 
 const timeText = (t, options) => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', ...options });

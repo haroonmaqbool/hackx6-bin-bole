@@ -100,6 +100,7 @@ const statusLabel = {
   ringing: 'Ringing',
   active: 'On call',
   approved: 'Approved',
+  resolved: 'Resolved',
   rejected: 'Declined',
   ended: 'Ended',
   idle: 'Standby',

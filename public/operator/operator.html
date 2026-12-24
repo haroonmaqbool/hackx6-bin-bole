@@ -34,6 +34,7 @@
     <div id="ring"><i data-icon="call"></i><div>Incoming call<small>An AI is speaking for someone who cannot. They read your words on their phone.</small></div><button id="accept">Accept</button></div>
     <ul id="log"></ul>
     <div class="theySee" id="theySee" hidden><i data-icon="phoneInHand"></i><span>Their phone</span><b dir="auto" id="theirScreen"></b><em id="messageRead"></em></div>
+    <div id="suggest" aria-label="Suggested questions" hidden></div>
     <div class="talk">
       <div id="mic"><i data-icon="mic"></i><span id="micState">Microphone turns on when you accept</span><div id="level"><div id="meter"></div></div>
         <button class="quiet" id="micOn" hidden>Turn on microphone</button><button class="quiet" id="mute">Mute</button></div>
@@ -57,6 +58,7 @@
     <div class="actions">
       <button class="yes" id="approve"><i data-icon="ambulance"></i>Approve help</button>
       <button class="no" id="reject">Reject</button>
+      <button class="done" id="resolve" title="Help has arrived. Closes the call." hidden><i data-icon="check"></i>Mark resolved</button>
     </div>
   </div>
 </main>

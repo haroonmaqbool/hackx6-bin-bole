@@ -232,12 +232,16 @@ $('mute').onclick = () => {
 };
 // Hang up: the AI stops mid-sentence, the Retell call ends and the phone shows the call has ended.
 // Someone who waited is on the desk at once, so a double click must not hang up on them too.
-$('newCall').onclick = $('endCall').onclick = ({ detail: clicks }) => {
-  if (clicks > 1) return;
-  speaker.stop();
-  retellCall?.end();
-  post('/reset', { id: current.id });
-};
+const hangUp =
+  (path) =>
+  ({ detail: clicks }) => {
+    if (clicks > 1) return;
+    speaker.stop();
+    retellCall?.end();
+    post(path, { id: current.id });
+  };
+$('newCall').onclick = $('endCall').onclick = hangUp('/reset');
+$('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
 $('approve').onclick = () => post('/decision', { approve: true });
 $('reject').onclick = () => post('/decision', { approve: false });
 $('mode').onchange = () => post('/mode', { mode: $('mode').value });
@@ -318,6 +322,19 @@ function renderIncident(call) {
   const unknown = slots.filter((slot) => !showing(slot) && matters.includes(slot)).map((slot) => FACTS[slot].label);
   $('unknown').textContent = call.status !== 'idle' && unknown.length ? `Not known yet: ${unknown.join(', ')}` : '';
 }
+
+// What to ask next, from the answers so far. One tap asks it.
+function renderSuggestions({ suggestions = [] }) {
+  $('suggest').hidden = !suggestions.length;
+  const chip = ({ slot, text }) => `<button data-slot="${slot}" lang="ur">${escapeHtml(text)}</button>`;
+  put($('suggest'), suggestions.map(chip).join(''));
+}
+$('suggest').onclick = async ({ target }) => {
+  const slot = target.closest('button')?.dataset.slot;
+  if (!slot) return;
+  const { error } = await post('/ask', { slot });
+  if (error) hint(error);
+};
 
 // The AI's boxes on the photo: a hint where to look.
 const MARK_NAMES = { person: 'Person', blood: 'Blood', fire: 'Fire', smoke: 'Smoke', vehicle: 'Vehicle' };
@@ -453,10 +470,12 @@ function render(call) {
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
+  renderSuggestions(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
   $('endCall').hidden = call.status === 'idle';
+  $('resolve').hidden = call.status !== 'approved';
   $('crewCard').hidden = call.status === 'idle';
   $('crewCard').classList.toggle('ready', call.status === 'approved'); // the moment to send it
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';

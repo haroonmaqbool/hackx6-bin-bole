@@ -1,6 +1,7 @@
 // Live mode: the AI hears the operator, remembers the call, and plans the reply, in one request.
 // It never writes a fact: it names them, and composeReply (agent/safety-gate.js) speaks the sentences.
 import { QUESTIONS, SAY, SLOTS, toSlot } from '../agent/index.js';
+import { problem } from '../log.js';
 import { claudePlan, claudeReady } from './claude.js';
 import { SOUNDS, audioPart, fastest } from './gemini.js';
 import { turnPrompt } from './prompts.js';
@@ -23,6 +24,7 @@ function geminiPlan(state, event) {
         ask: { type: 'ARRAY', items: { type: 'STRING', enum: Object.keys(QUESTIONS) } },
         recall: { type: 'ARRAY', items: { type: 'INTEGER' } },
         repeat: { type: 'BOOLEAN' },
+        recheck: { type: 'BOOLEAN' },
         show: {
           type: 'OBJECT',
           properties: {
@@ -37,7 +39,19 @@ function geminiPlan(state, event) {
       },
       required: [...(event.audio ? ['sound'] : []), 'heard', 'slot', 'facts', 'talk', 'ask'],
       ...(event.audio && {
-        propertyOrdering: ['sound', 'heard', 'slot', 'say', 'facts', 'talk', 'ask', 'recall', 'repeat', 'show'],
+        propertyOrdering: [
+          'sound',
+          'heard',
+          'slot',
+          'say',
+          'facts',
+          'talk',
+          'ask',
+          'recall',
+          'repeat',
+          'recheck',
+          'show',
+        ],
       }),
     },
   });
@@ -50,7 +64,7 @@ function plan(state, event) {
   if (event.audio || !claudeReady()) return geminiPlan(state, event);
   let answered = false;
   const first = claudePlan(state, event).then((out) => ((answered = true), out));
-  first.catch((e) => console.error('  claude:', e.message));
+  first.catch((e) => console.error('  claude:', problem(e)));
   const backup = new Promise((start) => {
     first.catch(start);
     setTimeout(start, HEDGE_MS);
@@ -69,7 +83,7 @@ export async function think(state, event) {
   const started = Date.now();
   const out = await plan(state, event);
   console.log(
-    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} "${out.heard ?? event.text}" -> ${out.slot}, say ${out.say}, facts [${out.facts}] "${out.talk ?? ''}" (ask ${out.ask})${out.show ? ` show ${JSON.stringify(out.show)}` : ''}`,
+    `think ${Date.now() - started}ms: ${out.sound ?? 'text'} -> ${toSlot(out.slot)}, say ${out.say}, facts [${out.facts}] (ask ${out.ask})`,
   );
   if (event.audio && (out.sound !== 'speech' || !out.heard?.trim()))
     return { sound: out.sound === 'noise' ? 'noise' : 'unclear' };
@@ -83,6 +97,7 @@ export async function think(state, event) {
     ask: [out.ask ?? []].flat().filter((slot) => slot && slot !== 'none'),
     recall: out.recall ?? [],
     repeat: out.repeat === true,
+    recheck: out.recheck === true,
     show: out.show,
   };
 }

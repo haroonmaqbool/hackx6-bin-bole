@@ -52,6 +52,7 @@ export const newState = () => ({
   pending: null, // the picture question on the user's screen
   asks: [], // slots the operator is waiting to hear about
   skipped: [], // slots the user didn't know
+  rechecks: [], // slots being asked again: the old answer stands until a new one is tapped
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks }: the flag's place in the photo from 0 to 1, and the AI's boxes
   photoAsks: [], // slots worth asking about after seeing the photo
@@ -74,12 +75,14 @@ export const newState = () => ({
 export const onTheLine = (state) => ['active', 'approved', 'rejected'].includes(state.status);
 // Help is approved or rejected only by someone who has picked up and heard what happened.
 export const canDecide = onTheLine;
+// Only help that was approved can have arrived.
+export const canResolve = (state) => state.status === 'approved';
 
 // Put the next question on the user's screen: the operator's first, then what the photo raised, then
 // the dispatcher's list.
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
-  const open = (slot) => !Object.hasOwn(state.facts, slot);
+  const open = (slot) => !Object.hasOwn(state.facts, slot) || state.rechecks.includes(slot);
   state.asks = state.asks.filter(open);
   if (state.pending && open(state.pending)) return;
   const kind = state.facts.emergency_type;
@@ -123,6 +126,7 @@ export const wantsPlan = (state) =>
 
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
+  if (Object.hasOwn(state.facts, slot) && !state.rechecks.includes(slot)) state.rechecks.push(slot);
   state.skipped = state.skipped.filter((s) => s !== slot);
   if (!state.asks.includes(slot)) state.asks.push(slot);
   nextQuestion(state);
@@ -134,6 +138,7 @@ export function skip(state) {
   if (!slot) return [];
   const asked = state.asks.includes(slot);
   state.asks = state.asks.filter((s) => s !== slot);
+  state.rechecks = state.rechecks.filter((s) => s !== slot);
   state.skipped.push(slot);
   state.pending = null;
   nextQuestion(state);
@@ -377,6 +382,7 @@ export function tap(state, slot, value) {
   const changed = state.facts[slot] !== value;
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
   state.facts[slot] = value;
+  state.rechecks = state.rechecks.filter((s) => s !== slot);
   nextQuestion(state);
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
