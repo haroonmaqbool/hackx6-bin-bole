@@ -1,0 +1,734 @@
+/* The city overview. Colours and type come from shared.css, the same as the operator's desk. */
+.city {
+  --panel: #fff;
+  --hair: #e6e3d8;
+  --bar: #345061;
+  background: var(--desk);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.city :is(h1, h2, p, dl, dd, table) {
+  margin: 0;
+}
+.city h1 {
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.city h2 {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.city a {
+  color: inherit;
+}
+
+/* --- The menu --- */
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 208px;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  background: var(--ink);
+  color: #c3d0d7;
+}
+.brand {
+  padding: 0 10px;
+}
+.brand img {
+  display: block;
+}
+nav {
+  display: grid;
+  gap: 2px;
+}
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background 0.16s;
+}
+nav a:hover {
+  background: #1d344280;
+  color: #fff;
+}
+nav a.selected {
+  background: var(--ink-2);
+  color: #fff;
+}
+nav .icon {
+  width: 18px;
+  height: 18px;
+}
+.screens {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink-2);
+}
+
+/* --- The page --- */
+.city main {
+  margin-left: 208px;
+  padding: 24px 28px 20px;
+  max-width: 1680px;
+}
+.city header,
+.heading,
+.controls,
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.city header,
+.heading {
+  justify-content: space-between;
+}
+.city header {
+  margin-bottom: 20px;
+}
+.city header p,
+.heading > span,
+.pager,
+.city footer {
+  color: var(--mute);
+}
+
+/* Each menu item is a screen of its own; the overview shows them together. */
+[data-view='reports'] #places,
+[data-view='map'] :is(#figures, #reports, #sessions),
+[data-view='sessions'] :is(#figures, #reports, #coverage) {
+  display: none;
+}
+[data-view='map'] #places,
+[data-view='sessions'] #places {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-view='reports'] #plot {
+  height: 340px;
+}
+[data-view='map'] #coverage #cityMap {
+  height: max(320px, calc(100dvh - 268px));
+}
+.city section,
+#figures {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.city section {
+  padding: 16px 18px;
+  min-width: 0;
+}
+.heading {
+  min-height: 34px;
+  margin-bottom: 12px;
+}
+.heading > span {
+  font-size: 13px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.columns.even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.city footer {
+  font-size: 13px;
+}
+
+/* --- Controls --- */
+.city select,
+.plain,
+.source {
+  height: 34px;
+  border: 1px solid #cfcbbd;
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 650;
+}
+.city select {
+  padding: 0 8px;
+  cursor: pointer;
+}
+.plain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  transition: background 0.16s;
+}
+.plain .icon {
+  width: 16px;
+  height: 16px;
+}
+.city :is(select, .plain):hover:enabled {
+  background: var(--card);
+}
+.plain:active:enabled {
+  background: var(--line);
+}
+.plain:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.source {
+  display: flex;
+  overflow: hidden;
+}
+.source button {
+  background: none;
+  padding: 0 13px;
+  color: var(--mute);
+}
+.source button + button {
+  border-left: 1px solid #cfcbbd;
+}
+.source [aria-pressed='false']:hover {
+  background: var(--card);
+}
+.source [aria-pressed='true'] {
+  background: var(--ink-2);
+  color: #fff;
+}
+.city :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.source :focus-visible {
+  outline-offset: -3px;
+  outline-color: var(--coral);
+}
+aside :focus-visible {
+  outline-color: var(--coral);
+}
+
+/* --- The figures: one strip, read from left to right --- */
+#figures {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin-bottom: 16px;
+  background: var(--hair); /* shows through the gaps as thin lines */
+  overflow: hidden;
+}
+#figures > div {
+  background: var(--panel);
+  padding: 14px 18px 15px;
+}
+#figures dt {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 600;
+}
+#figures dd {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+#figures p {
+  font-size: 12.5px;
+  color: var(--mute);
+}
+#figures .waiting dd {
+  color: var(--stop);
+}
+
+/* --- Reports over time --- */
+#plot {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 190px;
+  margin: 8px 0 22px 30px;
+}
+#plot .line {
+  position: absolute;
+  inset: auto 0 var(--at);
+  border-top: 1px solid var(--hair);
+}
+#plot .line span {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+}
+#plot span,
+#plot small {
+  font-size: 12px;
+  color: var(--mute);
+}
+#plot .slot {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+#plot .slot > div {
+  width: 100%;
+  background: var(--bar);
+  border-radius: 2px 2px 0 0;
+}
+#plot .slot:hover > div {
+  background: var(--ink);
+}
+#plot .slot:hover::before {
+  content: '';
+  position: absolute;
+  inset: 0 -1px;
+  background: #1022300d;
+}
+#plot small {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  white-space: nowrap;
+}
+#plot .slot:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% - 26px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#plot .slot:nth-last-child(-n + 4):hover::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+#plot .slot:nth-child(-n + 8):hover::after {
+  left: 0;
+  transform: none;
+}
+
+/* --- Tables --- */
+.city table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.city th {
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.city td {
+  height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--hair);
+  white-space: nowrap;
+}
+.city :is(th, td):first-child {
+  padding-left: 0;
+}
+.city :is(th, td):last-child {
+  padding-right: 0;
+}
+.city tbody tr:last-child td {
+  border-bottom: 0;
+}
+.city .number {
+  text-align: right;
+}
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+}
+.kind .icon {
+  color: var(--type);
+  width: 18px;
+  height: 18px;
+}
+#types td {
+  height: 47px;
+}
+#types .share {
+  display: block;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: linear-gradient(var(--bar), var(--bar)) left / var(--part) 100% no-repeat var(--hair);
+}
+.scroll {
+  overflow-x: auto;
+}
+#list {
+  min-height: 384px;
+}
+#list tbody tr {
+  cursor: pointer;
+}
+#list tbody tr:has(button):hover {
+  background: var(--card);
+}
+#list tr:has(td[colspan]) {
+  cursor: default;
+}
+#list td[colspan] {
+  height: 340px;
+  text-align: center;
+  color: var(--mute);
+  white-space: normal;
+}
+#list button {
+  background: none;
+  padding: 4px 0;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot, #8b979e);
+}
+.state.ringing {
+  --dot: var(--stop);
+  color: var(--stop);
+}
+.state:is(.active, .preparing) {
+  --dot: var(--blue);
+  color: var(--blue);
+}
+.state.approved {
+  --dot: var(--go);
+}
+.pager {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.pager span {
+  margin-right: auto;
+}
+.pager .plain {
+  width: 34px;
+  padding: 0;
+}
+
+/* --- The map (art.js adds its controls) --- */
+#cityMap {
+  height: 396px;
+  border-radius: 8px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #e6e9e6;
+}
+section > .map:not(.leaflet-dragging) {
+  cursor: pointer; /* a click opens it full size */
+}
+.map .leaflet-tile-pane {
+  filter: grayscale(0.75) contrast(0.92) brightness(1.03);
+}
+.map.night .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) grayscale(0.82) brightness(0.82) contrast(0.92);
+}
+.map .leaflet-control-zoom,
+.map .mapStyles,
+.map .mapExpand {
+  margin: 10px;
+  border: 1px solid #cfcbbd;
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.map .mapStyles {
+  display: flex;
+}
+.map .mapStyles button,
+.map .mapExpand,
+.map .leaflet-control-zoom a {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.map .mapExpand {
+  border-radius: 8px;
+}
+.map .icon {
+  width: 17px;
+  height: 17px;
+}
+.map :is(.mapStyles button, .mapExpand, .leaflet-control-zoom a):hover {
+  background: var(--card);
+}
+.map .mapStyles [aria-pressed='true'] {
+  background: var(--ink-2);
+  color: #fff;
+}
+.map .leaflet-control-scale-line {
+  border-color: var(--mute);
+  background: #ffffffb0;
+  color: var(--ink);
+}
+.map .leaflet-control-attribution {
+  background: #ffffffd9;
+  color: var(--mute);
+}
+.tileWarning {
+  display: none;
+  position: absolute;
+  z-index: 500;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--warn);
+  color: var(--warn-ink);
+  font-size: 12px;
+}
+.missingTiles .tileWarning {
+  display: block;
+}
+.incidentSymbol span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: var(--paint);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 1px 4px #10222e59;
+}
+.incidentSymbol:hover span {
+  background: var(--ink);
+}
+#legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding-top: 12px;
+  margin-left: -10px;
+}
+#legend button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+#legend button .icon {
+  color: var(--type);
+}
+#legend button:hover:enabled {
+  background: var(--card);
+}
+#legend [aria-pressed='true'] {
+  border-color: var(--type);
+}
+#legend button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#legend small {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* --- One session, and messages --- */
+.city dialog {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+}
+.city dialog::backdrop {
+  background: #10222e8c;
+}
+#detail {
+  width: min(420px, 92vw);
+  padding: 20px;
+}
+#detail h2 {
+  font-size: 18px;
+}
+#detail dl {
+  margin: 14px 0 18px;
+}
+#detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px 0;
+  border-top: 1px solid var(--hair);
+}
+#detail dt {
+  color: var(--mute);
+}
+#detail dd {
+  font-weight: 650;
+  text-align: right;
+}
+#record .controls:not(:empty) {
+  margin-bottom: 8px;
+}
+#record a.plain {
+  text-decoration: none;
+}
+#record .pick {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: space-between;
+}
+dialog.wideMap {
+  width: 96vw;
+  height: 94dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+.wideMap #cityMap {
+  height: 100%;
+  border-radius: 0;
+}
+#toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2500;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* --- Smaller screens --- */
+@media (max-width: 1280px) {
+  #figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .columns,
+  .columns.even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #list {
+    min-height: 0;
+  }
+}
+@media (max-width: 900px) {
+  aside {
+    position: static;
+    width: auto;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .brand {
+    padding: 0;
+  }
+  nav {
+    display: flex;
+    overflow-x: auto;
+  }
+  nav a {
+    flex: none;
+  }
+  .screens {
+    margin: 0;
+    padding-top: 8px;
+  }
+  .city main {
+    margin: 0;
+    padding: 18px 16px;
+  }
+  .city header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 600px) {
+  .city main {
+    padding: 16px 12px;
+  }
+  .city section {
+    padding: 12px 14px;
+  }
+  .city .controls {
+    flex-wrap: wrap;
+  }
+  .city :is(select, .plain, .source),
+  #legend button {
+    height: 40px;
+  }
+  .pager .plain {
+    width: 40px;
+  }
+  #figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #figures > div {
+    padding: 12px 14px;
+  }
+  #sessions .heading {
+    flex-wrap: wrap;
+  }
+  #cityMap {
+    height: 320px;
+  }
+  .city :is(th, td) {
+    padding-inline: 6px;
+  }
+  nav .icon {
+    display: none;
+  }
+  /* The status matters more; both are in the session's details. */
+  #list :is(th, td):is(:nth-child(3), :nth-child(4)) {
+    display: none;
+  }
+  /* Every other label would touch the next one. */
+  #plot small:not(.wide) {
+    display: none;
+  }
+}
