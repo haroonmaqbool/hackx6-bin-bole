@@ -1,0 +1,75 @@
+/* Answering with a blink or one touch (scanning.js). */
+
+/* The switch: top left, the one corner where no screen keeps a control or its words. Above the questions and
+   the operator's message, below the black screen. */
+#scanToggle {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 12;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink-2);
+  box-shadow: 0 0 0 2px var(--ink-3);
+  font-size: 20px;
+  line-height: 1;
+  opacity: 0.6; /* quiet until it is wanted */
+}
+#scanToggle[aria-pressed='true'] {
+  background: var(--coral);
+  box-shadow: 0 0 0 3px #fff;
+  opacity: 1;
+}
+/* The camera sees a face: a blink will count. */
+#scanToggle.seen {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 7px var(--go);
+}
+#scanToggle.blinked {
+  transform: scale(1.3);
+}
+
+/* The top line of each screen moves over to make room for it. */
+.hello,
+.phone .band {
+  padding-left: 54px;
+}
+/* The camera closes from the same corner, and cannot be worked by a blink. */
+body:has(#camera:not([hidden])) #scanToggle {
+  display: none;
+}
+
+/* The answer a blink or a touch would pick now. Two rings, so one of them shows on any button and any page. */
+.lit {
+  outline: 3px solid #fff;
+  outline-offset: 5px;
+  box-shadow: 0 0 0 5px var(--coral);
+  transform: scale(1.02); /* with the rings, still inside the 10px around every screen */
+}
+/* A whole screen cannot grow: its ring goes inside. */
+#checkIn.lit {
+  outline-offset: -14px;
+  box-shadow: inset 0 0 0 10px var(--coral);
+  transform: none;
+}
+/* Danger mode: enough to see in the hand, not enough to light up the room. Nothing moves: silent-mode.css
+   and, for reduced motion, shared.css already switch every transition off. */
+.silent .lit {
+  outline-color: #56626b;
+}
+.silent #scanToggle[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #56626b;
+}
+.silent #scanToggle.seen {
+  box-shadow:
+    0 0 0 2px #56626b,
+    0 0 0 5px var(--go);
+}
+.silent #scanToggle.blinked {
+  transform: none;
+}
