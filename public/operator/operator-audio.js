@@ -3,7 +3,7 @@
 // --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
 // the pitch stays the same. 1 is the voice as recorded.
-const PACE = 1.12;
+const PACE = 1; // as recorded: faster sounded rushed
 const speaker = {
   queue: [],
   playing: null,
@@ -27,6 +27,7 @@ const speaker = {
     const done = () => {
       if (this.playing !== clip) return; // already cut off by an urgent line
       this.playing = null;
+      this.endedAt = performance.now();
       this.playNext();
     };
     if (audio) {

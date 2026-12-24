@@ -179,7 +179,9 @@ function listen() {
     onTurn: (blob) => live || !onTheLine() || sendTurn(blob),
   });
   // While the AI is speaking, words count only if the operator's own voice was loud: not the AI heard back.
-  const mine = () => onTheLine() && !muted && (!speaker.playing || ears.heardVoice());
+  // Azure returns the words about a second after they end, so the AI's own last sentence can arrive just after its clip.
+  const aiTalking = () => speaker.playing || performance.now() - (speaker.endedAt ?? -1e9) < 1500;
+  const mine = () => onTheLine() && !muted && (!aiTalking() || ears.heardVoice());
   listenLive(microphone, {
     onWords: (words) => mine() && hint(`Hearing: ${words}`),
     onTurn: (words) => mine() && sendSpoken(words),
@@ -343,7 +345,8 @@ function renderTheirScreen({ status, screen, message }) {
   const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
   const unanswered = message?.expired ? 'No answer in time' : "They don't know";
   const done = !message?.answers ? 'Message seen' : message.answer == null ? unanswered : 'Answered';
-  $('messageRead').textContent = unread ? waiting : message ? done : '';
+  // Only beside the message it is about: beside the phone's status line it read as an answer to that.
+  $('messageRead').textContent = unread ? waiting : message && !message.answers ? done : '';
   $('theySee').classList.toggle('unread', unread);
 }
 
