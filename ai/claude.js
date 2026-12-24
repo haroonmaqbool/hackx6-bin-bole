@@ -6,6 +6,11 @@ import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
 export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+// CLAUDE_MODEL in .env picks the planner. No thinking before the answer: every second counts on a live call.
+// ponytail: Sonnet 5.5 names that setting differently from Haiku. A model that cannot switch thinking off
+// (Opus 5.5) would need this line dropped.
+const MODEL = process.env.CLAUDE_MODEL || 'claude-haiku-5-5';
+const NO_THINKING = { type: MODEL.includes('sonnet-5-5') ? 'between_tools' : 'disabled' };
 
 // Live mode: the same plan the Gemini planner returns (ai/live-mode.js), from the operator's words as text.
 // Claude takes no audio, so a spoken clip still goes to Gemini.
@@ -29,19 +34,18 @@ const SHOW = {
 const PLAN = jsonSchemaOutputFormat({
   type: 'object',
   properties: {
-    // The names come first: Claude settles which ready questions the words touch before it may call them custom.
+    slot: { type: 'string', enum: SLOTS },
+    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
     facts: {
       type: 'array',
       items: { type: 'string', enum: ['emergency_type', ...Object.keys(QUESTIONS), 'location'] },
     },
     ask: { type: 'array', items: { type: 'string', enum: Object.keys(QUESTIONS) } },
     recall: { type: 'array', items: { type: 'integer' } },
-    slot: { type: 'string', enum: SLOTS },
-    say: { type: 'string', enum: ['none', 'summary', ...Object.keys(SAY)] },
     repeat: { type: 'boolean' },
     show: { type: 'object', properties: SHOW, required: ['icons', 'answers', 'options'], additionalProperties: false },
   },
-  required: ['facts', 'ask', 'recall', 'slot', 'say', 'repeat', 'show'],
+  required: ['slot', 'say', 'facts', 'ask', 'recall', 'repeat', 'show'],
   additionalProperties: false,
 });
 
@@ -49,10 +53,9 @@ export async function claudePlan(state, event) {
   claude ??= new Anthropic();
   const r = await claude.messages.parse(
     {
-      // Haiku: the fastest and cheapest model, and this is a small sorting job.
-      model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5',
+      model: MODEL,
       max_tokens: 1024,
-      thinking: { type: 'disabled' }, // every second counts on a live call
+      thinking: NO_THINKING,
       output_config: { effort: 'low', format: PLAN },
       system: [{ type: 'text', text: ROLE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: turnContext(state, event) }],
@@ -98,9 +101,9 @@ export async function followUps(state) {
   claude ??= new Anthropic();
   const r = await claude.messages.parse(
     {
-      model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5',
+      model: MODEL,
       max_tokens: 1024,
-      thinking: { type: 'disabled' },
+      thinking: NO_THINKING,
       output_config: { effort: 'low', format: FOLLOW_UPS },
       system: [{ type: 'text', text: FOLLOW_UP_PROMPT, cache_control: { type: 'ephemeral' } }],
       messages: [
