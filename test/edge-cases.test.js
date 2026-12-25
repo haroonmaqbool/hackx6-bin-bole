@@ -26,23 +26,30 @@ async function withServer(use, env = {}) {
   await once(probe, 'close');
   const clips = mkdtempSync(join(tmpdir(), 'bin-bole-test-'));
   const { PATH, SystemRoot } = process.env;
-  const server = spawn(process.execPath, ['--import', new URL('fake-services.js', import.meta.url).href, 'server.js'], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: {
-      ...{ PATH, SystemRoot, PORT: port, VOICE: 'azure', VOICE_CACHE: clips },
-      ...{ AZURE_SPEECH_KEY: 'none', AZURE_SPEECH_REGION: 'test.invalid' },
-      ...env,
-    },
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  const stopped = once(server, 'exit');
-  try {
+  const run = () =>
+    spawn(process.execPath, ['--import', new URL('fake-services.js', import.meta.url).href, 'server.js'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: {
+        ...{ PATH, SystemRoot, PORT: port, VOICE: 'azure', VOICE_CACHE: clips },
+        ...{ AZURE_SPEECH_KEY: 'none', AZURE_SPEECH_REGION: 'test.invalid' },
+        ...env,
+      },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  let server;
+  let stopped;
+  const begin = async () => {
+    server = run();
+    stopped = once(server, 'exit');
     await Promise.race([once(server.stdout, 'data'), stopped.then(() => assert.fail('the server did not start'))]);
     server.stdout.resume();
-    await use(`http://localhost:${port}`);
+  };
+  const end = () => (server.kill(), stopped);
+  try {
+    await begin();
+    await use(`http://localhost:${port}`, async () => (await end(), begin()));
   } finally {
-    server.kill();
-    await stopped;
+    await end();
     rmSync(clips, { recursive: true, force: true });
   }
 }
@@ -149,7 +156,8 @@ describe('at the same moment', together, () => {
       const page = await open(address);
       await desk('/accept');
       const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
-      while (lines().length < 3) await sleep(5); // the last part of the greeting may still be on its way
+      for (let i = 0; i < 100 && lines().length < 3; i++) await sleep(10); // the greeting, what happened, the place
+      assert.equal(lines().length, 3);
       const { id, facts, first } = lines()[1];
       assert.deepEqual(facts, { emergency_type: 'accident', conscious: 'no', accident_kind: 'road' });
       assert.ok(first && lines()[0].first && !lines()[2].first);
@@ -272,7 +280,9 @@ describe('a wrong tap', together, () => {
         return page.events.findLast(({ name, data }) => name === 'say' && data.facts?.people_count === value).data.id;
       };
       const logged = async (value) =>
-        (await state()).log.findLast(({ text }) => text.endsWith(agent.FACT.people_count[value])); // after its short opener
+        (await state()).log.findLast(({ text }) =>
+          ['', ...agent.NEWS].some((opener) => text === `${opener} ${agent.FACT.people_count[value]}`.trim()),
+        );
       const first = await line('2');
       const second = await line('3');
       await desk('/outdated', { id: first });
@@ -283,6 +293,33 @@ describe('a wrong tap', together, () => {
       assert.equal((await logged('3')).unsaid, undefined);
       await page.close();
     }));
+
+  test('"unconscious" from someone who said "it is me": told once, with all they heard before, and "me" goes', () =>
+    withServer(
+      async (address) => {
+        const { caller, desk, state, hears, page } = await onTheDesk(address, { emergency_type: 'medical' });
+        await caller('/tap', { slot: 'patient', value: 'me' });
+        await caller('/tap', { slot: 'conscious', value: 'yes' });
+        await hears();
+        await desk('/decision', { approve: true });
+        await caller('/tap', { slot: 'conscious', value: 'no' }); // the news button: they may have fainted since
+        const heard = await hears(SETTLED);
+        assert.equal(heard.length, 1);
+        const [{ text, urgent, facts }] = heard;
+        assert.ok(urgent && text.includes(agent.FACT.conscious.no), text);
+        for (const old of [agent.FACT.conscious.yes, agent.FACT.patient.me])
+          assert.ok(text.includes(old.replace('۔', '')) && !text.includes(old + ' '), text);
+        assert.deepEqual(facts, { conscious: 'no' });
+        assert.deepEqual((await state()).facts, { emergency_type: 'medical', conscious: 'no' });
+
+        await caller('/tap', { slot: 'patient', value: 'me' }); // said again: told, and the bad sign stays
+        const [again] = await hears(SETTLED);
+        assert.ok(again.text.includes(agent.FACT.patient.me), again.text);
+        assert.deepEqual((await state()).facts, { emergency_type: 'medical', conscious: 'no' });
+        await page.close();
+      },
+      { GREETING_MS: '0' },
+    ));
 
   test('another emergency: the operator hears it once, with what they heard about the wrong one', () =>
     withServer(async (address) => {
@@ -469,6 +506,78 @@ describe('staying with them until help is there', together, () => {
     }));
 });
 
+describe('a lost connection', together, () => {
+  const says = (page) => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+
+  test('a desk that was cut off hears the urgent line it missed, once', () =>
+    withServer(
+      async (address) => {
+        const { caller, desk } = await pickedUp(address);
+        await caller('/tap', { slot: 'breathing', value: 'no' }); // no desk is connected
+        const back = await open(address);
+        await sleep(100);
+        const [line, ...more] = says(back);
+        assert.ok(line.urgent && line.text.includes(agent.FACT.breathing.no));
+        assert.deepEqual(more, []);
+        await back.close();
+        await desk('/told', { id: line.id });
+        const again = await open(address);
+        await sleep(100);
+        assert.deepEqual(says(again), []);
+        await again.close();
+      },
+      { GREETING_MS: '0' },
+    ));
+
+  test('an urgent line that is no longer true is not said to a desk that comes back', () =>
+    withServer(
+      async (address) => {
+        const { caller } = await pickedUp(address);
+        await caller('/tap', { slot: 'breathing', value: 'no' });
+        await caller('/tap', { slot: 'breathing', value: 'yes', fixed: true });
+        const back = await open(address);
+        await sleep(100);
+        assert.ok(!says(back).some(({ facts }) => facts.breathing === 'no'));
+        await back.close();
+      },
+      { GREETING_MS: '0' },
+    ));
+
+  test('Accept answers only the caller it was pressed for', () =>
+    withServer(async (address) => {
+      const first = await pickedUp(address);
+      const { id } = await first.state();
+      const { phone } = await (await fetch(`${address}/config`)).json();
+      await sendTo(address, { 'x-phone': phone })('/start', { emergency_type: 'fire' });
+      await first.desk('/reset', { id });
+      await first.desk('/accept', { id });
+      const next = await first.state();
+      assert.equal(next.status, 'ringing');
+      await first.desk('/accept', { id: next.id });
+      assert.equal((await first.state()).status, 'active');
+    }));
+
+  test('a phone that vanishes right after it called is noticed', () =>
+    withServer(async (address) => {
+      const { state } = await pickedUp(address);
+      assert.equal((await state()).contact, 'here');
+      await sleep(16000);
+      assert.equal((await state()).contact, 'lost');
+    }));
+
+  test('a server that started again says so, and one that ended a call does not', () =>
+    withServer(async (address, restart) => {
+      const { desk, state } = await pickedUp(address);
+      const before = await state();
+      await desk('/reset', { id: before.id });
+      assert.equal((await state()).server, before.server);
+      await restart();
+      const after = await state();
+      assert.equal(after.status, 'idle');
+      assert.notEqual(after.server, before.server);
+    }));
+});
+
 test('a tick counts only for the instructions that were on the screen', () => {
   const state = callWith({ ...fire });
   agent.passOn(state, 'one');
@@ -506,6 +615,7 @@ test('what was tapped without a signal arrives when it is back: only the newest,
     fetch: async (path, { body }) => {
       if (!signal) throw new TypeError('Failed to fetch');
       arrived.push([path, JSON.parse(body)]);
+      return { ok: true };
     },
   };
   vm.createContext(page);

@@ -17,6 +17,8 @@ import {
   UPDATE,
   URGENT,
   factLine,
+  answeredBy,
+  cannotBoth,
   fits,
   isUrgent,
 } from './facts.js';
@@ -100,7 +102,7 @@ export const canResolve = (state) => state.status === 'approved';
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
   const kind = state.facts.emergency_type;
-  const open = (slot) => !Object.hasOwn(state.facts, slot);
+  const open = (slot) => !Object.hasOwn(state.facts, answeredBy(state.facts, slot));
   state.asks = state.asks.filter(open);
   if (state.pending && open(state.pending) && fits(state.pending, kind)) return;
   const rest = onTheLine(state) ? [] : setQuestions(state);
@@ -138,7 +140,9 @@ export function suggestions(state) {
   const { facts, asks, skipped, pending, plannedFrom } = state;
   const fresh = Object.entries(plannedFrom).every(([slot, value]) => facts[slot] === value);
   const open = (slot) =>
-    fits(slot, facts.emergency_type) && !Object.hasOwn(facts, slot) && ![...asks, ...skipped, pending].includes(slot);
+    fits(slot, facts.emergency_type) &&
+    !Object.hasOwn(facts, answeredBy(facts, slot)) &&
+    ![...asks, ...skipped, pending].includes(slot);
   const slots = [...new Set([...setQuestions(state), ...(fresh ? state.plan : [])])].filter(open);
   return [
     ...slots.map((slot) => ({ slot, question: `${ASKING[slot]}؟` })),
@@ -485,7 +489,8 @@ export function answer(state, slot) {
   if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
-  if (Object.hasOwn(state.facts, slot)) return { say: [factLine(slot, state.facts[slot])] };
+  const known = answeredBy(state.facts, slot);
+  if (Object.hasOwn(state.facts, known)) return { say: [factLine(known, state.facts[known])] };
   if (fits(slot, state.facts.emergency_type)) {
     askUser(state, slot);
     return { say: [state.contact === 'lost' ? LINES.offline : LINES.wait], ask: slot };
@@ -538,6 +543,21 @@ export function tap(state, slot, value) {
     if (!late) state.skipped.push(slot);
   } else state.facts[slot] = value;
   state.last = slot;
+  // "Me" and "unconscious": one of them is wrong, or someone else has the phone now. Nobody knows which, so the sign
+  // that can kill stays, "me" does not, and the operator hears both.
+  const clash = cannotBoth(state.facts);
+  if (clash) {
+    delete state.facts.patient;
+    planAgain(state);
+    if (slot === 'patient') {
+      state.asks = state.asks.filter((asked) => asked !== slot);
+      if (state.pending === slot) state.pending = null;
+      if (!late) state.skipped.push(slot); // answered as well as it can be: not asked again by itself
+      nextQuestion(state);
+      const say = onTheLine(state) ? [CHANGED.news(factLine(slot, value), [factLine('conscious', 'no')])] : [];
+      return { say, urgent: false, reply: true, corrects: null };
+    }
+  }
   if (corrects) {
     if (slot === 'emergency_type') changeKind(state, was);
     planAgain(state);
@@ -546,7 +566,7 @@ export function tap(state, slot, value) {
   if (takesBack) return { say: [], urgent: false, reply: true, corrects };
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
-  const line = factLine(slot, value);
+  const line = clash ? CHANGED.news(factLine(slot, value), [factLine('patient', 'me')]) : factLine(slot, value);
   return {
     say: wasAsked || late || corrects ? [line] : [urgent ? URGENT : opener(state), line],
     urgent,
@@ -640,7 +660,6 @@ const COMPANY = [
   { picture: 'help', text: 'آپ اکیلے نہیں ہیں' },
   { picture: 'phone_talk', text: 'ہم لائن پر ہیں، کال بند نہیں ہوئی' },
 ];
-const STILL_THERE = 'کیا آپ ہمارے ساتھ ہیں؟ اسکرین کو چھوئیں';
 export const staysWith = (state) => state.status === 'approved' && mayPhotograph(state);
 // A question with its own time is on the phone: that one counts, not this. An instruction nobody ticks has no time
 // of its own, so the phone still asks over it.
@@ -814,7 +833,7 @@ export const known = (state, slot) => slot === 'location' || Object.hasOwn(state
 // waiting: the operator is still on someone else's call.
 export function screenLine(state, waiting = false) {
   const line = (icons, text) => ({ icons, text });
-  if (stayScreen(state)) return line(['tap'], STILL_THERE);
+  if (stayScreen(state)) return line(['tap'], 'کیا آپ ہمارے ساتھ ہیں؟ اسکرین کو چھوئیں');
   if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے، حوصلہ رکھیں');
   // Not the end: the call is still open, and anything new they tap is told to the operator.
   if (state.status === 'rejected')

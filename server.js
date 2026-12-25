@@ -35,6 +35,7 @@ const inOrder = () => agent.byNeed([...calls.values()], Date.now());
 const waiting = () => inOrder().filter((call) => call !== state);
 // A phone without a call gets an empty one that nobody keeps, so its taps cannot reach anyone else's.
 const callOf = (phone) => calls.get(phone) ?? agent.newState();
+const SERVER = randomUUID(); // new at every start, so a page can tell a call that ended from one this server never knew
 const hasEnded = (call) => ![...calls.values()].includes(call);
 // Which phone is asking: a random cookie from /config, so a reloaded page finds its own call again.
 // A browser that keeps no cookies sends the same id by hand. '' is nobody: it never has a call.
@@ -199,6 +200,7 @@ const view = (call) => {
   const line = call.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(call, call !== state);
   return {
     ...call,
+    server: SERVER,
     help: call.help && { ...call.help, elapsed: Date.now() - call.help.startedAt },
     screen: line.text,
     screenIcons: line.icons,
@@ -279,7 +281,7 @@ const publish = () => {
 // lines are both heard. A line that was overtaken comes after the urgent one, if what it says is still true.
 // What is heard first is decided on the desk (speaker in operator-audio.js), which knows what is playing. For that each
 // line is sent with its place: first (who is calling, and why), urgent, reply (the operator is waiting for it) or none.
-const voices = new WeakMap(); // by call: { last, cuts, urgent, cutBy, urgentAt, facts, unheard, told }
+const voices = new WeakMap(); // by call: { last, cuts, urgent, cutBy, urgentAt, facts, unheard, unbegun, told }
 function voiceOf(call) {
   if (!voices.has(call))
     voices.set(call, {
@@ -289,6 +291,7 @@ function voiceOf(call) {
       urgentAt: -Infinity,
       facts: new Map(), // by line: the answers in it
       unheard: new Map(), // by line: its place in the log, until the desk begins to say it
+      unbegun: new Map(), // urgent lines, by line: { line, contact }, until a desk begins to say them (sayUnbegun)
       told: {},
     });
   return voices.get(call);
@@ -366,15 +369,27 @@ async function speak(
         said.facts.set(id, facts);
         said.unheard.set(id, entry);
       }
-      for (const [client, phone] of clients)
-        if (phone === null || callOf(phone) === call)
-          sendTo(client, 'say', { id, text, audio, first, last, urgent, reply, facts, corrects });
+      const line = { id, text, audio, first, last, urgent, reply, facts, corrects };
+      if (urgent) said.unbegun.set(id, { line, contact: call.contact });
+      for (const [client, phone] of clients) if (phone === null || callOf(phone) === call) sendTo(client, 'say', line);
     }
   } finally {
     if (cutsIn) said.urgent -= 1;
     heard();
   }
   publish();
+}
+
+// A desk that was cut off gets the urgent lines that no desk began to say, if they are still true.
+function sayUnbegun(client) {
+  const unbegun = voices.get(state)?.unbegun ?? new Map();
+  for (const [id, { line, contact }] of unbegun) {
+    const keys = Object.keys(line.facts);
+    // Without a fact in it, the line is about the phone: gone, quiet or back.
+    const holds = keys.length ? stillTrue(state, line.facts).length === keys.length : state.contact === contact;
+    if (holds) sendTo(client, 'say', line);
+    else unbegun.delete(id);
+  }
 }
 
 // A line is left out when one of its facts was corrected before it was heard. What is still true in it is said.
@@ -424,7 +439,9 @@ async function tellChange(call, key, { was, fixed, live }) {
   const approved = call.status === 'approved' ? (call.approvedOn?.[key] ?? null) : null;
   const late = approved !== null && approved !== now; // help was approved on something else
   // What they heard about the wrong emergency goes with it.
-  const gone = key === 'emergency_type' ? agent.notFitting(told, now) : {};
+  // So does "it is me who needs help", once someone is unconscious.
+  const clash = key === 'conscious' && agent.cannotBoth({ patient: told.patient, conscious: now });
+  const gone = key === 'emergency_type' ? agent.notFitting(told, now) : clash ? { patient: told.patient } : {};
   // Nothing heard yet: the old line is left out when its turn comes. Taken back before that: the desk's text had shown it.
   const heard = told[key] ?? approved ?? (now === null || Object.keys(gone).length ? was : null);
   if (heard === now || !live) {
@@ -863,6 +880,7 @@ const routes = {
     makeRoom();
     const call = agent.newState();
     Object.assign(call, { id: randomUUID(), startedAt: Date.now(), flags: [], nextFlag: 1 });
+    agent.seen(call, Date.now()); // a phone that is gone before its first check-in is noticed too
     call.scanning = scanning === true; // set before the first question, so it gets the longer time
     agent.tap(call, 'emergency_type', emergency_type); // validates the value
     try {
@@ -885,7 +903,9 @@ const routes = {
     publish();
   },
   // The operator may pick up while the caller is still answering the first pictures: nobody is made to wait.
-  'POST /accept': (_, __, ___, operator) => {
+  // id: the call the operator was looking at, so a late press cannot answer the next caller.
+  'POST /accept': ({ id }, _, __, operator) => {
+    if (id && id !== state.id) return;
     if (!['ringing', 'preparing'].includes(state.status)) return;
     if (operator) acceptedBy.set(state, operator);
     return answerCall();
@@ -1005,6 +1025,7 @@ const routes = {
   'POST /outdated': ({ id }) => {
     const said = voices.get(state);
     const left = said?.facts.get(id);
+    said?.unbegun.delete(id);
     if (!said?.facts.delete(id)) return;
     const entry = said.unheard.get(id); // none if they heard its beginning before something urgent cut it off
     if (entry) entry.unsaid = true;
@@ -1016,6 +1037,7 @@ const routes = {
     const said = voices.get(state);
     Object.assign(said?.told ?? {}, said?.facts.get(id));
     said?.unheard.delete(id);
+    said?.unbegun.delete(id);
   },
   // The operator has seen that something changed after they approved help.
   'POST /noted': ({ key, id }) => {
@@ -1323,7 +1345,8 @@ const server = createServer(async (req, res) => {
         // When the last page of a phone goes, that phone is gone.
         if (mine !== null && ![...clients.values()].includes(mine)) callOf(mine).goneAt = Date.now();
       });
-      return sendTo(res, 'state', viewFor(mine));
+      sendTo(res, 'state', viewFor(mine));
+      return mine === null ? sayUnbegun(res) : undefined;
     }
     if (pathname === '/speech-token') {
       // A ten-minute pass for Azure's live listening (operator-audio.js): the key itself never reaches the browser.

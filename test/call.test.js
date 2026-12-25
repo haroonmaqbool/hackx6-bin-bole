@@ -220,7 +220,8 @@ test('the opening greets, then tells the situation in flowing sentences of fixed
   const said = situation(s);
   assert.ok(said.startsWith('السلام علیکم'), said);
   assert.ok(said.includes('یہاں حادثہ ہوا ہے، خون بہت زیادہ بہہ رہا ہے اور وہاں دو لوگ ہیں۔'), said);
-  assert.ok(!said.includes(LINES.plea), said); // it ends after the location, without the closing request
+  assert.ok(said.endsWith(LINES.noLocation), said); // the place comes last, and then the operator has the turn
+  assert.ok(!said.includes(LINES.plea), said);
   assert.equal(situation(callWith(fire)).includes('یہاں آگ لگی ہے۔'), true); // one fact stays one sentence
 });
 

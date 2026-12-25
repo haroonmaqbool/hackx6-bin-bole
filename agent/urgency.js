@@ -22,7 +22,7 @@ const CRITICAL = [
 // the person may be unable to answer. A fire is never less urgent.
 const CALM = {
   medical: (f) =>
-    f.conscious === 'yes' &&
+    (f.conscious === 'yes' || f.patient === 'me') && // whoever taps pictures is awake
     f.breathing === 'yes' &&
     f.bleeding === 'no' &&
     [undefined, 'burn'].includes(f.medical_kind),

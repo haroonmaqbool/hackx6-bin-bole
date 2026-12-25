@@ -269,3 +269,10 @@ export function factLine(slot, value) {
 // Signs that can kill in minutes: they interrupt, and come first in the opening.
 const LIFE_THREAT = { breathing: 'no', conscious: 'no', bleeding: 'yes', attacker_near: 'yes' };
 export const isUrgent = (slot, value) => LIFE_THREAT[slot] === value;
+
+// Someone who taps pictures is awake. So the person who needs help is not asked whether they are conscious: an
+// operator who asks hears who is tapping, which is what was confirmed. Returns the slot that answers this one.
+export const answeredBy = (facts, slot) =>
+  slot === 'conscious' && !Object.hasOwn(facts, slot) && facts.patient === 'me' ? 'patient' : slot;
+// ...and these two cannot both be true.
+export const cannotBoth = ({ patient, conscious }) => patient === 'me' && conscious === 'no';

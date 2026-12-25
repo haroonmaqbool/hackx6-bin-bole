@@ -31,7 +31,7 @@ function open({ kinds, silent, connection } = {}) {
     navigator: { connection },
     performance,
     queueMicrotask,
-    setTimeout: (done, ms) => setTimeout(done, silent ? 5 : ms).unref(),
+    setTimeout: (done, ms) => setTimeout(done, silent ? 5 : ms),
   });
   vm.runInContext(readFileSync(new URL('../public/user/sight.js', import.meta.url), 'utf8'), world);
   return { ...world, made, sight: world.makeSight() };

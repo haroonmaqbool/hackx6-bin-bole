@@ -17,6 +17,7 @@ import {
   NEWS,
   UPDATE,
   URGENT,
+  answeredBy,
   fits,
 } from './facts.js';
 import { mannerLines } from './manner.js';
@@ -189,7 +190,7 @@ export function composeReply(state, plan, event = {}) {
 
   const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
-  const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])]);
+  const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])].map((slot) => answeredBy(state.facts, slot)));
   const facts = event.intro
     ? openingFacts(state)
     : summary
@@ -203,7 +204,9 @@ export function composeReply(state, plan, event = {}) {
     event.intro || summary
       ? []
       : [...new Set([plan.ask, event.slot || again.length ? null : plan.slot].flat())]
-          .filter((slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, slot))
+          .filter(
+            (slot) => fits(slot ?? '', state.facts.emergency_type) && !known(state, answeredBy(state.facts, slot)),
+          )
           .slice(0, MOST_ASKS);
   const ask = asks[0] ?? null;
 

@@ -4,7 +4,7 @@
 
 Calling for help means talking. Bin Bole makes the call for people who can't.
 
-They tap a picture. An AI phones the operator, explains the emergency in spoken Urdu, and answers questions. If it doesn't know something, it asks the person with more pictures. It never guesses.
+They tap a picture. An AI speaks to the operator in Urdu, explains the emergency, and answers questions. For now the call runs between two browsers, not over a phone line. If it doesn't know something, it asks the person with more pictures. It never guesses.
 
 ## What it does
 
@@ -41,5 +41,7 @@ road-route.js  the ambulance's way along real roads
 ## Team Combobulator
 
 Saad Anjum, Saifullah Amjad, Muhammad Azmeer and Haroon Maqbool, for HackX 6.
+
+<sub>Question pictures by Sergio Palao for [ARASAAC](https://arasaac.org), property of the Government of Aragón, [CC BY-NC-SA](https://creativecommons.org/licenses/by-nc-sa/4.0/), some of them changed: [details](public/pictures/README.md).</sub>
 
 <sub>This is a prototype. It never contacts 1122 or 15: the call runs between two browsers, and the ambulance is simulated.</sub>

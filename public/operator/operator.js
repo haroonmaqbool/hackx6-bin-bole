@@ -94,16 +94,43 @@ let muted = false;
 
 const onTheLine = () => ['active', 'approved', 'rejected'].includes(current.status);
 
-const hint = (text) => {
+const hint = (text, failed = false) => {
   $('hint').textContent = text;
+  $('hint').classList.toggle('failed', failed);
 };
+
+// What the operator presses must arrive, or they must be told that it did not. Returns the server's answer, or null
+// after saying what failed. tries: more than one only for what may arrive twice without harm.
+const SEND_WAIT_MS = 30000; // the server may be making a voice clip before it answers
+async function send(path, body, failed, tries = 3) {
+  let why = '';
+  for (let left = tries; left > 0; left--) {
+    if (left < tries) await new Promise((next) => setTimeout(next, 700));
+    try {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout?.(SEND_WAIT_MS),
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (response.ok) return answer;
+      why = answer.error ?? '';
+      if (response.status < 500 && ![404, 429].includes(response.status)) break; // asking again cannot help
+    } catch {
+      why = '';
+    }
+  }
+  if (failed) hint(`${failed} ${why || 'No answer from the server.'}`, true);
+  return null;
+}
 
 let retellCall = null;
 
 // Also behind "Turn on microphone": a reloaded page has lost its microphone, but the call goes on.
 async function accept() {
   const { id } = current;
-  const { voice, retell } = await getConfig();
+  const { voice, retell } = await getConfig().catch(() => ({})); // never leave a call unanswered
   if (voice === 'retell' && retell && window.startRetellCall) return acceptWithRetell(retell);
   try {
     if (!microphone) {
@@ -118,7 +145,7 @@ async function accept() {
   } catch {
     hint('No microphone. You can still type your questions.'); // never leave a call unanswered
   }
-  post('/accept');
+  send('/accept', { id }, 'NOT ACCEPTED. Press Accept again.'); // id: never the caller who came to the desk meanwhile
 }
 
 const release = (stream) => stream.getTracks().forEach((track) => track.stop());
@@ -233,15 +260,20 @@ const NOT_CLEAR = 'Could not make that out, so nothing was sent to the caller. S
 async function sendSpoken(text) {
   const started = Date.now();
   hint(`Heard "${text}"`);
-  const { error, unclear } = await post('/ask', { text, spoken: true });
+  const answer = await send('/ask', { text, spoken: true }, 'NOT SENT. Say it again.', 1);
+  if (!answer) return;
+  const { error, unclear } = answer;
   hint(error ?? (unclear ? NOT_CLEAR : `Heard "${text}" (${Date.now() - started} ms)`));
 }
 
 async function sendTurn(blob) {
   const started = Date.now();
   hint('Thinking');
-  const response = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
-  const { error, text = '', sound, unclear } = await response.json();
+  const answer = await fetch('/talk', { method: 'POST', headers: { 'content-type': blob.type }, body: blob })
+    .then((response) => response.json())
+    .catch(() => null);
+  if (!answer) return hint('NOT SENT. Say it again. No answer from the server.', true);
+  const { error, text = '', sound, unclear } = answer;
   if (sound === 'noise')
     return hint('Only noise, no voice. If this keeps happening, lower the microphone sensitivity in Settings.');
   if (!error && !unclear) speaker.interrupted();
@@ -256,7 +288,9 @@ async function sendTyped(event) {
   sendingTyped = true;
   const started = Date.now();
   try {
-    const { error, slot } = await post('/ask', { text });
+    const answer = await send('/ask', { text }, 'NOT SENT. Your words are still in the box.', 1);
+    if (!answer) return;
+    const { error, slot } = answer;
     hint(error ?? `Understood as ${slot} (${Date.now() - started} ms)`);
     if ($('question').value === text) $('question').value = ''; // what was typed meanwhile is kept
   } finally {
@@ -296,7 +330,7 @@ const hangUp =
     if (clicks > 1) return;
     speaker.stop();
     retellCall?.end();
-    post(path, { id: current.id });
+    send(path, { id: current.id }, 'THE CALL IS STILL OPEN. Press again.');
   };
 $('newCall').onclick = $('endCall').onclick = hangUp('/reset');
 $('resolve').onclick = hangUp('/resolve'); // help has arrived: the city view counts it as resolved
@@ -309,14 +343,19 @@ $('copyCrew').onclick = async () => {
   );
   hint(copied ? 'Crew link copied. Send it to the crew.' : `Crew link: ${link}`);
 };
-$('approve').onclick = () => post('/decision', { approve: true, id: current.id });
-$('reject').onclick = () => {
+$('approve').onclick = () =>
+  send('/decision', { approve: true, id: current.id }, 'HELP IS NOT APPROVED YET. Press Approve again.');
+$('reject').onclick = async () => {
   speaker.stop();
-  post('/decision', { approve: false, id: current.id });
-  hint('Call rejected and ended');
+  const done = await send(
+    '/decision',
+    { approve: false, id: current.id },
+    'NOT REJECTED: the call is still open. Press again.',
+  );
+  if (done) hint('Call rejected and ended');
 };
-$('mode').onchange = () => post('/mode', { mode: $('mode').value });
-$('voice').onchange = () => post('/voice', { provider: $('voice').value });
+$('mode').onchange = () => send('/mode', { mode: $('mode').value }, 'Mode not changed.');
+$('voice').onchange = () => send('/voice', { provider: $('voice').value }, 'Voice not changed.');
 
 // --- The call, as the server sees it ---------------------------------------
 
@@ -379,7 +418,7 @@ function renderLate(call) {
 }
 $('late').onclick = ({ target }) => {
   const { key } = target.closest('button')?.dataset ?? {};
-  if (key) post('/noted', { key, id: current.id });
+  if (key) send('/noted', { key, id: current.id }, 'Not saved. Press again.');
 };
 
 function factCell(call, slot) {
@@ -471,12 +510,8 @@ function renderSuggestions({ suggestions = [] }) {
 $('suggest').onclick = async ({ target, detail: clicks }) => {
   const button = target.closest('button');
   if (!button || clicks > 1) return; // a double click must not ask the one that moves into its place too
-  const { error } = await post('/suggestion', {
-    id: current.id,
-    slot: button.dataset.slot || undefined,
-    question: button.textContent,
-  });
-  hint(error ?? '');
+  const asked = { id: current.id, slot: button.dataset.slot || undefined, question: button.textContent };
+  if (await send('/suggestion', asked, 'Not asked.', 1)) hint('');
 };
 
 // Callers behind this one, the most urgent first: that one rings when this call ends.
@@ -493,7 +528,7 @@ const waitedFor = (ms) => (ms < 60000 ? 'just now' : `${Math.floor(ms / 60000)} 
 const whereIs = ({ place, location }) =>
   place ?? (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'No location yet');
 const LEVELS = { critical: 'Critical', urgent: 'Urgent', less: 'Less urgent' }; // agent/urgency.js decides
-const pick = (id) => post('/pick', { id });
+const pick = (id) => send('/pick', { id }, 'Not chosen. Press again.');
 const otherPins = L.layerGroup();
 function renderIncoming({ id, incoming = [], canPick }) {
   const rows = canPick || incoming.length > 1 ? incoming : []; // one call that is already picked up needs no list
@@ -666,6 +701,9 @@ function renderLog({ id, log, facts }) {
 
 function render(call) {
   if (current.id && call.id !== current.id) speaker.stop(); // the last call's voice must not talk into this one
+  // The server started again and knows nothing of the call that was here.
+  if (current.id && call.server !== current.server)
+    hint('CALL LOST: the server started again. The caller is told to call once more.', true);
   current = call;
   if (microphone && call.id !== micCall) closeMicrophone();
   renderMicrophone();
@@ -698,7 +736,8 @@ async function fillChoices() {
   $('voice').replaceChildren(...voices.map((name) => new Option(name, name, false, name === voice)));
 }
 
-fillChoices();
+const fillWhenReady = () => fillChoices().catch(() => setTimeout(fillWhenReady, 3000));
+fillWhenReady();
 // A quiet desk: the AI's words still appear in the log, only the sound is skipped.
 // ponytail: transport.audioEl is the Retell SDK's own <audio>, not public API; recheck if the SDK updates.
 const applyAiVoice = () => {
@@ -709,12 +748,20 @@ const applyAiVoice = () => {
 $('aiVoice').onchange = applyAiVoice;
 const valueNow = (key) => current.facts?.[key] ?? current.answers?.[key]?.answer ?? null;
 speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([key, value]) => valueNow(key) === value);
-speaker.onOutdated = ({ id }) => post('/outdated', { id });
+speaker.onOutdated = ({ id }) => send('/outdated', { id });
 speaker.onLine = (line) => {
   spoken = line?.text ?? null;
   markSpoken();
   if (line) told(line);
 };
 // The operator hears this line now, or reads it with the voice switched off: if an answer in it changes, they are told.
-const told = ({ id, facts = {} }) => Object.keys(facts).length && post('/told', { id });
-connect({ state: render, say: (line) => ($('aiVoice').checked ? speaker.say(line) : told(line)) });
+const told = ({ id, urgent, facts = {} }) => (urgent || Object.keys(facts).length) && send('/told', { id });
+// After a lost connection the server sends urgent lines again that were never begun. One still waiting here is not said twice.
+const received = new Set();
+function sayLine(line) {
+  if (received.has(line.id)) return;
+  received.add(line.id);
+  if ($('aiVoice').checked) speaker.say(line);
+  else told(line);
+}
+connect({ state: render, say: sayLine });

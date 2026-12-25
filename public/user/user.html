@@ -25,7 +25,7 @@
 <section id="pick">
   <div class="hello"><img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48"><h1><span lang="ur">کیا ہوا؟</span>What happened?</h1></div>
   <div class="signs" id="signs"></div>
-  <p class="ease" lang="ur">بولنے کی ضرورت نہیں، بس تصویر دبائیں</p>
+  <div class="foot"><button id="language" lang="ur"></button><p class="ease" lang="ur">بولنے کی ضرورت نہیں، بس تصویر دبائیں</p></div>
 </section>
 
 <!-- 2. Confirm what was understood, and where -->
@@ -62,7 +62,7 @@
 <!-- 4. After the call: a quiet close, and one tap to start again -->
 <section id="ended" hidden>
   <div id="farewell"></div>
-  <h1 lang="ur">کال ختم ہو گئی ہے</h1>
+  <h1 lang="ur" id="endedTitle">کال ختم ہو گئی ہے</h1>
   <p lang="ur" id="endedText"></p>
   <button id="again" aria-label="ask for help again"><i data-icon="reset"></i><span lang="ur">دوبارہ مدد چاہیے</span></button>
 </section>
@@ -91,7 +91,7 @@
 <button id="hide"><i data-icon="moon"></i><span lang="ur">چھپائیں</span></button>
 <div id="cover" hidden><div id="coverHint"><i data-icon="tap"></i><span lang="ur">دبائے رکھیں</span></div></div>
 
-<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
+<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur" id="offlineText">رابطہ نہیں ہے</span></div>
 
 <script src="/user/calm-taps.js"></script>
 <script src="/leaflet.js"></script>
@@ -111,6 +111,7 @@
 <script src="/user/camera.js"></script>
 <script src="/user/alarm.js"></script>
 <script src="/user/user.js"></script>
+<script src="/user/language.js"></script>
 <script>addEventListener('load', fetchPictures);</script>
 </body>
 </html>

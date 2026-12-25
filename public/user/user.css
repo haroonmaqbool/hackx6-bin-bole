@@ -100,7 +100,25 @@ html:has(.phone) {
   line-height: 1.1;
 }
 
+.foot {
+  display: flex;
+  align-items: center;
+}
+/* The language (language.js): small and out of the way, since the pictures need no language. */
+.phone #language {
+  flex: none;
+  min-width: 72px;
+  min-height: 44px;
+  margin-left: 10px;
+  padding: 0 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 14px;
+  background: none;
+  color: #fff;
+  font-size: 16px;
+}
 .ease {
+  flex: 1;
   margin: 0;
   padding: 4px 12px 10px;
   text-align: center;

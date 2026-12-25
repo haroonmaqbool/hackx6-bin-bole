@@ -332,7 +332,7 @@ function renderEta({ help }) {
   const count = () => {
     const minutes = Math.ceil((arrivesAt - Date.now()) / 60000);
     const text = minutes > 0 ? `مدد ${minutes} منٹ دور ہے` : 'مدد پہنچنے والی ہے';
-    if ($('eta').lastElementChild.textContent !== text) $('eta').lastElementChild.textContent = text;
+    put($('eta').lastElementChild, text);
   };
   count();
   etaTimer = setInterval(count, 1000);
@@ -362,9 +362,18 @@ const FAREWELL = {
 };
 function sayGoodbye(lastCall) {
   const { status } = lastCall;
+  $('endedTitle').textContent = 'کال ختم ہو گئی ہے';
   showFarewellPortrait($('farewell'), lastCall);
   $('endedText').textContent = FAREWELL[status] ?? FAREWELL.other;
   show('ended');
+}
+// The server started again and no longer knows this call. Nobody is coming because of it, so never a kind goodbye.
+function sayLost() {
+  $('farewell').replaceChildren();
+  $('endedTitle').textContent = 'کال کٹ گئی ہے';
+  $('endedText').textContent = 'آپریٹر کو اب آپ کی کال نظر نہیں آ رہی۔ مدد کے لیے دوبارہ کال کریں۔';
+  show('ended');
+  buzz([120, 90, 120]); // not in silent mode
 }
 $('again').onclick = () => show('pick');
 
@@ -457,7 +466,10 @@ function renderIdle(lastCall) {
     clearTimeout(fixIdle);
     pinMap.show(null);
     // After a danger call the screen stays dark: the person may still be hiding. Picking another emergency lights it.
-    if (lastCall.silent) show('pick');
+    if (lastCall.server !== call.server) {
+      if (!lastCall.silent) silentMode.set(false);
+      sayLost();
+    } else if (lastCall.silent) show('pick');
     else {
       silentMode.set(false);
       sayGoodbye(lastCall);
@@ -552,7 +564,10 @@ const listen = () => {
   events = connect({ state: render, say: showSpeaking }, 'user');
 };
 
-onSignalBack = listen;
+onSignalBack = () => {
+  onRefused();
+  listen();
+};
 
 // Any touch during the call, on any part of the screen, tells the operator someone is there.
 const TOUCH_EVERY_MS = 1000;
@@ -590,8 +605,28 @@ document.addEventListener('visibilitychange', checkIn);
 // Before a call nothing checks in: a phone that wakes up takes a new connection, or it would miss its own call.
 document.addEventListener('visibilitychange', () => !document.hidden && !inCall() && listen());
 
+// What the page says while nothing gets through. An expired pass is not a bad signal: the code must be scanned again.
+const NO_SIGNAL = $('offlineText').textContent;
+const SCAN_AGAIN = 'کوڈ دوبارہ سکین کریں';
+onRefused = (status) => ($('offlineText').textContent = status === 401 ? SCAN_AGAIN : NO_SIGNAL);
+
+// Without the settings there are no signs to press, so they are asked for until they come.
+async function settings() {
+  for (;;) {
+    try {
+      const config = await getConfig();
+      onRefused();
+      return config;
+    } catch ({ status }) {
+      onRefused(status);
+      document.body.classList.add('offline');
+      await new Promise((next) => setTimeout(next, RETRY_MS));
+    }
+  }
+}
+
 async function start() {
-  const config = await getConfig();
+  const config = await settings();
   questions = config.questions;
   for (const kind of config.emergencies) {
     const sign = document.createElement('button');
