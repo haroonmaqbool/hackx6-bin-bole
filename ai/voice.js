@@ -298,7 +298,7 @@ async function geminiVoice(text) {
     } catch (e) {
       if (!e.message.includes(' 429:')) throw e;
       if (e.message.includes('per day')) console.log(`${TTS_MODELS.shift()}: free voice quota used up for today`);
-      else await sleep(25000); // per-minute limit
+      else throw e; // per-minute limit: the browser reads this line, and the lines behind it are not held up
     }
   }
   if (!parts) throw new Error('all voice models are out of free quota for today');

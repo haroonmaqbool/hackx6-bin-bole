@@ -149,6 +149,7 @@ describe('at the same moment', together, () => {
       const page = await open(address);
       await desk('/accept');
       const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+      while (lines().length < 3) await sleep(5); // the last part of the greeting may still be on its way
       const { id, facts, first } = lines()[1];
       assert.deepEqual(facts, { emergency_type: 'accident', conscious: 'no', accident_kind: 'road' });
       assert.ok(first && lines()[0].first && !lines()[2].first);
@@ -271,7 +272,7 @@ describe('a wrong tap', together, () => {
         return page.events.findLast(({ name, data }) => name === 'say' && data.facts?.people_count === value).data.id;
       };
       const logged = async (value) =>
-        (await state()).log.findLast(({ text }) => text === agent.FACT.people_count[value]);
+        (await state()).log.findLast(({ text }) => text.endsWith(agent.FACT.people_count[value])); // after its short opener
       const first = await line('2');
       const second = await line('3');
       await desk('/outdated', { id: first });
@@ -388,6 +389,83 @@ describe('time and place', together, () => {
       assert.equal((await send('?x=&y=')).status, 400);
       assert.equal((await send('?x=0&y=0')).status, 200); // a corner is a place
       assert.equal((await state()).photo, null); // it is the other caller's
+    }));
+});
+
+// Here 30 seconds without a touch pass in 1.5, and the 20 for an answer in 1 (fake-services.js).
+describe('staying with them until help is there', together, () => {
+  test('the phone asks if they are with us; a touch answers it, and silence is told as urgent, once', () =>
+    withServer(async (address) => {
+      const { caller, desk, state, hears, page } = await onTheDesk(address);
+      await caller('/tap', { slot: 'trapped', value: 'yes' }); // they cannot get out of the fire
+      await desk('/decision', { approve: true });
+      assert.equal((await state()).stillThere, null);
+      await hears(1900);
+      let now = await state();
+      assert.ok(agent.isPicture(now.stillThere.picture));
+      assert.match(now.screen, /ساتھ ہیں/);
+      await caller('/alive');
+      now = await state();
+      assert.deepEqual([now.stillThere, now.missed, now.contact], [null, 0, 'here']);
+      assert.match(now.screen, /منظور ہو گئی/);
+      assert.deepEqual(await hears(), []); // "I am here" is no news for the operator
+      // Now nobody touches the phone: it asks, asks once more, and then the operator hears it.
+      await sleep(1500 + 1000 + 1000 + 400);
+      now = await state();
+      assert.equal(now.contact, 'quiet');
+      assert.ok(now.stillThere); // still on their phone, for when they are back
+      assert.ok(now.log.some(({ text }) => text === 'phone: not answering, not touched'));
+      const heard = await hears();
+      assert.equal(heard.length, 1);
+      assert.ok(heard[0].urgent);
+      assert.ok(heard[0].text.startsWith(agent.URGENT) && heard[0].text.includes(agent.LINES.stillQuiet));
+      assert.deepEqual(await hears(1300), []); // said once, however long the silence lasts
+      await caller('/alive');
+      const back = await hears(200);
+      assert.equal(back.length, 1);
+      assert.ok(back[0].text.includes(agent.LINES.touching));
+      assert.equal((await state()).stillThere, null);
+      await page.close();
+    }));
+
+  test('someone getting out of a fire is not asked, and their silence is not an alarm', () =>
+    withServer(async (address) => {
+      const { desk, state, hears, page } = await onTheDesk(address);
+      await desk('/decision', { approve: true });
+      await hears(200);
+      await sleep(1500 + 1000 + 1000 + 400);
+      const now = await state();
+      assert.deepEqual([now.stillThere, now.stays, now.missed, now.contact], [null, false, 0, 'here']);
+      assert.deepEqual(await hears(), []);
+      await page.close();
+    }));
+
+  test('the operator asks something meanwhile: the question takes its place, and both silences count', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address);
+      await caller('/tap', { slot: 'trapped', value: 'yes' });
+      await desk('/decision', { approve: true });
+      await sleep(1700);
+      assert.ok((await state()).stillThere);
+      await desk('/ask', { text: 'koi zakhmi hai?' });
+      let now = await state();
+      assert.deepEqual([now.pending, now.stillThere], ['injured', null]);
+      await sleep(1300); // the time for that answer is over
+      now = await state();
+      assert.deepEqual([now.pending, now.missed, now.contact], [null, 1, 'here']);
+      await sleep(1500 + 1000 + 400); // asked if they are with us, and no answer to that either
+      assert.equal((await state()).contact, 'quiet');
+    }));
+
+  test('when the call ends, nothing more is asked', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address);
+      await caller('/tap', { slot: 'trapped', value: 'yes' });
+      await desk('/decision', { approve: true });
+      await desk('/resolve');
+      await sleep(1900);
+      const now = await state();
+      assert.deepEqual([now.status, now.stillThere ?? null], ['idle', null]);
     }));
 });
 

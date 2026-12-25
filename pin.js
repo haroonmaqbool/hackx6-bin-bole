@@ -15,7 +15,7 @@ const { SUPABASE_SECRET_KEY, GEMINI_API_KEY } = process.env;
 const KEY = SUPABASE_SECRET_KEY || GEMINI_API_KEY || randomBytes(32);
 const sign = (body) => createHmac('sha256', KEY).update(`demo:${PIN}:${body}`).digest('base64url');
 
-const HOURS = { host: 12, phone: 3 };
+const HOURS = { host: 12, phone: 12 }; // a phone scanned for the rehearsal still works in the demo
 export function cookie(role, now = Date.now()) {
   const body = `${role}-${now + HOURS[role] * 3600e3}`;
   return `demo=${body}.${sign(body)}; Path=/; Max-Age=${HOURS[role] * 3600}; HttpOnly; SameSite=Lax`;

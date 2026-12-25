@@ -55,10 +55,9 @@ const MOODS = new Map([
   ...Object.values(PLEAS)
     .flatMap(Object.values)
     .map((line) => [line, 'pleading']),
-  ...[LINES.intro, LINES.plea, LINES.quiet, LINES.phoneLost, LINES.doNotCall, SAY.real].map((line) => [
-    line,
-    'worried',
-  ]),
+  ...[LINES.intro, LINES.plea, LINES.quiet, LINES.stillQuiet, LINES.phoneLost, LINES.doNotCall, SAY.real].map(
+    (line) => [line, 'worried'],
+  ),
   ...[...WAYS.flat(), SAY.grateful, SAY.cannot_speak, SAY.holding, LINES.repeat].map((line) => [line, 'warm']),
 ]);
 // Urgent news is never on one height: "listen now" is high, the fact after it low and firm, the plea highest.

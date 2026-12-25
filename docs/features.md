@@ -63,7 +63,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 **The start of the demo:** "Try the full demo" asks for the PIN on the same phone, which then opens out into a code to scan. When a real phone has opened the caller's app, the ambulance drives in and the operator desk opens. The page is `launch.html`, `launch.css` and `launch.js`.
 
-**The PIN** (`pin.js`, set with `DEMO_PIN`) is checked by the server on every request, so nothing that costs credits works without it. The browser that typed it may open everything, without the operator's sign-in. A phone that scanned the code gets the caller's app only, for 3 hours. Each code works for 10 minutes at most. After five wrong PINs or passwords there is a wait, which doubles with each further mistake (`guesses.js`).
+**The PIN** (`pin.js`, set with `DEMO_PIN`) is checked by the server on every request, so nothing that costs credits works without it. The browser that typed it may open everything, without the operator's sign-in. A phone that scanned the code gets the caller's app only, for 12 hours. Each code works for 10 minutes at most. After five wrong PINs or passwords there is a wait, which doubles with each further mistake (`guesses.js`).
 
 **Who may open what** is one list, `access.js`: anyone, a caller's phone, the host or an operator, or only an operator with an account. An address that is not in it does not exist, and the server does not start if a route is missing from it. Another website cannot press a button here or show a page in a frame. One visitor cannot use up the demo: there are limits on open calls, requests, photos checked by the AI and place lookups (`MOST_...` in `server.js`).
 

@@ -87,6 +87,8 @@ export const LINES = {
   replaced: 'آپ کے پچھلے سوال کا جواب نہیں آیا۔', // a new question took the place of one still waiting
   // What the phone itself measured. Never what the AI thinks it means.
   quiet: 'وہ کچھ دیر سے جواب نہیں دے رہے۔',
+  // Help is on the way and the phone's own "are you with us?" went unanswered too (stayOn in call.js).
+  stillQuiet: 'وہ اب میرے پوچھنے پر بھی جواب نہیں دے رہے، اور فون کو چھو بھی نہیں رہے۔ براہ کرم جلدی کیجیے۔',
   touching: 'وہ فون پر واپس آ گئے ہیں۔',
   phoneLost: 'ان کے فون سے رابطہ ٹوٹ گیا ہے۔',
   phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',

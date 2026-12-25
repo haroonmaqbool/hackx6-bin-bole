@@ -171,7 +171,8 @@ export const factsIn = (state, text) =>
 // event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
 export function composeReply(state, plan, event = {}) {
   // "They had a heart attack, right?" is a question, whatever the AI sorted it into: thanks would sound like a yes.
-  if (plan.slot === 'statement' && SEEKS_A_YES.test(plan.heard?.trim() ?? '')) plan = { ...plan, slot: 'other' };
+  if (plan.slot === 'statement' && SEEKS_A_YES.test(plan.heard?.trim() ?? ''))
+    plan = { ...plan, slot: 'other', say: 'none', talk: '' }; // and no thanks or "I am listening" either
   let talk = plan.talk?.trim() ?? '';
   const blocked = checkTalk(talk);
   if (blocked) talk = '';

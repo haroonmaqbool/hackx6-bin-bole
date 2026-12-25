@@ -883,6 +883,54 @@ html:has(.phone) {
   }
 }
 
+/* Help is on the way: "are you with us?" takes the whole screen, over a question or a message, and any touch answers
+   it. The black cover of silent mode stays above everything. */
+#checkIn {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  background: var(--go);
+  color: #fff;
+  text-align: center;
+  animation: settle var(--settle) var(--soft) backwards;
+}
+#checkIn .pic {
+  width: auto;
+  height: min(230px, 30dvh);
+  padding: 12px;
+  border-radius: 26px;
+  background: #fff;
+}
+#checkIn b {
+  font-size: clamp(28px, 9vw, 36px);
+  line-height: 1.8;
+  text-wrap: balance;
+}
+#checkIn > span[lang='ur'] {
+  font-size: 22px;
+  line-height: 1.8;
+}
+#checkIn .here {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 96px;
+  margin-top: 8px;
+  border-radius: 26px;
+  background: #fff;
+  color: var(--go);
+  font-size: 30px;
+  font-weight: 700;
+}
+
 /* Pictures from the library: as large as the button allows, with their word underneath. */
 .grid .picture:has(.pic) {
   position: relative;

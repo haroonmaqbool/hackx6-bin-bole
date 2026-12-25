@@ -248,12 +248,20 @@ async function sendTurn(blob) {
   hint(error ?? (unclear ? NOT_CLEAR : `Heard "${text}" (${Date.now() - started} ms)`));
 }
 
+let sendingTyped = false;
 async function sendTyped(event) {
   event.preventDefault();
+  const text = $('question').value;
+  if (!text.trim() || sendingTyped) return; // an empty Enter is not a question, and a second Enter is not a second one
+  sendingTyped = true;
   const started = Date.now();
-  const { error, slot } = await post('/ask', { text: $('question').value });
-  hint(error ?? `Understood as ${slot} (${Date.now() - started} ms)`);
-  $('question').value = '';
+  try {
+    const { error, slot } = await post('/ask', { text });
+    hint(error ?? `Understood as ${slot} (${Date.now() - started} ms)`);
+    if ($('question').value === text) $('question').value = ''; // what was typed meanwhile is kept
+  } finally {
+    sendingTyped = false;
+  }
 }
 
 // --- Buttons ---------------------------------------------------------------
@@ -657,6 +665,7 @@ function renderLog({ id, log, facts }) {
 }
 
 function render(call) {
+  if (current.id && call.id !== current.id) speaker.stop(); // the last call's voice must not talk into this one
   current = call;
   if (microphone && call.id !== micCall) closeMicrophone();
   renderMicrophone();

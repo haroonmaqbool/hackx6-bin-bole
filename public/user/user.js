@@ -136,7 +136,8 @@ function confirmPin() {
   const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: true };
   if (place) stopFinding();
   if (!editing) {
-    deliver('/start', { emergency_type: chosen, ...place }); // first: help must not wait for the microphone
+    // first: help must not wait for the microphone. Then a new connection: the old one may have died while the phone slept.
+    deliver('/start', { emergency_type: chosen, ...place }).then(listen);
     return startListening(chosen);
   }
   editing = false;
@@ -482,6 +483,8 @@ function render(state) {
   else renderIdle(before);
 
   renderQuestions();
+  renderStillThere();
+  stayAwake();
 }
 
 // While the user points the camera, only what the operator asked may cover it. The set pictures wait.
@@ -500,6 +503,46 @@ function renderQuestions() {
   else $('overlay').style.display = 'none';
   askedFor = pending;
 }
+
+// --- Staying with them until help is there ----------------------------------
+
+// Help is on the way and nobody asks anything now. After a while without a touch the phone asks whether they are
+// still with us, with a kind picture (stayOn in agent/call.js). Any touch answers it; silence is told to the operator.
+let stillAnswered; // the one they touched already: it must not come back while the server hears of it
+let stillAsked;
+function renderStillThere() {
+  const asked = inCall() && call.stillThere?.at !== stillAnswered ? call.stillThere : null;
+  $('checkIn').hidden = !asked;
+  if (!asked) return;
+  put(
+    $('checkIn'),
+    `${drawPicture(asked.picture)}<b lang="ur">${escapeHtml(asked.text)}</b><span lang="ur">${escapeHtml(call.screen)}</span>` +
+      `<span class="here">${icon('check')}<span lang="ur">میں یہاں ہوں</span></span>`,
+  );
+  if (stillAsked !== asked.at) buzz([120, 90, 120]); // asked again: felt again
+  stillAsked = asked.at;
+}
+$('checkIn').onclick = () => {
+  stillAnswered = call.stillThere?.at;
+  $('checkIn').hidden = true;
+  buzz(80);
+  deliver('/alive'); // sent until it arrives: this touch must not be lost to a weak signal
+};
+
+// A screen that switched itself off can ask nothing, so it stays awake while the phone stays with them.
+let awake; // a promise of the screen's lock
+function stayAwake() {
+  if (!(inCall() && call.stays && !document.hidden)) {
+    awake?.then((lock) => lock?.release());
+    awake = undefined;
+  } else if (!awake && navigator.wakeLock) {
+    const mine = navigator.wakeLock.request('screen').catch(() => null); // refused: the call goes on without it
+    awake = mine;
+    // The browser lets go of it when the page is hidden: it is taken again when the page is back.
+    mine.then((lock) => lock?.addEventListener('release', () => awake === mine && (awake = undefined)));
+  }
+}
+document.addEventListener('visibilitychange', stayAwake);
 
 // --- Still here ------------------------------------------------------------
 
@@ -544,6 +587,8 @@ async function checkIn() {
 }
 setInterval(checkIn, CHECK_IN_MS);
 document.addEventListener('visibilitychange', checkIn);
+// Before a call nothing checks in: a phone that wakes up takes a new connection, or it would miss its own call.
+document.addEventListener('visibilitychange', () => !document.hidden && !inCall() && listen());
 
 async function start() {
   const config = await getConfig();
@@ -558,4 +603,5 @@ async function start() {
   }
   listen();
 }
-start();
+// The server may be restarting as the page opens: try again, never a blank first screen.
+start().catch(() => setTimeout(() => location.reload(), 2000));

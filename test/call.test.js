@@ -220,8 +220,19 @@ test('the opening greets, then tells the situation in flowing sentences of fixed
   const said = situation(s);
   assert.ok(said.startsWith('السلام علیکم'), said);
   assert.ok(said.includes('یہاں حادثہ ہوا ہے، خون بہت زیادہ بہہ رہا ہے اور وہاں دو لوگ ہیں۔'), said);
-  assert.ok(said.endsWith(LINES.plea), said);
+  assert.ok(!said.includes(LINES.plea), said); // it ends after the location, without the closing request
   assert.equal(situation(callWith(fire)).includes('یہاں آگ لگی ہے۔'), true); // one fact stays one sentence
+});
+
+test('someone who taps "it is me" is not asked whether they are conscious', () => {
+  const s = callWith({ emergency_type: 'medical', medical_kind: 'collapse' }, 'preparing');
+  tap(s, 'patient', 'me');
+  nextQuestion(s);
+  assert.equal(s.pending, 'breathing');
+  const other = callWith({ emergency_type: 'medical', medical_kind: 'collapse' }, 'preparing');
+  tap(other, 'patient', 'other');
+  nextQuestion(other);
+  assert.equal(other.pending, 'conscious');
 });
 
 test('questions fit the emergency, and the AI can only choose from the fixed ones', () => {

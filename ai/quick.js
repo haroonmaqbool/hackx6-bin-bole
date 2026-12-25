@@ -71,6 +71,7 @@ export function buttonsFor(question) {
   const said = question.toLowerCase().trim();
   if (WHAT_FIRST.test(said)) return 'yes_no';
   if (HOW_MANY.test(said)) return 'number';
+  if (/\s(ya|یا|or)\s/.test(said)) return null; // "a man or a woman?": yes and no would mean nothing
   return OPEN.test(said) || WHAT_LATER.test(said) || /^(kya|کیا)(\s|$)/.test(said) ? null : 'yes_no';
 }
 
@@ -95,7 +96,8 @@ const CHAT = [
   [
     'are_you_ai',
     null,
-    /^(aap|ap|tum|ye|yeh|آپ|تم|یہ)? ?(kaun|kon|kaunsa|konsa|kaun sa|kon sa|کون|کونسا|کون سا) ?(ai|اے آئی)? ?(ho|hain|hai|bol raha hai|bol rahe hain|ہو|ہیں|ہے|بول رہا ہے|بول رہے ہیں)?$/,
+    // Not a bare "kaun hai?": in a danger call that asks about the attacker.
+    /^(?!(kaun|kon|کون)( (hai|hain|ہے|ہیں))?$)(aap|ap|tum|ye|yeh|آپ|تم|یہ)? ?(kaun|kon|kaunsa|konsa|kaun sa|kon sa|کون|کونسا|کون سا) ?(ai|اے آئی)? ?(ho|hain|hai|bol raha hai|bol rahe hain|ہو|ہیں|ہے|بول رہا ہے|بول رہے ہیں)?$/,
   ],
   [
     'statement',

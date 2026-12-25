@@ -224,6 +224,13 @@ test('"they had a heart attack, right?" is not answered with thanks, which sound
   const plan = { talk: '', facts: [], ask: null, slot: 'statement' };
   for (const heard of ['ان کو دل کا دورہ پڑا ہے نا؟', 'heart attack hua hai na', 'ان کو دل کا دورہ پڑا ہے نا'])
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.other, heard);
+  // Nor with a line the AI picked beside it: "thank you" and "I am listening" would sound like a yes too.
+  for (const say of ['grateful', 'listening'])
+    assert.equal(
+      composeReply(callWith(fire), { ...plan, say, heard: 'ان کو دل کا دورہ پڑا ہے نا؟' }).say,
+      LINES.other,
+      say,
+    );
   for (const heard of ['ہم ایمبولینس بھیج رہے ہیں۔', 'ambulance bhej di hai', 'لائن پر رہنا'])
     assert.equal(composeReply(callWith(fire), { ...plan, heard }).say, LINES.thanks, heard);
 });

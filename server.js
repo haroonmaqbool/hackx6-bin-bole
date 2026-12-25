@@ -202,6 +202,8 @@ const view = (call) => {
     help: call.help && { ...call.help, elapsed: Date.now() - call.help.startedAt },
     screen: line.text,
     screenIcons: line.icons,
+    stillThere: agent.stayScreen(call), // the phone asks whether they are with us: { at, picture, text }
+    stays: agent.staysWith(call), // the phone keeps its screen awake for that
     camera: agent.mayPhotograph(call),
     matters: agent.factsThatMatter(call),
     silent: agent.staysSilent(call),
@@ -469,6 +471,31 @@ async function tellContact(call) {
 // A phone that went away is noticed without anyone tapping.
 setInterval(() => [...calls.values()].forEach(tellContact), 3000).unref();
 
+// Help is on the way and nobody asks anything now, so the phone asks whether they are still with us (agent.stayOn).
+// One that goes unanswered counts like an unanswered question: after two the operator hears it (tellContact).
+const STAY_MS = Number(process.env.STAY_MS) || agent.STAY_MS; // shorter to show it in a demo
+const stayTimers = new WeakMap(); // by call
+function armStay(call) {
+  clearTimeout(stayTimers.get(call));
+  if (call.status !== 'approved' || hasEnded(call)) return;
+  const timeUp = async () => {
+    if (hasEnded(call)) return;
+    const unanswered = agent.stayOn(call, Date.now());
+    if (unanswered) call.log.push({ who: 'user', text: 'phone: asked if they are still there, no answer' });
+    armStay(call);
+    publish();
+    if (unanswered) await tellContact(call);
+  };
+  stayTimers.set(call, setTimeout(timeUp, call.stillThere ? agent.answerWait(call) : STAY_MS));
+}
+// The user did something by hand: they are there, and the wait starts again. Returns whether the phone was asking.
+function handTouched(call) {
+  const asked = !!call.stillThere;
+  agent.touched(call);
+  armStay(call);
+  return asked;
+}
+
 // A question in words (the operator's, or the AI's own) gets the same time as a picture question, then counts
 // as unanswered. One timer for each question: publish calls this on every change, and a question already
 // being timed keeps its time.
@@ -548,7 +575,7 @@ async function live(event, fallback) {
     if (r.slot === 'custom' && agent.recalled(state, r.recall).length) r.slot = 'other';
     // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
     // operator was talking to it, so their words are not put on the person's phone as a question.
-    if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
+    if (r.slot === 'custom' && (agent.SAY[r.say] || r.say === 'summary') && r.say !== 'grateful') r.slot = 'other';
     // The operator repeated the question the person is still looking at: it stays as it is.
     const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
     const show = agent.cleanShow(r.show, r.slot === 'custom');
@@ -888,7 +915,7 @@ const routes = {
     if (location.session && location.session !== call.id) throw new agent.Refused('Session closed');
     if (call.status === 'idle') return;
     const say = agent.setLocation(call, location);
-    if (location.confirmed) agent.touched(call); // a pin set by hand; GPS alone is not a touch
+    if (location.confirmed) handTouched(call); // a pin set by hand; GPS alone is not a touch
     if (location.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
     if (agent.helpIsOff(call)) call.help = null; // the place moved, by a pin or a better GPS fix: find a new way there
     dispatchHelp();
@@ -925,6 +952,7 @@ const routes = {
     if (wasChanging !== call.changing) publish(); // the operator sees that an answer may be about to change
     if (wasHeld && !agent.heldBack(call)) {
       armWaitTimer(call); // what was held back shows now, with its full time
+      clearTimeout(replyTimers.get(call)?.timer); // or the old one still ends the question at its first deadline
       replyTimers.delete(call);
       armReplyTimer(call);
     }
@@ -952,6 +980,7 @@ const routes = {
   'POST /ask': ({ text = '', spoken }) => {
     if (typeof text !== 'string') throw new agent.Refused('No words');
     if (text.length > LONGEST_WORDS) throw new agent.Refused('Too long. Ask one thing at a time.');
+    if (!text.trim() && spoken !== true) return {}; // Enter in an empty box is not a question
     return handleQuestion({ text: text.trim(), spoken: spoken === true });
   },
   // The operator pressed a question the AI suggested. It goes to the phone as their own, without another look by the AI.
@@ -969,6 +998,7 @@ const routes = {
     if (approve) state.approvedOn ??= agent.valuesNow(state);
     if (!approve) return closeCall(state.id); // no help is coming: the call ends, and is kept as rejected
     dispatchHelp();
+    armStay(state); // from here nobody asks them anything: the phone stays with them
     publish();
   },
   // The desk left out a line because one of its facts was corrected before it was heard. Two desks may both say so.
@@ -1052,6 +1082,7 @@ function closeCall(id, outcome) {
   archive(state, outcome);
   clearTimeout(waitTimers.get(state));
   clearTimeout(replyTimers.get(state)?.timer);
+  clearTimeout(stayTimers.get(state));
   for (const [phone, call] of calls) if (call === state) calls.delete(phone);
   state = inOrder()[0] ?? agent.newState();
   publish();
@@ -1331,7 +1362,7 @@ const server = createServer(async (req, res) => {
     const phone = phoneOf(req);
     if (level === 'caller' && tooMany(callOf(phone))) return json(429, { error: 'Too many requests. Slow down.' });
     if (req.method === 'POST' && TOUCHES.has(pathname)) {
-      agent.touched(callOf(phone));
+      if (handTouched(callOf(phone))) publish(); // "are you with us?" is answered: it leaves their screen
       tellContact(callOf(phone));
     }
     if (req.method === 'POST' && pathname === '/talk') {
@@ -1389,7 +1420,8 @@ const server = createServer(async (req, res) => {
 
 // Retell connects when the operator starts a Retell call. Picking up answers the ringing call.
 attachRetell(server, {
-  onOpen: (line) => retellTurn(line, 0, () => (state.status === 'ringing' ? answerCall() : undefined)),
+  onOpen: (line) =>
+    retellTurn(line, 0, () => (['ringing', 'preparing'].includes(state.status) ? answerCall() : undefined)), // as /accept does
   onTurn: (said, line, id) => retellTurn(line, id, () => (said ? handleQuestion({ text: said }) : undefined)),
   onClose: (line) => {
     if (retell?.line === line) retell = null;

@@ -80,6 +80,8 @@ export const newState = () => ({
   seenAt: null, // when the phone last checked in (seen)
   contact: 'here', // here, quiet (questions go unanswered and the phone is not touched) or lost (the phone is gone)
   missed: 0, // questions in a row that ran out of time, with no touch in between
+  stillThere: null, // help is on the way and the phone asks "are you with us?": { at, turn } (stayOn)
+  stayed: 0, // how often it has asked: the pictures take turns
   goneAt: null, // when the phone's page went away
   alarm: null, // when the phone heard an alarm's beeps: a measurement, not a fact from the user
   scanning: false, // the answers light up one by one, and a blink or one touch picks: slower to answer
@@ -105,11 +107,11 @@ export function nextQuestion(state) {
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
 }
 // The pictures for this kind of emergency, and what the photo raised.
-const setQuestions = ({ photoAsks, facts: { emergency_type: kind } }) => [
-  ...photoAsks,
-  ...(FIRST_QUESTIONS[kind] ?? []),
-  ...(NEXT_QUESTIONS[kind] ?? []),
-];
+// Someone who taps "it is me" is awake: "are they conscious?" is not asked of them.
+const setQuestions = ({ photoAsks, facts: { emergency_type: kind, patient } }) =>
+  [...photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? [])].filter(
+    (slot) => !(slot === 'conscious' && patient === 'me'),
+  );
 
 // While the user points the camera, only what the operator asked may cover it: the phone holds the set pictures
 // back (renderQuestions in user.js), so their time does not run either.
@@ -277,8 +279,10 @@ export function planQuestions(state, slots, own = [], knew = { ...state.facts })
   for (const q of Array.isArray(own) ? own : []) {
     const question = cleanQuestion(q?.question);
     if (!question || seen.has(question)) continue;
+    const show = cleanShow(q, true);
+    if (q.answers === 'choice' && show.answers !== 'choice') continue; // an open question with no answers left: yes and no would mean nothing
     seen.add(question);
-    state.own.push({ question, ...cleanShow(q, true) });
+    state.own.push({ question, ...show });
   }
 }
 
@@ -591,6 +595,7 @@ const MISSES_FOR_QUIET = 2;
 // The user did something on the phone.
 export function touched(state) {
   state.missed = 0;
+  state.stillThere = null; // any touch answers "are you with us?"
 }
 // A question ran out of time. "Don't know" is a tap, not a miss.
 export function missed(state) {
@@ -618,7 +623,48 @@ export function checkContact(state, now) {
   }
   if (!onTheLine(state)) return { say: [], urgent: false }; // the opening tells it (phoneNotes)
   if (next === 'here') return { say: [UPDATE, was === 'lost' ? LINES.phoneBack : LINES.touching], urgent: false };
-  return { say: [URGENT, next === 'lost' ? LINES.phoneLost : LINES.quiet], urgent: true };
+  const quiet = state.stillThere ? LINES.stillQuiet : LINES.quiet;
+  return { say: [URGENT, next === 'lost' ? LINES.phoneLost : quiet], urgent: true };
+}
+
+// --- Staying with them until help is there -----------------------------------
+// After help is approved nobody asks anything, so someone who went still with the page open would never be noticed.
+// The phone asks now and then whether they are with us: one picture, one kind line, and any touch answers it.
+// Two that go unanswered are told like two unanswered questions (checkContact). Not for someone who should be
+// getting out of a fire or hiding from a person: the same people who get no camera.
+
+export const STAY_MS = 30000; // this long without a touch, and the phone asks
+// Kind and true whenever they are shown: no promise of when help comes, and nothing about how the person feels.
+const COMPANY = [
+  { picture: 'friend', text: 'ہم آپ کے ساتھ ہیں' },
+  { picture: 'help', text: 'آپ اکیلے نہیں ہیں' },
+  { picture: 'phone_talk', text: 'ہم لائن پر ہیں، کال بند نہیں ہوئی' },
+];
+const STILL_THERE = 'کیا آپ ہمارے ساتھ ہیں؟ اسکرین کو چھوئیں';
+export const staysWith = (state) => state.status === 'approved' && mayPhotograph(state);
+// A question with its own time is on the phone: that one counts, not this. An instruction nobody ticks has no time
+// of its own, so the phone still asks over it.
+const timedElsewhere = ({ pending, message }) => (message && !message.read ? !!message.answers : !!pending);
+const canBeAsked = (state) =>
+  state.contact !== 'lost' && !state.hiddenPage && !state.aiming && !state.changing && !timedElsewhere(state);
+
+// Time is up: put the question on the phone, or count the one that was there as unanswered. Returns whether it was.
+// Once the operator has heard that they are quiet it stays on the phone as it is, until a touch.
+export function stayOn(state, now) {
+  const unanswered = !!state.stillThere;
+  if (!staysWith(state) || !canBeAsked(state)) {
+    state.stillThere = null;
+    return false;
+  }
+  if (unanswered && state.contact === 'quiet') return false;
+  if (unanswered) missed(state);
+  state.stillThere = { at: now, turn: state.stayed++ };
+  return unanswered;
+}
+// What the phone shows for it, or null while something else is on the phone.
+export function stayScreen(state) {
+  if (!state.stillThere || !staysWith(state) || timedElsewhere(state)) return null;
+  return { at: state.stillThere.at, ...COMPANY[state.stillThere.turn % COMPANY.length] };
 }
 
 // The phone heard the beeps of an alarm. Said once, as unconfirmed: the user did not tap it.
@@ -768,6 +814,7 @@ export const known = (state, slot) => slot === 'location' || Object.hasOwn(state
 // waiting: the operator is still on someone else's call.
 export function screenLine(state, waiting = false) {
   const line = (icons, text) => ({ icons, text });
+  if (stayScreen(state)) return line(['tap'], STILL_THERE);
   if (state.status === 'approved') return line(['ambulance'], 'مدد منظور ہو گئی ہے، حوصلہ رکھیں');
   // Not the end: the call is still open, and anything new they tap is told to the operator.
   if (state.status === 'rejected')

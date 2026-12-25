@@ -109,7 +109,7 @@ test('a cookie cannot be forged, stretched or turned into the host', () => {
   assert.equal(pin.roleOf(phone, now), 'phone');
   assert.equal(pin.roleOf(phone.replace('phone-', 'host-'), now), null);
   assert.equal(pin.roleOf(phone.replace(/-\d+/, '-9999999999999'), now), null);
-  assert.equal(pin.roleOf(phone, now + 4 * 3600e3), null);
+  assert.equal(pin.roleOf(phone, now + 13 * 3600e3), null);
   assert.equal(pin.roleOf(undefined), null);
 });
 

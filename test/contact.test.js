@@ -10,6 +10,7 @@ import {
   answerWait,
   checkContact,
   heardAlarm,
+  isPicture,
   missed,
   passOn,
   messageLine,
@@ -18,10 +19,12 @@ import {
   seen,
   setScanning,
   situation,
+  stayOn,
+  stayScreen,
   tap,
   touched,
 } from '../agent/index.js';
-import { callWith } from './helpers.js';
+import { callWith, fire } from './helpers.js';
 
 const medical = { emergency_type: 'medical' };
 
@@ -126,4 +129,106 @@ test('the crew card holds only taps: confirmed, could not answer, and never aske
   assert.deepEqual(card.couldNotAnswer, ['Conscious']);
   assert.deepEqual(card.notAsked, ['Injured', 'Trapped', 'Accident']); // only what matters in an accident: no floor
   assert.equal(handover(callWith({ emergency_type: 'violence' }), 0).warnings.length, 1);
+});
+
+// --- Staying with them until help is there ------------------------------------
+
+const waiting = (facts = medical) => callWith(facts, 'approved');
+
+test('help is on the way: the phone asks if they are with us, and two silences are told as that, once', () => {
+  const s = waiting();
+  assert.equal(stayOn(s, 1000), false); // the first time it only asks
+  assert.equal(stayScreen(s).at, 1000);
+  assert.match(screenLine(s).text, /ساتھ ہیں/);
+  assert.equal(stayOn(s, 2000), true);
+  assert.deepEqual(checkContact(s, 2000).say, []); // one silence is nothing
+  assert.equal(stayOn(s, 3000), true);
+  assert.deepEqual(checkContact(s, 3000), { say: [URGENT, LINES.stillQuiet], urgent: true });
+  // The operator knows. It stays on the phone as it is: nothing more is counted, and nothing is said twice.
+  assert.equal(stayOn(s, 4000), false);
+  assert.equal(stayScreen(s).at, 3000);
+  assert.deepEqual(checkContact(s, 4000).say, []);
+  touched(s);
+  assert.equal(stayScreen(s), null);
+  assert.deepEqual(checkContact(s, 5000).say, [UPDATE, LINES.touching]);
+  assert.match(screenLine(s).text, /منظور ہو گئی/);
+});
+
+test('any touch answers it, and the count starts again', () => {
+  const s = waiting();
+  stayOn(s, 1000);
+  stayOn(s, 2000);
+  touched(s);
+  assert.deepEqual([s.stillThere, s.missed], [null, 0]);
+  stayOn(s, 3000);
+  assert.equal(stayOn(s, 4000), true);
+  assert.deepEqual(checkContact(s, 4000).say, []); // one silence again, not two
+});
+
+test('it counts together with a question that ran out of time', () => {
+  const s = waiting();
+  missed(s); // the operator asked something, and no answer came
+  stayOn(s, 1000);
+  assert.equal(stayOn(s, 2000), true);
+  assert.deepEqual(checkContact(s, 2000).say, [URGENT, LINES.stillQuiet]);
+});
+
+test('nobody is asked who should be getting out or hiding, and never before help is approved', () => {
+  const danger = { emergency_type: 'violence' };
+  for (const s of [callWith(medical), waiting(danger), waiting(fire), Object.assign(waiting(), { wasDanger: true })]) {
+    assert.equal(stayOn(s, 1000), false);
+    assert.equal(stayScreen(s), null);
+    assert.equal(s.stillThere, null);
+  }
+  const trapped = waiting({ ...fire, trapped: 'yes' }); // they cannot get out: the phone stays with them
+  stayOn(trapped, 1000);
+  assert.ok(stayScreen(trapped));
+});
+
+test('it does not ask over a question with its own time, a hidden page, the camera or an answer being changed', () => {
+  const question = { lines: ['کیا دروازہ کھلا ہے؟'], answers: 'yes_no', read: false };
+  const busy = [
+    { pending: 'injured' },
+    { message: question },
+    { hiddenPage: true },
+    { aiming: true },
+    { changing: true },
+    { contact: 'lost' },
+  ];
+  for (const with_ of busy) {
+    const s = Object.assign(waiting(), with_);
+    assert.equal(stayOn(s, 1000), false, JSON.stringify(with_));
+    assert.equal(s.stillThere, null, JSON.stringify(with_));
+    // One that was on the phone is taken away, and does not count as unanswered.
+    const asked = Object.assign(waiting(), { stillThere: { at: 1, turn: 0 } }, with_);
+    assert.equal(stayOn(asked, 1000), false, JSON.stringify(with_));
+    assert.deepEqual([asked.stillThere, asked.missed], [null, 0], JSON.stringify(with_));
+  }
+  // A question that arrives takes its place at once, before the next tick.
+  const s = waiting();
+  stayOn(s, 1000);
+  s.pending = 'injured';
+  assert.equal(stayScreen(s), null);
+  assert.match(screenLine(s).text, /منظور ہو گئی/);
+  // An instruction nobody ticks has no time of its own: the phone asks over it, or they would never be noticed.
+  const told = Object.assign(waiting(), { message: { lines: ['زخم کو دبائے رکھیں'], read: false } });
+  stayOn(told, 1000);
+  assert.ok(stayScreen(told));
+});
+
+test('the pictures take turns, and each line is kind without a promise', () => {
+  const s = waiting();
+  const shown = [];
+  for (let at = 0; at < 4; at++) {
+    stayOn(s, at);
+    shown.push(stayScreen(s));
+    touched(s);
+  }
+  assert.equal(new Set(shown.map(({ picture }) => picture)).size, 3);
+  assert.equal(shown[3].picture, shown[0].picture);
+  for (const { picture, text } of shown) {
+    assert.ok(isPicture(picture), picture);
+    assert.doesNotMatch(text, /منٹ|پہنچ|ٹھیک|محفوظ/); // no minutes, no arrival, no "you are fine" or "safe"
+  }
+  assert.doesNotMatch(LINES.stillQuiet, /بے ہوش|گر گئ/); // what was measured, never "unconscious" or "collapsed"
 });

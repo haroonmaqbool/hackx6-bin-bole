@@ -47,6 +47,8 @@ test('an open question never gets yes and no', () => {
   for (const closed of ['kya dhuan bhar raha hai?', 'کیا کسی کو چوٹ لگی ہے؟', 'darwaza band hai?', 'کوئی کھڑکی ہے؟'])
     assert.equal(buttonsFor(closed), 'yes_no', closed);
   assert.equal(buttonsFor('kitne log hain?'), 'number');
+  for (const either of ['وہ مرد ہے یا عورت؟', 'aag andar hai ya bahar?'])
+    assert.equal(buttonsFor(either), null, either);
 });
 
 test('the same question asked again keeps its buttons, and the operator hears its answer or that none came', () => {
