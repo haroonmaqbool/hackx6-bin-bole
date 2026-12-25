@@ -23,6 +23,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
 | 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
 | 17  | [Smoke alarm](#17-smoke-alarm)                                               | `public/user/alarm.js`                                             |
+| 25  | [A hard fall](#25-a-hard-fall)                                               | `public/user/fall.js`                                              |
 
 ## 13. Camera
 
@@ -204,7 +205,7 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 ## 22. Tell my family
 
-**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened".
+**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened". Under it is a box to tick, "send my place too", which is empty at the start of every call.
 
 **What the family sees:** a page with one road on it, from "approved" through "on the way" to "arrived", the ambulance where it is now, about how many minutes are left, and "send a message, don't call".
 
@@ -213,11 +214,12 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 **How it works:**
 
 - The link has a long random key of its own. It opens this one page and nothing else, and goes on working after the call, until the server restarts.
-- It never says what happened, where, or what was answered: a chat message is easily passed on.
+- It never says what happened or what was answered: a chat message is easily passed on.
+- **It says where only when the person ticks "send my place too".** The message then has one more line, a map link to the exact place their phone gave. The box is empty by default and for every new call, because the message can be passed on and their place is theirs to give. The box is only there when the phone knows the place. The family's page never shows the place, ticked or not.
 - **Never in danger from a person.** The attacker may be family. If a call turns into that after the link was sent, the page only says that help is not confirmed. The same when "danger" was changed to something else: the attacker may have changed it.
 - "Arrived" is only ever the operator's word (**Resolved**), not the simulated ambulance's.
 - We never see whom they choose: the phone's share menu does the sending. A browser without one, or an address without https, opens WhatsApp instead.
-- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `FAMILY_TEXT` and `public/user/family.html`.
+- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `public/user/family-message.js` and `public/user/family.html`.
 
 **Limits:** the person must press it themselves, so it does not help someone unconscious. While they are in the chat app a phone may pause our page, and the operator may then hear that the phone is disconnected until they come back.
 
@@ -263,6 +265,28 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 **Limits:** it checks the facts that code recognises in a sentence. Lines without one are counted at the bottom, not judged. It shows one call, and a restart forgets it.
 
 **Change it:** the matching is `agent/proof.js`, the page `public/dashboard/proof.js` and `proof.css`.
+
+## 25. A hard fall
+
+**What the user sees:** if the phone feels a hard fall while the app is open, a dark screen asks "did you fall?" with a picture, a count from 30, and two large buttons: "I'm fine" and "I need help". The phone buzzes every second. "I'm fine" closes it. "I need help" opens the four emergencies as usual. If nobody touches the phone for 30 seconds, it calls by itself.
+
+**What the operator hears:** on a call the phone placed itself: "This call was placed by their phone. It felt a jolt like a hard fall, and nobody touched the phone for thirty seconds. This is not confirmed." Never "a medical emergency": nobody tapped that. The desk shows **Hard fall, felt by the phone**, and so does the crew card. During a call the person started, or just before it: "Their phone felt a jolt like a hard fall. This is not confirmed." Told once.
+
+**Why:** someone who can't speak can't shout for help either, and someone who has fallen may not reach the phone at all. Phones from Apple and Google do the same for falls and crashes.
+
+**How it works:**
+
+- **The knock, then stillness** (`makeFallDetector` in `public/user/fall.js`): a hard knock (2.5 g), or a softer stop (1.3 g) just after the phone went down fast for 0.15 seconds, then about 2 seconds of lying still. Moving the phone quickly from the head down to the chest and holding it there is felt the same way, which is how to show it without dropping a phone. Walking, running, putting the phone down and catching it again are not falls (`test/fall.test.js`).
+- **What happened is asked, not assumed.** The phone's call runs as a medical one, so its news buttons fit someone who fell (breathing, conscious, bleeding), but that kind is never spoken, shown on the desk or offered as a question (`kindUnknown` in `agent/call.js`). The phone asks "what happened?" with the four emergencies; unanswered, it asks again and the silence counts. What they tap is told as news, not as a correction.
+- **Where:** the phone starts looking for GPS the moment it feels the fall, so the call has an unconfirmed place.
+- **iPhone:** a page feels motion only after the person says yes, and it may ask only after a tap. So the first tap anywhere asks, and if they said no, a small "warn me if I fall" button stays on the first screen. Other phones feel falls from the start.
+- The screen is kept awake during the count: a screen that sleeps would stop the count, and the call with it.
+- If they had already tapped an emergency and were confirming the place, that call goes after the count, and it says the phone felt a fall.
+- In a call it never covers the screen: the operator leads. A note at the top says for five seconds that the phone felt a jolt and the operator has been told. A Danger call stays dark, with no note.
+
+**Limits:** only while the app is open and the screen is on: a web page can't watch in the background. A phone slammed on a table and left there feels the same as a fall, which is what the 30 seconds are for. Before the fall the screen sleeps as usual, and then nothing is felt. The phone asks to share the place as the page opens, because after a fall nobody may be able to say yes; if they said no, the call goes without it. An iPhone can't buzz from a web page, so its count is silent. The numbers are not yet tuned on a real phone: they are at the top of `fall.js`, and `user.html?motion` shows what the phone feels while you tune them.
+
+**Change it:** the numbers are at the top of `public/user/fall.js`; the 30 seconds are `FALL_WAIT_MS` in `public/user/user.js` (and "thirty" in `LINES.fallAuto`); the sentences are `LINES.fall`, `LINES.fallAuto` and `LINES.kindUnknown` in `agent/facts.js`.
 
 ## How files are named
 
@@ -413,11 +437,15 @@ Three named steps show how far the call is: calling, talking, help. After approv
 - **Hide** makes the screen black, as if switched off. The call goes on.
 - Quick taps on the black screen do nothing. **Press and hold** brings the app back. Three quick taps show a faint reminder.
 - Nothing lights up a hidden screen: not a question, a lost connection, or the end of the call.
+- **A thumbs-up to the front camera** turns the screen into a calculator, and a thumbs-up brings the call back. The calculator works, so someone who picks up the phone sees nothing odd. The thumb must be held for most of a second, and one long thumbs-up changes the screen once.
+- The call goes on under the calculator. A small grey dot beside the number means the real screen is waiting for an answer.
+- **Press and hold the hide button** also puts the calculator up, and **press and hold the calculator's number** brings the call back. That way needs no camera: it works if the camera was refused, the room is dark, or the connection is too slow to fetch the hand model.
+- The hand model runs on the phone. The camera's picture is never sent, kept or shown.
 - The operator is told, by voice and on screen, not to call the phone back.
 
-**Limits:** a web page can't mute the phone's own ringtone or lower its brightness setting. Questions still time out after 20 seconds while the screen is hidden; the operator can ask again.
+**Limits:** a web page can't mute the phone's own ringtone or lower its brightness setting. Questions still time out after 20 seconds while the screen is hidden; the operator can ask again. The phone asks for the camera at the start of a danger call, and its camera light or dot stays on while it watches for the thumb. The hand model is about 18 MB the first time.
 
-**Change it:** behaviour in `public/user/silent-mode.js`, look in `public/user/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`.
+**Change it:** behaviour in `public/user/silent-mode.js`, look in `public/user/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`. The calculator and the thumb are in `public/user/disguise.js` and `disguise.css`; the numbers to tune are at the top of the file, and `user.html?hand` shows what the camera sees on a real phone.
 
 ## 9. The operator's desk
 

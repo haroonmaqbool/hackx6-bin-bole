@@ -49,7 +49,8 @@ const MATTERS = {
 // ...and the questions that belong to this kind alone (what is burning, is the attacker near).
 export function factsThatMatter(state) {
   const kind = state.facts.emergency_type;
-  const own = Object.keys(QUESTIONS).filter((slot) => fits(slot, kind) && !fits(slot));
+  // After a fall the signs of life matter, but not what kind of medical problem: nobody said it is one.
+  const own = kindUnknown(state) ? [] : Object.keys(QUESTIONS).filter((slot) => fits(slot, kind) && !fits(slot));
   return [...(MATTERS[kind] ?? []), ...own];
 }
 
@@ -86,6 +87,9 @@ export const newState = () => ({
   stayed: 0, // how often it has asked: the pictures take turns
   goneAt: null, // when the phone's page went away
   alarm: null, // when the phone heard an alarm's beeps: a measurement, not a fact from the user
+  // The phone felt a hard knock and then stillness: { at, auto, tapped }. auto: nobody touched it after, so the phone
+  // placed the call itself; tapped: the person has since said what happened. A measurement, not a fact from the user.
+  fall: null,
   scanning: false, // the answers light up one by one, and a blink or one touch picks: slower to answer
 });
 
@@ -102,12 +106,22 @@ export const canResolve = (state) => state.status === 'approved';
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
   const kind = state.facts.emergency_type;
-  const open = (slot) => !Object.hasOwn(state.facts, answeredBy(state.facts, slot));
+  const open = (slot) =>
+    slot === 'emergency_type' ? kindUnknown(state) : !Object.hasOwn(state.facts, answeredBy(state.facts, slot));
   state.asks = state.asks.filter(open);
-  if (state.pending && open(state.pending) && fits(state.pending, kind)) return;
-  const rest = onTheLine(state) ? [] : setQuestions(state);
-  state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
+  // While what happened is unknown, a question the call chose as a medical one gives way to "what happened?".
+  const stays = state.pending === 'emergency_type' || (fits(state.pending, kind) && !kindUnknown(state));
+  if (state.pending && open(state.pending) && stays) return;
+  // A call the phone placed after a fall asks first what happened, and nothing that takes the answer for granted.
+  const rest = kindUnknown(state) ? ['emergency_type'] : onTheLine(state) ? [] : setQuestions(state);
+  // What happened is asked again after it ran out of time: the phone goes on buzzing, and silence is counted.
+  const again = (slot) => !state.skipped.includes(slot) || (slot === 'emergency_type' && state.ranOut.includes(slot));
+  state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && again(slot)) ?? null;
 }
+
+// The phone placed this call after a fall and nobody has said what happened yet. The call runs as a medical one, so
+// that its news buttons fit someone who fell (breathing, conscious, bleeding), but that kind is never told as a fact.
+export const kindUnknown = (state) => !!state.fall?.auto && !state.fall.tapped;
 // The pictures for this kind of emergency, and what the photo raised.
 // Someone who taps "it is me" is awake: "are they conscious?" is not asked of them.
 const setQuestions = ({ photoAsks, facts: { emergency_type: kind, patient } }) =>
@@ -140,7 +154,7 @@ export function suggestions(state) {
   const { facts, asks, skipped, pending, plannedFrom } = state;
   const fresh = Object.entries(plannedFrom).every(([slot, value]) => facts[slot] === value);
   const open = (slot) =>
-    fits(slot, facts.emergency_type) &&
+    fits(slot, kindUnknown(state) ? null : facts.emergency_type) && // after a fall: nothing for one kind only
     !Object.hasOwn(facts, answeredBy(facts, slot)) &&
     ![...asks, ...skipped, pending].includes(slot);
   const slots = [...new Set([...setQuestions(state), ...(fresh ? state.plan : [])])].filter(open);
@@ -181,7 +195,10 @@ export function skip(state, timedOut = false) {
   state.asks = state.asks.filter((s) => s !== slot);
   state.skipped.push(slot);
   if (timedOut) state.ranOut.push(slot);
-  else state.last = slot;
+  else {
+    state.last = slot;
+    state.ranOut = state.ranOut.filter((s) => s !== slot); // "don't know" is an answer: not asked again
+  }
   state.pending = null;
   nextQuestion(state);
   return asked ? [LINES.noAnswer] : [];
@@ -196,14 +213,17 @@ function locationLine({ location }) {
   return location.confirmed ? LINES.location : LINES.locationGps;
 }
 
+// The emergency, as the operator hears it first. A call the phone placed after a fall starts with what the phone felt.
+const kindLine = (state) =>
+  kindUnknown(state) ? LINES.fallAuto : factLine('emergency_type', state.facts.emergency_type);
+
 // What the operator must know at once: the emergency, where, and everything tapped so far. Then a
 // request for help, last so that it never delays a fact.
 // Someone in danger may be hiding, so the operator is also told not to ring their phone.
 export function openingFacts(state) {
-  const kind = state.facts.emergency_type;
   const details = byUrgency(state).filter((slot) => slot !== 'emergency_type');
   return [
-    factLine('emergency_type', kind),
+    kindLine(state),
     ...dangerNotes(state),
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
@@ -224,9 +244,16 @@ const dangerNotes = (state) => [
 
 // What the phone measured before the operator picked up: an alarm, slow answers, no answers at all.
 const phoneNotes = (state) => [
+  ...(state.fall && !kindUnknown(state) ? [state.fall.auto ? LINES.fallAuto : LINES.fall] : []),
   ...(state.alarm ? [LINES.alarm] : []),
   ...(state.scanning ? [LINES.scanning] : []),
   ...(state.contact === 'here' ? [] : [state.contact === 'lost' ? LINES.phoneLost : LINES.quiet]),
+];
+
+// What the operator may have been told that the phone only guessed: a sound like an alarm, the camera's mark in the photo.
+export const guessLines = (state) => [
+  ...(state.photo?.region && (state.photo.sees || !state.photo.region.manual) ? photoLines(state) : []),
+  ...(state.alarm ? [LINES.alarm] : []),
 ];
 
 // What the agent says when the operator picks up.
@@ -242,9 +269,8 @@ const flow = (sentences) => {
 // The opening as it is spoken: the greeting, the situation in flowing sentences of up to three facts,
 // then where, and the request for help. Every word still comes from the fixed sentences.
 export function situationParts(state) {
-  const kind = state.facts.emergency_type;
   const told = [
-    factLine('emergency_type', kind),
+    kindLine(state),
     ...byUrgency(state)
       .filter((slot) => slot !== 'emergency_type')
       .map((slot) => factLine(slot, state.facts[slot])),
@@ -485,10 +511,17 @@ export function messageLine({ message, contact }) {
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
-  if (slot === 'are_you_ai') return { say: [LINES.ai] };
+  if (slot === 'are_you_ai') {
+    const toldBefore = state.log.some(({ who, text }) => who === 'ai' && text.includes(LINES.ai));
+    return { say: [toldBefore ? LINES.aiAgain : LINES.ai] };
+  }
   if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
+  if (slot === 'emergency_type' && kindUnknown(state)) {
+    askUser(state, slot);
+    return { say: [state.contact === 'lost' ? LINES.offline : LINES.wait], ask: slot };
+  }
   const known = answeredBy(state.facts, slot);
   if (Object.hasOwn(state.facts, known)) return { say: [factLine(known, state.facts[known])] };
   if (fits(slot, state.facts.emergency_type)) {
@@ -533,6 +566,7 @@ export function tap(state, slot, value) {
   const takesBack = value === null && known && slot !== 'emergency_type';
   if (!allowed || !(takesBack || allowed.includes(value))) throw new Refused('bad tap');
   if (slot !== 'emergency_type' && !fits(slot, state.facts.emergency_type)) throw new Refused('not in this emergency');
+  if (slot === 'emergency_type' && kindUnknown(state)) return firstKind(state, value);
   const was = state.facts[slot];
   const changed = was !== value;
   const corrects = changed && known ? { [slot]: was } : null; // the old answer
@@ -573,6 +607,29 @@ export function tap(state, slot, value) {
     reply: wasAsked || late || !!corrects,
     corrects,
   }; // a fact they tapped on their own gets an opener, a different one each time
+}
+
+// The phone placed the call after a fall, and now the person says what happened. It is news, never a correction: the
+// operator never heard the kind the call ran as. fresh: so the server logs it, even when it is that same kind.
+function firstKind(state, value) {
+  const was = state.facts.emergency_type;
+  const wasAsked = state.asks.includes('emergency_type');
+  state.fall.tapped = true;
+  state.facts.emergency_type = value;
+  state.last = 'emergency_type';
+  state.skipped = state.skipped.filter((slot) => slot !== 'emergency_type');
+  if (was !== value) changeKind(state, was);
+  planAgain(state);
+  nextQuestion(state);
+  if (!onTheLine(state)) return { say: [], urgent: false, fresh: true }; // the opening tells it
+  const line = [factLine('emergency_type', value), ...(value === 'violence' ? [LINES.doNotCall] : [])].join(' ');
+  return {
+    say: wasAsked ? [line] : [opener(state), line],
+    urgent: false,
+    reply: wasAsked,
+    corrects: null,
+    fresh: true,
+  };
 }
 
 // Close enough over a city, where the ground is nearly flat.
@@ -691,6 +748,14 @@ export function heardAlarm(state, now) {
   if (state.alarm || state.status === 'idle') return [];
   state.alarm = { at: now };
   return onTheLine(state) ? [UPDATE, LINES.alarm] : [];
+}
+
+// The phone felt a hard knock and then stillness (public/user/fall.js), during the call or just before it.
+// Said once, as unconfirmed: nobody tapped it, and the phone may only have been dropped.
+export function felt(state, now) {
+  if (state.fall || state.status === 'idle') return [];
+  state.fall = { at: now, auto: false, tapped: false };
+  return onTheLine(state) ? [UPDATE, LINES.fall] : [];
 }
 
 // The user answers by blinking or with one touch, so every answer takes longer. Returns what to tell the operator.
@@ -825,7 +890,11 @@ export const confirmed = (state) =>
 
 // The sentence for a fact, or for the location, which is always answerable.
 export const sentence = (state, slot, value = state.facts[slot]) =>
-  slot === 'location' ? locationLine(state) : factLine(slot, value);
+  slot === 'location'
+    ? locationLine(state)
+    : slot === 'emergency_type' && kindUnknown(state)
+      ? LINES.kindUnknown
+      : factLine(slot, value);
 export const known = (state, slot) => slot === 'location' || Object.hasOwn(state.facts, slot);
 
 // What the user's phone tells them to do: pictograms (names from public/shared/icons.js) and a short line.

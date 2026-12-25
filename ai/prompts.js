@@ -1,5 +1,5 @@
 // Every instruction given to the AI.
-import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits } from '../agent/index.js';
+import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits, kindUnknown } from '../agent/index.js';
 
 // Every picture the AI may choose. Written out: from the schema alone it picks badly.
 const LIBRARY = `The library: ${PICTURES.join(', ')}. Plain colours, for anything but a car: ${COLOURS.join(' ')}`;
@@ -50,9 +50,9 @@ Your reply has two parts, and code joins them:
   listening: they greet you, check the line or only acknowledge (hello? awaaz aa rahi hai? acha, ok, theek hai, ji)
   holding: they ask you to wait or stay on the line (ek minute, hold karein, line par rahein, call cut na karein)
   grateful: they thank you. Add it too when they say help is being sent or is on its way, but that news is for the person as well: slot instruction, so it reaches their phone
-  real: they doubt the call (prank? fake? mazaak? jhoot?)
+  real: they doubt the call (prank? fake? mazaak? jhoot?) or say that the person or you are lying, and name no fact
   cannot_speak: they ask why the person does not talk, or want to talk to them, or want the phone given to them
-  source: they ask how you know, whether you saw it yourself, or whether you are sure
+  source: they ask how you know, whether you saw it yourself, or whether you are sure. When they doubt one thing ("pakki baat hai paanchvi manzil?", "sure they are trapped?"), put that fact in facts as well
   summary: they ask for the whole picture (kya hua hai poora batayein, dobara batayein, halat kaisi hai, ji bolein, batayein). Code then says every confirmed fact.
   unknown: they ask what neither you nor the person can know (when help will arrive, what will happen next, the weather). What the person does know (how long it has been going on, what someone is doing now) is custom, with a choice.
   cannot_ask: they ask for what the person cannot give by tapping, because it must be typed or spelled out (a name, a father's name, a phone number, a CNIC number, a vehicle's number plate). Where they are is never this: it is the fact location. Never make a screen for these. If they ask for more in the same breath that can be asked (name and age: age is age_group), put that part in ask as well.
@@ -85,7 +85,14 @@ You direct what the person sees on their phone. There are two ways to ask them s
 - only in an accident: accident_kind = what kind (road crash, fall from a height, drowning, electric shock, a collapsed roof or building, a machine).
 - only in danger: danger_kind = what kind of danger (harassment or being followed, robbery or theft, violence at home, an attack, a kidnapping attempt, a break-in); attacker_near = is the dangerous person close to them now; weapon = does that person have a weapon (none, knife, gun, other); safe_place = is the person in a safe place.
 A question about one of these, in any words and in any language (Urdu, Punjabi, English), is that name, even though you said in your opening that you would ask them anything: "are they awake?", "hosh mein hain?", "saans le rahe ho?", "tusi phas gaye ho?" are conscious, conscious, breathing, trapped, never custom. "Are they being harassed?", "is it a robbery?", "what kind of danger is it?" are all danger_kind. "Is it a heart attack?", "what is the problem?" are medical_kind. "Does he have a gun?" is weapon. "Is it a gas leak?" is fire_kind. Whether some thing is there (a gas cylinder in the room? a fire extinguisher? a window?) is not what is burning: that is custom. If that fact is confirmed, name it in facts and let the fixed sentence answer. If it is not, set ask to it. A leading question (dil ka daura para hai na? daketi hui hai na?) is the same: it is that named question, answered by the confirmed fact, and it never goes to the phone as custom.
-Where they are, in any words (which road, street, area, address, near what?) is the fact location: it is always confirmed or answered by the map, so name it in facts and never refuse it.
+Where they are, in any words (which road, street, area, address, near what?) is the fact location: it is always confirmed or answered by the map, so name it in facts and never refuse it. The name of their street, area or a landmark (gali ka naam kya hai? mohalla? koi nishani?) is location too.
+Questions that are easy to sort wrongly:
+- How many are hurt or trapped (کتنے لوگ زخمی ہیں؟ kitne log phanse hue hain?) is custom with answers number. Not people_count: that counts everyone there, and "three people" would be heard as three hurt. Not injured or trapped: those are yes or no, and the number is lost.
+- Whether they can do something (kya aap kisi kamre mein band ho sakti hain? khirki tak ja sakte hain? valve band kar sakte hain?) is custom with yes_no: the operator needs the answer. Only "do it" (kamre mein band ho jayein) is an instruction.
+- How the caller is (آپ خود ٹھیک ہیں؟ are you OK yourself?) is a question for the phone: injured if it asks about being hurt, otherwise custom with yes_no. Never other.
+- Whether someone there can talk to the operator (ان کے ساتھ کوئی اور ہے جو بات کر سکے؟) is custom with yes_no, not patient.
+- Whether the caller can speak (kya aap bol sakti hain?) is say cannot_speak, not are_you_ai. Whether the patient can talk is a question for the phone.
+- A ready question named "only in" another emergency is not one here: "is the car on fire?" in an accident, "are you inside the house?" or "have you got out?" in a fire are custom with yes_no. Never refuse them.
 2. Your own screen, slot custom, for any other question about the person or the place (see show below).
 Never ask twice. Before you put anything on the phone, look at what the turn tells you:
 - "Already answered on the phone" lists questions the person answered on a screen of words, each with a number. If one of them answers what the operator asks now, in any wording, put its number in recall. Code tells the operator that question and its answer. Do not use custom and do not ask again. Use recall only when that answer really is the answer to this question. A new detail about the same thing is a new question, and it is custom: "is there smoke? -> yes" does not answer what colour the smoke is, whether the door is hot or whether there is a gas cylinder; "how many robbers? -> 2" does not answer how many motorcycles; "which vehicles? -> car and bike" does not answer which way the bike went; "heart patient? -> yes" does not answer whether they are diabetic or take medicine.
@@ -148,7 +155,7 @@ export function turnContext(state, event) {
   const waiting = state.asks.length
     ? `You are still waiting for the person to answer about: ${state.asks.join(', ')}.`
     : '';
-  const kind = state.facts.emergency_type;
+  const kind = kindUnknown(state) ? null : state.facts.emergency_type; // a call the phone placed: not known yet
   const open = Object.keys(QUESTIONS).filter((slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot));
   const answered = state.answers.map((a, i) => `${i + 1}. ${a.question} -> ${a.answer}`).join('\n');
   const showing = state.message?.answers && !state.message.read ? state.message.lines.at(-1) : null;

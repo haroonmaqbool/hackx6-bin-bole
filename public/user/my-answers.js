@@ -46,9 +46,11 @@ function answerInWords({ question, answer, value, buttons }) {
 }
 
 // Everything that can be changed, in the order it was told: { key, picture, mark, word }.
-function answersOf({ facts, skipped, answers, message }) {
+function answersOf({ facts, skipped, answers, message, fall }) {
+  // After a fall the phone called as a medical call by itself: that is not something they told (kindUnknown).
+  const told = Object.entries(facts).filter(([slot]) => slot !== 'emergency_type' || !fall?.auto || fall.tapped);
   return [
-    ...Object.entries(facts).map(([slot, value]) => ({ key: slot, ...answerTo(slot, value) })),
+    ...told.map(([slot, value]) => ({ key: slot, ...answerTo(slot, value) })),
     ...skipped
       .filter((slot, i) => !(slot in facts) && fitsNow(slot, facts) && skipped.indexOf(slot) === i)
       .map((slot) => ({ key: slot, ...answerTo(slot, null) })),

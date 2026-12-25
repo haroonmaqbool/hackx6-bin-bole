@@ -8,7 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { buttonsFor, looksAsked, quickSay, quickSlot } from './ai/quick.js';
+import { buttonsFor, looksAsked, mentions, quickSay, quickSlot } from './ai/quick.js';
 import { liveRest, lookAtSent, lookLive } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { placeName, roadRoute } from './road-route.js';
@@ -249,7 +249,7 @@ function namePlace(call) {
 const incoming = () =>
   inOrder().map((call) => ({
     id: call.id,
-    type: call.facts.emergency_type,
+    type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
     status: call.status,
     waited: Date.now() - call.startedAt,
     location: call.location,
@@ -270,7 +270,7 @@ const viewFor = (phone) =>
         crewLink: state.id ? `/crew/${crewKeyOf(state)}` : null,
         waiting: waiting().map((call) => ({
           id: call.id,
-          type: call.facts.emergency_type,
+          type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
           level: agent.urgencyOf(call, Date.now()).level,
         })),
         incoming: incoming(),
@@ -628,6 +628,14 @@ async function live(event, fallback) {
       return { ...r, unclear: true };
     }
     call.unclear = false;
+    // A ready question that is not for this emergency ("is the car on fire?" in an accident, "are you outside?"
+    // in a fire) is not refused: the operator's own words go to the phone, below as yes/no if those can answer it.
+    if (agent.QUESTIONS[r.slot] && !agent.fits(r.slot, state.facts.emergency_type) && r.heard) r.slot = 'custom';
+    // "How many are trapped?" is not "is anyone trapped?": a yes/no question would lose the number.
+    if (agent.QUESTIONS[r.slot]?.[0] === 'yes' && buttonsFor(r.heard ?? '') === 'number')
+      [r.ask, r.slot] = [r.ask.filter((slot) => slot !== r.slot), 'custom'];
+    // Facts the operator heard before are told again only if their words name them (composeReply).
+    r.mentioned = r.facts.filter((slot) => mentions(slot, r.heard ?? ''));
     // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
     // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
     // second again. Queue the second screen if operators do ask two such things at once.
@@ -929,7 +937,8 @@ const LONGEST_WORDS = 2000; // letters in one typed question: it is shown on the
 
 // Each route gets the body, then the call of the phone that sent it. The operator's routes use the call on the desk.
 const routes = {
-  'POST /start': ({ emergency_type, scanning, ...location }, _, phone) => {
+  // fall: the phone felt a hard fall just before (true), or nobody touched it after one and it calls by itself ('auto').
+  'POST /start': ({ emergency_type, scanning, fall, ...location }, _, phone) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw new agent.Refused('Unknown emergency');
     if (calls.has(phone)) return publish(); // pressed twice: the call it has goes on
     makeRoom();
@@ -938,6 +947,7 @@ const routes = {
     agent.seen(call, Date.now()); // a phone that is gone before its first check-in is noticed too
     call.scanning = scanning === true; // set before the first question, so it gets the longer time
     agent.tap(call, 'emergency_type', emergency_type); // validates the value
+    if (fall === 'auto' || fall === true) call.fall = { at: Date.now(), auto: fall === 'auto', tapped: false };
     try {
       agent.setLocation(call, location);
     } catch {} // no usable location must never stop the call
@@ -947,7 +957,11 @@ const routes = {
     if (state.status === 'idle') state = call;
     setTimeout(publish, agent.PREPARE_MS); // ring by then, answered or not
     armWaitTimer(call);
-    call.log.push({ who: 'user', text: `emergency: ${emergency_type}${call.location ? ', location shared' : ''}` });
+    const where = call.location ? ', location shared' : '';
+    if (call.fall?.auto)
+      call.log.push({ who: 'user', text: `phone: placed the call itself after a hard fall${where}` });
+    else call.log.push({ who: 'user', text: `emergency: ${emergency_type}${where}` });
+    if (call.fall && !call.fall.auto) call.log.push({ who: 'user', text: 'phone: felt a hard fall (not confirmed)' });
     // The phone confirms the place on its map before it calls, and sends both together.
     if (call.location?.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
     publish();
@@ -1002,13 +1016,13 @@ const routes = {
   // fixed: changed on the screen for that, so the old answer was wrong. value null: they don't know after all.
   'POST /tap': async ({ slot, value, fixed }, call) => {
     const before = agent.valueOf(call, slot);
-    const { say, urgent, reply, corrects } = agent.tap(call, slot, value);
+    const { say, urgent, reply, corrects, fresh } = agent.tap(call, slot, value);
     if (corrects || isSettling(call, slot)) {
       armWaitTimer(call);
       return answerChanged(call, slot, before, fixed === true);
     }
     // The same button pressed again and again is one piece of news, so it is one line in the call.
-    if (before !== value) call.log.push({ who: 'user', text: `${slot}: ${value}` });
+    if (before !== value || fresh) call.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(call); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
@@ -1041,6 +1055,15 @@ const routes = {
     if (!call.alarm || call.alarm.told) return;
     call.alarm.told = true;
     call.log.push({ who: 'user', text: 'phone: hears an alarm (not confirmed)' });
+    publish();
+    if (say.length) await speak(call, say);
+  },
+  // The phone felt a hard knock and then stillness during the call (public/user/fall.js). Told as felt, never as a fall.
+  'POST /fell': async (_, call) => {
+    if (call.fall) return; // once: the opening or an earlier line told it already
+    const say = agent.felt(call, Date.now());
+    if (!call.fall) return; // no call
+    call.log.push({ who: 'user', text: 'phone: felt a hard fall (not confirmed)' });
     publish();
     if (say.length) await speak(call, say);
   },

@@ -2,7 +2,7 @@
 // and what nobody asked. Built by code from the taps, so it holds nothing the AI said;
 // what the phone only guesses is a warning, marked as not confirmed.
 import { fits, isUrgent } from './facts.js';
-import { factsThatMatter, staysSilent, valueOf } from './call.js';
+import { factsThatMatter, kindUnknown, staysSilent, valueOf } from './call.js';
 
 const KINDS = {
   fire: 'Fire',
@@ -115,7 +115,7 @@ export function handover(state, now) {
     id: state.id?.slice(0, 8) ?? null,
     status: state.status,
     kind: kind ?? null,
-    title: KINDS[kind] ?? 'No call',
+    title: kindUnknown(state) ? 'Hard fall felt by the phone' : (KINDS[kind] ?? 'No call'),
     minutes: state.startedAt ? Math.floor((now - state.startedAt) / 60000) : 0,
     confirmed,
     couldNotAnswer: skipped.map((slot) => FACTS[slot].label),
@@ -140,6 +140,14 @@ export function handover(state, now) {
         : []),
       ...(CONTACT[state.contact] ? [CONTACT[state.contact]] : []),
       ...(state.status === 'approved' && !state.location ? ['Help is approved, but there is no location yet.'] : []),
+      ...(kindUnknown(state) ? ['The phone placed this call itself: nobody has said what happened yet.'] : []),
+      ...(state.fall
+        ? [
+            state.fall.auto
+              ? 'The phone felt a hard fall and nobody touched it for 30 seconds. Not confirmed.'
+              : "The caller's phone felt a hard fall. Not confirmed.",
+          ]
+        : []),
       ...(state.alarm ? ["The caller's phone hears an alarm. Not confirmed."] : []),
       ...(state.photo?.sees ? [`The photo seems to show: ${SEEMS[state.photo.sees]}. Not confirmed.`] : []),
       ...(state.scanning ? ['The caller answers by blinking or with one touch: slow, but they are answering.'] : []),

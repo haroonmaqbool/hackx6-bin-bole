@@ -1,5 +1,6 @@
 // Silent mode, for someone hiding from a person who is a danger to them: a dim screen, no vibration,
-// and one tap that makes the phone look switched off while the call goes on.
+// and one tap that makes the phone look switched off while the call goes on. A thumbs-up to the camera makes it
+// look like a calculator instead (disguise.js).
 
 const HOLD_MS = 800; // how long to press the black screen to bring the app back
 const TAPS_FOR_HINT = 3; // this many quick taps in a row show how, for someone who forgot
@@ -7,6 +8,7 @@ const TAPS_FOR_HINT = 3; // this many quick taps in a row show how, for someone 
 const silentMode = {
   wanted: false, // the emergency calls for it
   hidden: false, // the black screen is up
+  disguised: false, // the calculator is up
 
   // The screen never brightens while it is hidden, whatever happens in the call.
   set(wanted) {
@@ -15,6 +17,7 @@ const silentMode = {
   },
 
   hide() {
+    if (this.disguised) return; // the tap that ends a long press on the hide button: the calculator is already up
     this.hidden = true;
     this.apply();
     showHint();
@@ -25,10 +28,19 @@ const silentMode = {
     this.apply();
   },
 
+  // The calculator instead of the black screen: never both.
+  disguise(disguised) {
+    this.disguised = disguised;
+    if (disguised) this.hidden = false;
+    this.apply();
+  },
+
   apply() {
-    if (this.wanted || this.hidden) stopGlides();
-    document.body.classList.toggle('silent', this.wanted || this.hidden);
+    const dark = this.wanted || this.hidden || this.disguised;
+    if (dark) stopGlides();
+    document.body.classList.toggle('silent', dark);
     $('cover').hidden = !this.hidden;
+    $('disguise').hidden = !this.disguised;
   },
 };
 

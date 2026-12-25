@@ -15,6 +15,7 @@ They tap a picture. An AI speaks to the operator in Urdu, explains the emergency
 - **[Updates in one tap.](docs/features.md#6-one-tap-updates)** "Not breathing properly" interrupts the call at once.
 - **[Show, don't tell.](docs/features.md#13-camera)** Point the camera: a small rescuer finds the danger, marks it with her flag, and the operator sees the photo. A tap corrects her.
 - **[Silent mode.](docs/features.md#8-silent-mode)** A dark, silent phone for someone hiding from danger.
+- **[A hard fall.](docs/features.md#25-a-hard-fall)** The phone feels it and asks if they are all right. No answer in 30 seconds, and it calls by itself.
 - **[A human decides.](docs/features.md#11-approval-and-the-ambulance)** Help is sent only when the operator approves it.
 
 ## Run it

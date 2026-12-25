@@ -111,6 +111,7 @@ const PUNJABI = {
   'ایک اور تصویر بھیجیں': 'اک ہور تصویر گھلو',
   'پیغام کھل گیا ہے': 'سنیہا کھل گیا اے',
   'گھر والوں کو بتائیں': 'گھر والیاں نوں دسو',
+  'جگہ بھی بھیجیں': 'تھاں وی گھلو',
   چھپائیں: 'لکاؤ',
   'دبائے رکھیں': 'دبائی رکھو',
   'رابطہ نہیں ہے': 'رابطہ نہیں اے',
@@ -131,6 +132,15 @@ const PUNJABI = {
   'دوبارہ مدد چاہیے': 'فیر مدد چاہیدی اے',
   'آپ نے بہت ہمت سے کام لیا۔ آپ اکیلے نہیں ہیں۔': 'تسی بڑی ہمت نال کم لیا۔ تسی کلے نہیں او۔',
   'دوبارہ مدد چاہیے تو نیچے دبائیں۔': 'فیر مدد چاہیدی اے تے تھلے دباؤ۔',
+
+  // After a hard fall (fall.js)
+  'گرنے پر خبردار کریں': 'ڈگن تے خبردار کرو',
+  'کیا آپ گر گئے ہیں؟': 'کی تسی ڈگ پئے او؟',
+  'سیکنڈ میں فون خود کال کرے گا': 'سیکنڈ وچ فون آپ کال کرے گا',
+  'میں ٹھیک ہوں': 'میں ٹھیک آں',
+  'مدد چاہیے': 'مدد چاہیدی اے',
+  'فون نے زور کا جھٹکا محسوس کیا۔ آپریٹر کو بتا دیا گیا ہے۔':
+    'فون نے زور دا جھٹکا محسوس کیتا۔ آپریٹر نوں دس دتا گیا اے۔',
 };
 const MINUTES_AWAY = /^مدد (\d+) منٹ دور ہے$/;
 
@@ -167,7 +177,8 @@ const inPunjabi = (urdu) =>
     const button = document.getElementById('language');
     const set = (on) => {
       punjabi = on;
-      button.textContent = on ? 'اردو' : 'پنجابی'; // the one it changes to, in its own name
+      // Both names, the one in use filled in. Showing only the other one read as "this is the one in use".
+      button.innerHTML = `<span class="${on ? '' : 'on'}">اردو</span><span class="${on ? 'on' : ''}">پنجابی</span>`;
       button.ariaLabel = on ? 'change to Urdu' : 'change to Punjabi';
       showAll(document.body);
     };
