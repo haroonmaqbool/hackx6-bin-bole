@@ -35,6 +35,7 @@ let pin = null; // where the user is, as far as this phone knows: { lat, lng, ac
 let editing = false; // correcting the pin during a call
 let watch; // the running GPS search
 let alarmEars; // a promise of how to stop listening for an alarm, or undefined
+let fixing = null; // the answer being changed: a slot, the number of an answer, 'message', or 'all' to choose which
 
 const caption = (urdu) => `<small lang="ur">${urdu}</small>`;
 const inCall = () => call.status !== 'idle';
@@ -164,6 +165,85 @@ function cancel() {
 function tap(slot, value) {
   buzz(80);
   deliver('/tap', { slot, value }, { key: `answer ${slot}` });
+}
+
+// --- Putting a wrong tap right ----------------------------------------------
+
+const FIX_IDLE_MS = 15000; // opened by accident, or forgotten: the call comes back by itself
+let fixIdle;
+function fix(what) {
+  const was = fixing;
+  fixing = what;
+  clearTimeout(fixIdle);
+  if (what !== null) fixIdle = setTimeout(() => fix(null), FIX_IDLE_MS);
+  shownQuestion = shownFix = undefined;
+  renderQuestions();
+  if ((was === null) !== (what === null)) checkIn(); // the server holds the time of the open question
+}
+addEventListener('pointerdown', () => fixing !== null && fixIdleAgain(), true);
+function fixIdleAgain() {
+  clearTimeout(fixIdle);
+  fixIdle = setTimeout(() => fix(null), FIX_IDLE_MS);
+}
+
+const mine = makeMyAnswers({ onChange: (key) => fix(key), onAll: () => fix('all'), onBack: () => fix(null) });
+
+// Sends the changed answer, unless it is the one they had, and returns to the call.
+function sendFix(changed, path, body, key) {
+  if (changed) {
+    buzz(80);
+    deliver(path, body, { key });
+  }
+  fix(null);
+}
+
+let shownFix; // drawn already: an update from the server must not draw it again under the finger
+function renderFix() {
+  const words = fixing === 'message' ? call.message : call.answers[fixing];
+  const key = fixing === 'all' ? JSON.stringify([call.facts, call.answers, call.skipped]) : String(fixing);
+  if (key === shownFix) return;
+  shownFix = key;
+  const overlay = $('overlay');
+  overlay.classList.add('changing');
+  if (fixing === 'all') {
+    showMessage(null);
+    return mine.drawAll(overlay, call);
+  }
+  if (!words) {
+    showMessage(null);
+    const slot = fixing;
+    const chosen = call.facts[slot];
+    const isKind = slot === 'emergency_type';
+    return showQuestion(overlay, slot, isKind ? Object.keys(KINDS) : questions[slot], {
+      chosen,
+      onAnswer: (value) => sendFix(value !== chosen, '/tap', { slot, value, fixed: true }, `answer ${slot}`),
+      onSkip: isKind
+        ? undefined
+        : () => sendFix(chosen !== undefined, '/tap', { slot, value: null, fixed: true }, `answer ${slot}`),
+    });
+  }
+  overlay.style.display = 'none';
+  if (fixing === 'message') {
+    const { lines, icons, answers, options } = words;
+    const question = lines.at(-1);
+    return showMessage(
+      { lines, icons, answers, options },
+      {
+        onAnswer: (value, label) =>
+          sendFix(!!answers && value !== null, '/reply', { value, question, label }, `answer ${question}`),
+      },
+    );
+  }
+  const change = fixing;
+  const { question, value: chosen, buttons } = words;
+  showMessage(
+    { lines: [question], ...buttons },
+    {
+      chosen,
+      onAnswer: (value, label) =>
+        sendFix(value !== chosen, '/reply', { change, value, question, label }, `answer ${question}`),
+    },
+  );
 }
 
 const sight = makeSight();
@@ -302,7 +382,8 @@ function renderCamera() {
 
 function renderCall() {
   const kind = call.facts.emergency_type;
-  silentMode.set(needsSilence(kind));
+  silentMode.set(call.silent); // a danger call stays dark, also when the emergency is changed
+  if (call.silent) stopListening();
   if (!editing && $('live').hidden) show('live');
   $('live').dataset.kind = $('overlay').dataset.kind = kind;
   $('live').className = call.status;
@@ -342,9 +423,11 @@ function renderIdle(lastCall) {
     stopListening();
     pin = null;
     editing = false;
+    fixing = null;
+    clearTimeout(fixIdle);
     pinMap.show(null);
     // After a danger call the screen stays dark: the person may still be hiding. Picking another emergency lights it.
-    if (needsSilence(lastCall.facts.emergency_type)) show('pick');
+    if (lastCall.silent) show('pick');
     else {
       silentMode.set(false);
       sayGoodbye(lastCall);
@@ -355,12 +438,12 @@ function renderIdle(lastCall) {
   liveMap.drive(null);
 }
 
-function ask(slot) {
+function ask(slot, again) {
   showQuestion($('overlay'), slot, questions[slot], {
     onAnswer: (value) => tap(slot, value),
     onSkip: () => deliver('/skip', { slot }, { key: `answer ${slot}` }),
   });
-  buzz([120, 90, 120]); // enough to notice, not enough to startle
+  if (!again) buzz([120, 90, 120]); // enough to notice, not enough to startle
 }
 
 function render(state) {
@@ -373,14 +456,20 @@ function render(state) {
 }
 
 // While the user points the camera, only what the operator asked may cover it. The AI's own questions wait.
+// While they change an answer, everything else waits behind it.
+let askedFor; // the question that was on the screen before they went to change an answer
 function renderQuestions() {
   const aiming = camera.isOpen();
+  mine.render(call, { shown: inCall() && !aiming && !editing, changing: fixing !== null });
+  if (fixing !== null) return renderFix();
+  $('overlay').classList.remove('changing');
   if (showMessage(aiming && call.message?.from === 'ai' ? null : call.message)) buzz([120, 90, 120]);
   const pending = aiming && !call.asks?.includes(call.pending) ? null : call.pending;
   if (pending === shownQuestion) return;
   shownQuestion = pending;
-  if (shownQuestion) ask(shownQuestion);
+  if (pending) ask(pending, pending === askedFor);
   else $('overlay').style.display = 'none';
+  askedFor = pending;
 }
 
 // --- Still here ------------------------------------------------------------
@@ -413,7 +502,7 @@ async function checkIn() {
     const response = await fetch('/here', {
       method: 'POST',
       headers: asPhone(),
-      body: JSON.stringify({ hidden: document.hidden, camera: camera.isOpen() }),
+      body: JSON.stringify({ hidden: document.hidden, camera: camera.isOpen(), changing: fixing !== null }),
       signal: AbortSignal.timeout?.(6000),
     });
     if (!response.ok) throw new Error('no answer');

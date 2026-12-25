@@ -65,6 +65,8 @@ export const LINES = {
   locationGps: 'ان کے فون کا مقام نقشے پر بھیج دیا گیا ہے۔ انہوں نے ابھی اس کی تصدیق نہیں کی۔',
   locationMoved: 'انہوں نے نقشے پر اپنا مقام درست کیا ہے۔ براہ کرم نیا مقام دیکھیں۔',
   doNotCall: 'براہ کرم ان کے فون پر کال نہ کریں۔ گھنٹی کی آواز سے خطرہ بڑھ سکتا ہے۔',
+  // They changed the emergency from danger to something else. A slip, or someone else has the phone: the operator judges.
+  wasDanger: 'پہلے انہوں نے بتایا تھا کہ انہیں کسی سے خطرہ ہے، پھر یہ جواب بدل دیا۔',
   noLocation: 'ان کا مقام ابھی معلوم نہیں ہے۔',
   // Who is speaking, which AI, its name: one answer for all of them.
   ai: 'جی، میں ایک اے آئی ہوں، میرا نام بِن بولے ہے۔ جو شخص بول نہیں سکتا، میں اس کی طرف سے بات کرتا ہوں، اور صرف وہی بتاتا ہوں جو وہ اپنے فون پر خود چنتا ہے۔',
@@ -145,8 +147,23 @@ export const SAY = {
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ایک اور بات۔';
 export const URGENT = 'براہ کرم فوراً سنیے۔';
-// Before an answer the person changed, if the operator heard the old one: two opposite facts, and they believe neither.
+// An answer the person changed after the operator heard it, in one line that is never split: two opposite facts,
+// and they believe neither. What is true comes first, then what it replaces. now, was: sentences.
 export const CORRECTION = 'پچھلی بات درست کر رہا ہوں۔';
+const before = (was) => `پہلے بتایا تھا کہ ${was.map((line) => line.replace(/۔$/, '')).join('، ')}`;
+export const CHANGED = {
+  fixed: (now, was) => `${CORRECTION} ${now} ${before(was)}، وہ درست نہیں۔`,
+  // They pressed a news button later in the call. Things may have got worse: nobody said that the old answer was wrong.
+  news: (now, was) => `${now} ${before(was)}۔`,
+  // From danger to something else: perhaps a slip, perhaps the person they are afraid of has the phone. So it is told as
+  // changed, never as "that was not right": the operator judges.
+  leftDanger: (now, was) => `انہوں نے اپنا جواب بدلا ہے۔ ${now} ${before(was)}۔`,
+  unsure: (was) => `${CORRECTION} ${before(was)}۔ اب انہوں نے بتایا ہے کہ انہیں یہ معلوم نہیں۔`,
+  // On a screen of words: now is the question with its new answer, was only the word on the old button.
+  words: (now, was) => `${CORRECTION} ${now} پہلے انہوں نے ${was} بتایا تھا، وہ درست نہیں۔`,
+};
+export const AFTER_APPROVAL = 'مدد منظور ہونے کے بعد ایک بات بدل گئی ہے۔';
+export const DONT_KNOW = 'معلوم نہیں'; // the button under every question
 
 export const FACT = {
   emergency_type: {

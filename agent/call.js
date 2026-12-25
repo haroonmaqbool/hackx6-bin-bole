@@ -2,6 +2,8 @@
 // Plain functions over one state object, with no AI and no network.
 import {
   ANSWERED,
+  CHANGED,
+  DONT_KNOW,
   EMERGENCIES,
   LINES,
   PHOTO_PLACE,
@@ -65,7 +67,13 @@ export const newState = () => ({
   plan: [], // slots the AI chose to ask next for this kind of emergency (planQuestions)
   own: [], // questions the AI wrote itself, waiting for a free screen: { question, icons, answers, options }
   asked: [], // the AI's own questions that have been on the screen, so none is put there twice
-  answers: [], // what was answered on a screen of words: { question, answer, line }. Never asked again.
+  answers: [], // what was answered on a screen of words: { question, answer, line, value, buttons }. Never asked again.
+  last: null, // what the person pressed last, for "change it": a slot, the number of an answer, or 'message'
+  changing: false, // they are changing an earlier answer now
+  changed: {}, // what they changed after the operator heard it, by slot or answer number: { was, late }
+  setAside: {}, // facts that only fit an emergency they no longer mean (changeKind)
+  wasDanger: false, // it was a danger call once
+  approvedOn: null, // what was known when help was approved
   plannedWith: -1, // how much was known when the AI last planned (learned)
   extra: 0, // questions the AI has planned without being asked (MOST_EXTRA)
   log: [], // the call as text: { who, text }
@@ -89,9 +97,9 @@ export const canResolve = (state) => state.status === 'approved';
 // the dispatcher's list.
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
+  const kind = state.facts.emergency_type;
   const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
-  const kind = state.facts.emergency_type;
   if (state.pending && open(state.pending) && fits(state.pending, kind)) return;
   const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? []), ...state.plan];
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
@@ -117,8 +125,9 @@ function showOwn(state) {
 
 // While the user points the camera, only what the operator asked may cover it: the phone holds the AI's own
 // questions back (renderQuestions in user.js), so their time does not run either.
-export const heldBack = ({ aiming, message, asks, pending }) =>
-  aiming && (message && !message.read ? message.from === 'ai' : !asks.includes(pending));
+// While they change an earlier answer, every question waits behind it.
+export const heldBack = ({ aiming, changing, message, asks, pending }) =>
+  changing || (aiming && (message && !message.read ? message.from === 'ai' : !asks.includes(pending)));
 
 // How many more questions the AI may put on the phone without being asked.
 export const questionsLeft = (state) => MOST_EXTRA - state.extra;
@@ -152,6 +161,7 @@ export function skip(state, timedOut = false) {
   state.asks = state.asks.filter((s) => s !== slot);
   state.skipped.push(slot);
   if (timedOut) state.ranOut.push(slot);
+  else state.last = slot;
   state.pending = null;
   nextQuestion(state);
   return asked ? [LINES.noAnswer] : [];
@@ -174,7 +184,7 @@ export function openingFacts(state) {
   const details = byUrgency(state).filter((slot) => slot !== 'emergency_type');
   return [
     factLine('emergency_type', kind),
-    ...(kind === 'violence' ? [LINES.doNotCall] : []),
+    ...dangerNotes(state),
     locationLine(state),
     ...details.map((slot) => factLine(slot, state.facts[slot])),
     ...state.answers.map((a) => a.line), // answered while the phone rang: nothing they tapped goes unsaid
@@ -183,6 +193,14 @@ export function openingFacts(state) {
     LINES.plea,
   ];
 }
+
+// Someone in danger may be hiding. Once a call was about danger it stays silent to its end, also when the emergency was
+// changed: that may have been a slip, or the person they are afraid of. No light, no sound, and nobody rings the phone.
+export const staysSilent = ({ facts, wasDanger }) => wasDanger || facts.emergency_type === 'violence';
+const dangerNotes = (state) => [
+  ...(state.wasDanger && state.facts.emergency_type !== 'violence' ? [LINES.wasDanger] : []),
+  ...(staysSilent(state) ? [LINES.doNotCall] : []),
+];
 
 // What the phone measured before the operator picked up: an alarm, slow answers, no answers at all.
 const phoneNotes = (state) => [
@@ -217,7 +235,7 @@ export function situationParts(state) {
     LINES.intro,
     ...sentences,
     ...state.answers.map((a) => a.line),
-    ...(kind === 'violence' ? [LINES.doNotCall] : []),
+    ...dangerNotes(state),
     locationLine(state),
     ...photoLines(state),
     ...phoneNotes(state),
@@ -348,13 +366,27 @@ export function cleanShow(show, isQuestion) {
 
 // May this answer be taken? question: the one the person was looking at. If another took its place while the
 // finger was on its way down, the tap is not an answer to that one.
-// An answer that comes after its time ran out (no signal) still counts, while nothing newer was asked.
+// An answer that comes after its time ran out (no signal), or after "don't know", still counts while nothing newer was asked.
 // label: the words on the button they pressed. The same question may have come back with its buttons in another order.
 export const canReply = ({ message }, value, question, label) =>
   !!message?.answers &&
-  (!message.read || (message.expired === true && value != null)) &&
+  (!message.read || (message.answer == null && value != null)) &&
   (question === undefined || question === message.lines.at(-1)) &&
   (label === undefined || label === message.options?.[value]?.label);
+
+// The words on the button that was pressed, and the sentence for it. buttons: { answers, options }.
+function pressedOn({ answers, options }, value) {
+  if (value === null) return [DONT_KNOW, REPLIED.choice(DONT_KNOW)];
+  let pressed, line;
+  if (answers === 'yes_no') [pressed, line] = [PRESSED[value], REPLIED[value]];
+  else if (answers === 'number') [pressed, line] = [PRESSED.number[value], REPLIED.number[value]];
+  else if (options[value]) {
+    pressed = options[value].label;
+    line = REPLIED.choice(pressed);
+  }
+  if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Refused('bad reply');
+  return [pressed, line];
+}
 
 // The user tapped an answer under a question in words (null: they don't know, or time ran out if not tapped).
 // Returns what to tell the operator: which button was pressed. The answer is remembered with its question.
@@ -363,22 +395,64 @@ export function reply(state, value, { tapped = false, question } = {}) {
   const message = state.message;
   const mine = message.from === 'ai'; // nobody is waiting to hear about a question the AI asked by itself
   let say = mine ? [] : [LINES.noAnswer];
+  if (tapped) state.last = 'message';
   if (value != null) {
-    let pressed, line;
-    if (message.answers === 'yes_no') [pressed, line] = [PRESSED[value], REPLIED[value]];
-    else if (message.answers === 'number') [pressed, line] = [PRESSED.number[value], REPLIED.number[value]];
-    else if (message.options[value]) {
-      pressed = message.options[value].label;
-      line = REPLIED.choice(pressed);
-    }
-    if (typeof pressed !== 'string' || !['yes', 'no', 0, 1, 2, 3, 4, 5].includes(value)) throw new Refused('bad reply');
-    const told = ANSWERED(message.lines.at(-1), line, state.answers.length);
-    state.answers.push({ question: message.lines.at(-1), answer: pressed, line: told });
-    say = mine || message.expired ? [told] : [line];
+    const { icons, answers, options } = message;
+    const [pressed, line] = pressedOn(message, value);
+    const asked = message.lines.at(-1);
+    // Asked before: the new answer takes its place. Two answers to one question, and nobody knows which is true.
+    const before = state.answers.findIndex((a) => a.question === asked);
+    const at = before < 0 ? state.answers.length : before;
+    const told = ANSWERED(asked, line, at);
+    state.answers[at] = { question: asked, answer: pressed, line: told, value, buttons: { icons, answers, options } };
+    state.last = at;
+    say = mine || message.read ? [told] : [line];
   }
   Object.assign(message, { read: true, answer: value, expired: !tapped && value == null });
   nextQuestion(state);
   return onTheLine(state) ? say : [];
+}
+
+// They change an answer they gave on a screen of words (value null: they don't know after all). Returns what it was.
+// question, label: what they were looking at, as in canReply.
+export function changeAnswer(state, at, value, { question, label } = {}) {
+  const answer = state.answers[at];
+  if (!answer || answer.question !== question) throw new Refused('no such answer');
+  if (label !== undefined && label !== answer.buttons.options?.[value]?.label) throw new Refused('no such button');
+  const was = answer.answer;
+  const [pressed, line] = pressedOn(answer.buttons, value);
+  Object.assign(answer, { answer: pressed, value, line: ANSWERED(question, line, at) });
+  state.last = at;
+  if (was !== pressed) planAgain(state);
+  return was;
+}
+
+// What the person says now about one thing: a slot, or the number of an answer on a screen of words. null: not known.
+export const valueOf = (state, key) => state.facts[key] ?? state.answers[key]?.answer ?? null;
+export const valuesNow = (state) => ({ ...state.facts, ...state.answers.map(({ answer }) => answer) });
+
+// Of these facts, the ones that only fit another kind of emergency.
+export const notFitting = (facts, kind) =>
+  Object.fromEntries(
+    Object.entries(facts).filter(
+      ([slot, value]) => value !== null && !fits(slot, kind) && Object.hasOwn(QUESTIONS, slot),
+    ),
+  );
+
+// What the operator hears when something they were told has changed. was: what they heard.
+// fixed: the person put it right on the screen for that; otherwise they pressed a news button.
+// gone: facts they heard that only fitted the wrong emergency.
+export function changeLine(state, key, was, { fixed = true, gone = {} } = {}) {
+  const words = state.answers[key];
+  if (words) return CHANGED.words(words.line, was);
+  const old = [factLine(key, was), ...Object.entries(gone).map(([slot, value]) => factLine(slot, value))];
+  const now = state.facts[key];
+  if (now === undefined) return CHANGED.unsure(old);
+  if (key !== 'emergency_type') return CHANGED[fixed ? 'fixed' : 'news'](factLine(key, now), old);
+  const own = Object.keys(state.facts).filter((slot) => slot !== key && !fits(slot)); // what is known of this kind already
+  const lines = [key, ...own].map((slot) => factLine(slot, state.facts[slot]));
+  const line = CHANGED[was === 'violence' ? 'leftDanger' : 'fixed'](lines.join(' '), old);
+  return staysSilent(state) ? `${line} ${LINES.doNotCall}` : line;
 }
 
 // What the person already answered on a screen of words, by its number in state.answers (from 1).
@@ -395,6 +469,7 @@ export function readMessage(state, seen) {
     return [];
   }
   state.message.read = true;
+  state.last = 'message'; // ticked away without reading: it can be seen again
   nextQuestion(state);
   return onTheLine(state) ? [LINES.messageRead] : [];
 }
@@ -421,20 +496,68 @@ export function answer(state, slot) {
   return { say: [LINES.other] };
 }
 
+// The AI chose its next questions knowing an answer that has changed: they are dropped, and it plans again.
+function planAgain(state) {
+  state.extra -= state.own.length;
+  state.own = [];
+  state.plan = [];
+  if (state.message?.from === 'ai' && !state.message.read) {
+    state.asked.pop();
+    state.message = null;
+  }
+  state.plannedWith = -1;
+}
+
+// The emergency itself was wrong. Facts that only fit the old one are set aside, not deleted: someone who pressed the
+// wrong sign here too, and goes back, need not answer them again.
+function changeKind(state, was) {
+  const kind = state.facts.emergency_type;
+  const all = { ...state.setAside, ...state.facts };
+  const own = Object.keys(all).filter((slot) => slot !== 'emergency_type' && !fits(slot));
+  for (const slot of own) {
+    const [to, from] = fits(slot, kind) ? [state.facts, state.setAside] : [state.setAside, state.facts];
+    to[slot] = all[slot];
+    delete from[slot];
+    delete state.changed[slot];
+  }
+  state.asks = state.asks.filter((slot) => fits(slot, kind));
+  state.photoAsks = state.photoAsks.filter((slot) => fits(slot, kind));
+  state.wasDanger ||= was === 'violence';
+}
+
 // The user tapped a picture. Returns what to say and whether it interrupts.
+// value null takes an answer back: they don't know after all.
 export function tap(state, slot, value) {
   const allowed = slot === 'emergency_type' ? EMERGENCIES : Object.hasOwn(QUESTIONS, slot) && QUESTIONS[slot];
-  if (!allowed || !allowed.includes(value)) throw new Refused('bad tap');
+  const known = Object.hasOwn(state.facts, slot);
+  const takesBack = value === null && known && slot !== 'emergency_type';
+  if (!allowed || !(takesBack || allowed.includes(value))) throw new Refused('bad tap');
   if (slot !== 'emergency_type' && !fits(slot, state.facts.emergency_type)) throw new Refused('not in this emergency');
-  const changed = state.facts[slot] !== value;
-  const corrects = changed && Object.hasOwn(state.facts, slot) ? { [slot]: state.facts[slot] } : null; // the old answer
+  const was = state.facts[slot];
+  const changed = was !== value;
+  const corrects = changed && known ? { [slot]: was } : null; // the old answer
   const wasAsked = state.asks.includes(slot); // by the operator, so it is an answer and not news
-  state.facts[slot] = value;
+  const late = state.skipped.includes(slot); // they pressed "don't know" first
+  if (takesBack) {
+    delete state.facts[slot];
+    if (!late) state.skipped.push(slot);
+  } else state.facts[slot] = value;
+  state.last = slot;
+  if (corrects) {
+    if (slot === 'emergency_type') changeKind(state, was);
+    planAgain(state);
+  }
   nextQuestion(state);
+  if (takesBack) return { say: [], urgent: false, reply: true, corrects };
   const urgent = isUrgent(slot, value);
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
   const line = factLine(slot, value);
-  return { say: wasAsked || !urgent ? [line] : [URGENT, line], urgent, reply: wasAsked || !!corrects, corrects }; // a tapped fact is said plainly: an opener before every one sounded like a machine
+  return {
+    say: wasAsked || !urgent ? [line] : [URGENT, line],
+    urgent,
+    reply: wasAsked || late || !!corrects,
+    corrects,
+  }; // a tapped fact is said plainly: an opener before every one sounded like a machine
 }
 
 // Close enough over a city, where the ground is nearly flat.
@@ -522,10 +645,11 @@ export function setScanning(state, on) {
 }
 
 // No camera for someone who should be getting out of a fire or staying hidden from a person.
-export function mayPhotograph({ status, facts }) {
+export function mayPhotograph(state) {
+  const { status, facts } = state;
   if (!['preparing', 'ringing', 'active', 'approved'].includes(status)) return false;
   if (facts.emergency_type === 'fire') return facts.trapped === 'yes';
-  return facts.emergency_type !== 'violence';
+  return !staysSilent(state);
 }
 
 // What the AI may point out in the camera picture.

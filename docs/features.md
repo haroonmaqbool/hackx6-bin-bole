@@ -164,6 +164,30 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 **Change it:** the wording is `SAY` and `LINES` in `agent/facts.js`; when each is used is the `say` list in `ROLE` (`ai/prompts.js`).
 
+## 21. A wrong tap
+
+**What the user sees:** the last thing they pressed stays at the top of the screen as its picture, with a "change" button, until the call ends. One tap opens that question again with their old answer outlined, and the next tap puts it right. The button beside it shows every answer so far, the emergency itself included. Nothing asks "are you sure?".
+
+**What the operator hears:** one sentence, the truth first: "I am correcting what I said. The person is unconscious. Earlier it was told that the person is conscious; that is not right." If the operator never heard the old answer, only the new one is said. The desk and the crew card show the new answer with "Changed. Was: …" under it.
+
+**After help was approved** it starts with "Please listen now. After help was approved, one thing has changed", and a red box stays on the desk until the operator presses **Crew told**. The crew card shows it at the top.
+
+**Why:** a shaking hand hits the wrong picture, and a question on every tap would slow down everyone else. Those become automatic too: people press "yes" without reading ([Nielsen Norman Group](https://www.nngroup.com/articles/confirmation-dialog/)). A way back that is always there costs nothing until it is needed.
+
+**How it works:**
+
+- **Only the person changes an answer.** The AI never corrects or guesses one.
+- **A mistake and news are not the same.** Changed on this screen, the old answer was wrong. A news button pressed later ("unconscious" after "conscious") may mean that things got worse, so it is told without "that is not right".
+- **Back and forth is told once.** Both screens change at once, but the voice waits 1.2 seconds, and longer each time the same answer changes. Someone who ends where they began is not mentioned at all (`answerChanged` in `server.js`).
+- **What was heard counts, not what was sent:** the desk reports each line as it starts to play (`POST /told`).
+- **Another emergency** sets aside the facts that only fit the old one, such as the kind of accident, and brings them back if the person returns to it. The AI plans its questions again.
+- **Danger stays careful.** If danger is changed to something else, the phone stays dark and silent, and the operator is still told not to call back. They hear that the answer was changed, not that the first one was wrong: someone else may have the phone.
+- Questions wait while an answer is being changed, and the desk shows "Changing an earlier answer". The screen closes by itself after 15 seconds without a tap.
+
+**Limits:** nobody can cancel the call from the phone, not even someone who opened the app by accident. The operator decides, because a cancel button would also serve an attacker. The phone does not notice a wrong tap by itself: the person has to see it.
+
+**Change it:** the bar and the list are `public/user/my-answers.js`; the sentences are `CHANGED` in `agent/facts.js`; the waiting time is `SETTLE_MS` in `server.js`.
+
 ## How files are named
 
 - **The name says what is inside**, in lowercase with hyphens: `safety-gate.js`, `picture-questions.js`.
@@ -267,7 +291,7 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 
 **When someone taps the same spot again and again:** if the screen changes under the finger, the rest of those taps press nothing (`public/user/calm-taps.js`). A pause of 0.6 s, or a tap somewhere else, counts as usual. The same news pressed many times is sent and logged once.
 
-**When the operator hears many taps:** the desk plays one line at a time, the most important first: who is calling, then what can kill, then what the operator asked, then what kind it is, then other news, and "ask me anything" last (`placeOf` in `public/operator/operator-audio.js`). Urgent lines never cut each other off. An answer that was corrected before its turn is not said at all; if the operator already heard the old one, the new one starts with "I am correcting what I said".
+**When the operator hears many taps:** the desk plays one line at a time, the most important first: who is calling, then what can kill, then what the operator asked, then what kind it is, then other news, and "ask me anything" last (`placeOf` in `public/operator/operator-audio.js`). Urgent lines never cut each other off. An answer that was changed before its turn is not said at all; how a change is told is in [A wrong tap](#21-a-wrong-tap).
 
 On the operator's screen each tap is one line, its sentence with "From taps" under it, and the sentence being said now is green.
 

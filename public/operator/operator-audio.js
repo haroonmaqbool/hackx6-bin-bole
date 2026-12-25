@@ -15,7 +15,6 @@ const speaker = {
   queue: [],
   playing: null,
   line: null, // what is playing: { id, text, audio, first, last, urgent, reply, facts, corrects }
-  told: {}, // the facts the operator has heard, by slot
   held: false, // paused, because someone may be speaking
   endedAt: -Infinity,
   stillTrue: () => true, // set by operator.js: does the call still say what this line says?
@@ -41,7 +40,6 @@ const speaker = {
 
   stop() {
     this.queue = [];
-    this.told = {};
     this.silence();
   },
   silence() {
@@ -66,9 +64,9 @@ const speaker = {
     this.playing.play()?.catch(() => {});
   },
   // The operator really spoke: the rest of this line is dropped, like on a real call, and the next one follows.
-  // Not an urgent one: that is heard to its end.
+  // Not an urgent one, nor a correction: half of one would leave them with the wrong fact.
   interrupted() {
-    if (!this.held || this.line.urgent) return this.release();
+    if (!this.held || this.line.urgent || this.line.corrects) return this.release();
     speechSynthesis.cancel();
     this.playing = this.line = null;
     this.held = false;
@@ -77,16 +75,10 @@ const speaker = {
 
   playNext() {
     if (this.playing) return;
-    for (let next; (next = this.queue[0]);) {
-      const unheard = Object.entries(next.corrects ?? {}).some(([slot, value]) => this.told[slot] !== value);
-      if (this.stillTrue(next) && !unheard) break;
-      this.queue.shift();
-      if (!unheard) this.onOutdated(next);
-    }
+    while (this.queue.length && !this.stillTrue(this.queue[0])) this.onOutdated(this.queue.shift());
     if (!this.queue.length) return this.onLine(null);
     this.line = this.queue.shift();
     this.onLine(this.line);
-    Object.assign(this.told, this.line.facts);
     const { text, audio } = this.line;
     let clip;
     const done = () => {

@@ -18,8 +18,8 @@ const map = makeMap('map');
 if (L.Browser.mobile) map.map.dragging.disable();
 
 const items = (labels) => labels.map((label) => `<li>${escapeHtml(label)}</li>`).join('');
-const fact = ({ label, value, urgent }) =>
-  `<div class="${urgent ? 'urgent' : ''}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
+const fact = ({ label, value, urgent, was }) =>
+  `<div class="${urgent ? 'urgent' : ''}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}${was ? `<small>Changed. Was: <s>${escapeHtml(was)}</s></small>` : ''}</dd></div>`;
 
 function renderPlace(place) {
   const wasHidden = $('map').hidden;

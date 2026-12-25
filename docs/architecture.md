@@ -143,6 +143,8 @@ sequenceDiagram
 | `POST /accept`             | operator   | Picks up; the agent opens the call                                                                   |
 | `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                                       |
 | `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                              |
+| `POST /told`               | operator   | The desk began to say a line: only what was heard needs correcting later                             |
+| `POST /noted`              | operator   | The operator told the crew what changed after help was approved                                      |
 | `POST /skip`               | user       | "Don't know" to the picture question on screen                                                       |
 | `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                                        |
 | `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                                            |

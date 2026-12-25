@@ -7,7 +7,7 @@ import * as agent from '../agent/index.js';
 import { buttonsFor } from '../ai/quick.js';
 import { callWith, fire } from './helpers.js';
 
-const { CORRECTION, LINES, URGENT, FACT } = agent;
+const { LINES, URGENT, FACT } = agent;
 const medical = { emergency_type: 'medical' };
 const choice = (...options) => ({ answers: 'choice', options: options.map(([icon, label]) => ({ icon, label })) });
 const plan = (slot) => ({ slot, facts: [], ask: [slot], talk: '' });
@@ -200,24 +200,15 @@ test('an answer that was corrected before its turn is never said, and the rest o
   assert.deepEqual(outdated, [1, 2]);
 });
 
-test('a corrected answer is told as a correction only if the old one was heard', () => {
-  const state = callWith({ ...medical });
-  assert.equal(agent.tap(state, 'injured', 'no').corrects, null);
-  const fixed = agent.tap(state, 'injured', 'yes');
-  assert.deepEqual(fixed, { say: [FACT.injured.yes], urgent: false, reply: true, corrects: { injured: 'no' } });
-  assert.ok(agent.setLines().includes(CORRECTION)); // recorded ahead, like every set line
-  for (const heard of [true, false]) {
-    const { speaker, played } = desk();
-    const injured = { now: 'no' };
-    speaker.stillTrue = ({ facts }) => !facts?.injured || facts.injured === injured.now;
-    if (!heard) speaker.say(line('greeting', { first: true }));
-    speaker.say(line('nobody injured', { facts: { injured: 'no' } }));
-    injured.now = 'yes';
-    speaker.say(line('correction', { reply: true, corrects: { injured: 'no' } }));
-    speaker.say(line('someone injured', { reply: true, facts: { injured: 'yes' } }));
-    while (speaker.playing) speaker.playing.onended();
-    assert.deepEqual(played, [...(heard ? ['nobody injured', 'correction'] : ['greeting']), 'someone injured']);
-  }
+test('a correction is heard to its end, also when the operator speaks over it', () => {
+  const { speaker, played } = desk();
+  speaker.say(line('correction', { reply: true, corrects: true }));
+  speaker.say(line('news'));
+  speaker.hold();
+  speaker.interrupted();
+  assert.deepEqual(played, ['correction', 'correction']); // it goes on where it was
+  speaker.playing.onended();
+  assert.deepEqual(played, ['correction', 'correction', 'news']);
 });
 
 test('every fact in a flowing sentence of the opening is known to be in it', () => {

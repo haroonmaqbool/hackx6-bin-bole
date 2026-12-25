@@ -5,7 +5,7 @@
 // "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
-import { CORRECTION, FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
+import { AFTER_APPROVAL, FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
 import { mannerLines } from './manner.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
@@ -126,7 +126,7 @@ export const setLines = () => [
   ...REPLIED.number,
   UPDATE,
   URGENT,
-  CORRECTION,
+  AFTER_APPROVAL,
   NOT_KNOWN,
 ];
 

@@ -92,6 +92,11 @@ html {
   font-weight: 800;
   border-bottom: 2px solid var(--warn-ink);
 }
+#confirmed small {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
 #warnings .icon {
   font-size: 24px;
 }

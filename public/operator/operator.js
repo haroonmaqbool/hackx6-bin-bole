@@ -342,13 +342,46 @@ function logLine({ who, text, from = [] }, facts) {
   return `<li class="${who}"${tap}>${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
 }
 
+// Under an answer that was changed after the operator heard it: what it was. key: a slot, or an answer's number.
+const wordFor = (key, value) =>
+  value == null ? "They don't know" : ((key === 'emergency_type' ? KINDS : FACTS[key]?.words)?.[value] ?? value);
+const wasBefore = (call, key) =>
+  call.changed?.[key]
+    ? `<small class="was">Changed. Was: <s>${escapeHtml(wordFor(key, call.changed[key].was))}</s></small>`
+    : '';
+
+// Something changed after help was approved: it stays on top until the operator has pressed the button.
+function renderLate(call) {
+  const late = Object.entries(call.changed ?? {}).filter(([, { late, noted }]) => late && !noted);
+  $('late').hidden = !late.length;
+  put(
+    $('late'),
+    late
+      .map(([key, { was }]) => {
+        const name = key === 'emergency_type' ? 'Emergency' : (FACTS[key]?.label ?? call.answers[key].question);
+        const now = call.facts[key] ?? call.answers[key]?.answer;
+        return (
+          `<li>${icon('warning')}<span><b>Changed after you approved help. Tell the crew.</b>` +
+          `<span dir="auto">${escapeHtml(name)}: <strong>${escapeHtml(wordFor(key, now))}</strong>, not <s>${escapeHtml(wordFor(key, was))}</s></span></span>` +
+          `<button data-key="${key}">Crew told</button></li>`
+        );
+      })
+      .join(''),
+  );
+}
+$('late').onclick = ({ target }) => {
+  const { key } = target.closest('button')?.dataset ?? {};
+  if (key) post('/noted', { key, id: current.id });
+};
+
 function factCell(call, slot) {
   const { label, words, urgent } = FACTS[slot];
   const value = call.facts[slot];
   let style = value !== undefined && value === urgent ? 'urgent' : '';
   let text = words[value] ?? value;
+  if (value === undefined) text = wordFor(slot, null);
   if (call.asks.includes(slot) || call.pending === slot) [style, text] = ['asking', 'Asking'];
-  return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`;
+  return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd>${wasBefore(call, slot)}</div>`;
 }
 
 function locationCell({ location }) {
@@ -367,18 +400,21 @@ function renderIncident(call) {
   if (kind) $('incident').dataset.kind = kind;
   else delete $('incident').dataset.kind;
   put($('kindIcon'), kind ? drawing(kind) : icon('shield'), { y: 6 });
-  put($('kind'), KINDS[kind] ?? 'No incident', { y: 6, delay: 60 });
-  $('doNotCall').hidden = kind !== 'violence';
+  put($('kind'), (KINDS[kind] ?? 'No incident') + wasBefore(call, 'emergency_type'), { y: 6, delay: 60 });
+  $('doNotCall').hidden = !call.silent;
+  $('firstDanger').hidden = !call.wasDanger || kind === 'violence';
   // What is known or being asked gets a cell. The rest is one quiet line, so the facts stand out.
-  const showing = (slot) => call.facts[slot] !== undefined || call.asks.includes(slot) || call.pending === slot;
+  const showing = (slot) =>
+    call.facts[slot] !== undefined || !!call.changed?.[slot] || call.asks.includes(slot) || call.pending === slot;
   // only: a question for one kind of emergency, as ONLY_IN in agent/facts.js.
   const slots = Object.keys(FACTS).filter((slot) => !FACTS[slot].only || FACTS[slot].only === kind);
   const cells = slots.filter(showing).map((slot) => factCell(call, slot));
   // What they answered on a screen of words: the question as they saw it, and the button they pressed.
-  for (const { question, answer } of call.answers ?? [])
+  (call.answers ?? []).forEach(({ question, answer }, i) =>
     cells.push(
-      `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd></div>`,
-    );
+      `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd>${wasBefore(call, i)}</div>`,
+    ),
+  );
   if (call.status !== 'idle') cells.push(locationCell(call));
   putFacts($('card'), cells.join(''));
   // Only what matters for this emergency: a fire call is not asked about bleeding.
@@ -400,7 +436,7 @@ function markBox({ kind, x, y, w, h }) {
 }
 
 // What the caller is looking at. An instruction shows whether they have read it.
-function renderTheirScreen({ status, screen, message }) {
+function renderTheirScreen({ status, screen, message, changing }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
@@ -412,8 +448,8 @@ function renderTheirScreen({ status, screen, message }) {
   const done = message?.answers
     ? `Last question: ${message.answer == null ? unanswered : 'answered'}`
     : 'Last message: seen';
-  $('messageRead').textContent = unread ? waiting : message ? done : '';
-  $('theySee').classList.toggle('unread', unread);
+  $('messageRead').textContent = changing ? 'Changing an earlier answer' : unread ? waiting : message ? done : '';
+  $('theySee').classList.toggle('unread', unread || !!changing);
 }
 
 // Callers behind this one. The one who waited longest rings when this call ends.
@@ -610,6 +646,7 @@ function render(call) {
   if (call.crewLink) $('crewCard').href = call.crewLink; // the same link the crew gets
   $('crewCard').classList.toggle('ready', call.status === 'approved'); // the moment to send it
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
+  renderLate(call);
   renderIncident(call);
   renderPhoto(call);
   renderMap(call);
@@ -630,10 +667,14 @@ const applyAiVoice = () => {
   if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
 };
 $('aiVoice').onchange = applyAiVoice;
-speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([slot, value]) => current.facts?.[slot] === value);
+const valueNow = (key) => current.facts?.[key] ?? current.answers?.[key]?.answer ?? null;
+speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([key, value]) => valueNow(key) === value);
 speaker.onOutdated = ({ id }) => post('/outdated', { id });
 speaker.onLine = (line) => {
   spoken = line?.text ?? null;
   markSpoken();
+  if (line) told(line);
 };
-connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });
+// The operator hears this line now, or reads it with the voice switched off: if an answer in it changes, they are told.
+const told = ({ id, facts = {} }) => Object.keys(facts).length && post('/told', { id });
+connect({ state: render, say: (line) => ($('aiVoice').checked ? speaker.say(line) : told(line)) });

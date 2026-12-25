@@ -42,6 +42,8 @@ export const ROUTES = {
   'POST /talk': 'staff',
   'POST /decision': 'staff',
   'POST /outdated': 'staff',
+  'POST /told': 'staff',
+  'POST /noted': 'staff',
   'POST /reset': 'staff',
   'POST /resolve': 'staff',
   'POST /voice': 'staff',

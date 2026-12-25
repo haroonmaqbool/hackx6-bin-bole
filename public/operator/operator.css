@@ -661,11 +661,76 @@
   gap: 8px;
   padding: 9px 14px;
 }
+.notice:has(#firstDanger:not([hidden])) {
+  flex-wrap: wrap;
+}
 .notice,
 #mapNote.warn {
   background: var(--warn);
   color: var(--warn-ink);
   font-weight: 700;
+}
+/* Something changed after help was approved: the first thing on the panel, until the operator presses the button. */
+#late {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#late li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--stop);
+  color: #fff;
+  border-bottom: 1px solid #ffffff55;
+}
+#late .icon {
+  flex: none;
+  font-size: 26px;
+}
+#late li > span {
+  flex: 1;
+  min-width: 0;
+}
+#late b,
+#late [dir] {
+  display: block;
+}
+#late [dir] {
+  font-size: 19px;
+}
+#late button {
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 40px;
+  font-weight: 700;
+  background: #fff;
+  color: var(--stop);
+}
+/* The red box gets its room from the title and the notes, so the buttons below stay in sight. */
+.incident:has(#late:not([hidden])) .band {
+  min-height: 64px;
+}
+.incident:has(#late:not([hidden])) .band .drawing {
+  width: 60px;
+}
+.incident:has(#late:not([hidden])) .band .title {
+  font-size: 26px;
+}
+.incident:has(#late:not([hidden])) :is(#mapNote, #unknown) {
+  display: none;
+}
+.incident:has(#late:not([hidden])) .where {
+  min-height: 90px;
+}
+/* What an answer was before the caller corrected it. */
+.was {
+  display: block;
+  font-family: Manrope, var(--urdu);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 .actions {
   display: flex;
