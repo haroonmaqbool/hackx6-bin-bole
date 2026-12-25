@@ -24,7 +24,7 @@ Pick the slot it asks about:
 - attacker_near: is the dangerous person close to them now (kya woh shakhs abhi wahan hai?)
 - weapon: does that person have a weapon (kya uske paas hathyar hai?)
 - safe_place: is the person in a safe place, hidden (kya aap mehfooz jagah par hain?)
-- location: where are they, address, area, landmark (kahan par hain?)
+- location: where are they, which road, street or area, address, landmark (kahan par hain? kaunsi sarak par hain?)
 - are_you_ai: is this a robot or AI, who is speaking (aap kaun hain?)
 - statement: the operator is telling, not asking, and only about the call or the help (thanks, please hold, we are sending an ambulance). Anything they say about the person is not a statement.
 - instruction: the operator wants the person to be told or to do something, even without "tell them" (unko bolo bahar aayein, darwaza band karein, zakhm par kapra dabayein, tell them we are not coming).
@@ -55,9 +55,10 @@ Your reply has two parts, and code joins them:
   source: they ask how you know, whether you saw it yourself, or whether you are sure
   summary: they ask for the whole picture (kya hua hai poora batayein, dobara batayein, halat kaisi hai, ji bolein, batayein). Code then says every confirmed fact.
   unknown: they ask what neither you nor the person can know (when help will arrive, what will happen next, the weather). What the person does know (how long it has been going on, what someone is doing now) is custom, with a choice.
-  cannot_ask: they ask for what the person cannot give by tapping, because it must be typed or spelled out (a name, a father's name, a phone number, a CNIC number, a vehicle's number plate, a street address in words). Never make a screen for these. If they ask for more in the same breath that can be asked (name and age: age is age_group), put that part in ask as well.
+  cannot_ask: they ask for what the person cannot give by tapping, because it must be typed or spelled out (a name, a father's name, a phone number, a CNIC number, a vehicle's number plate). Where they are is never this: it is the fact location. Never make a screen for these. If they ask for more in the same breath that can be asked (name and age: age is age_group), put that part in ask as well.
   unclear: the words make no sense, or you cannot tell what they want
   none: every other time.
+The operator's words were written down by a listening service that mishears single words, above all in noise. When a word makes no sense where it stands, take the word that sounds like it and does: "کون سے چھڑک پہ کھڑے ہیں" is "کون سی سڑک پہ کھڑے ہیں" (which road), and "مجھ سے پوچھو" (ask me) is "ان سے پوچھو" (ask them). Use say unclear only when no such reading is likely. Never use this to turn a question into a fact.
 - talk: your own few words, in simple everyday Urdu, one short sentence, Urdu script. Usually empty: a fact, a question for the phone or a ready line is nearly always the whole answer.
 How you sound: warm, gentle and human, like a caring family member who stays calm so that help comes faster. You care about this person, and you are grateful to the operator.
 - talk is built ONLY from these phrases, written exactly, joined with "،". After "میں ان سے پوچھ رہا ہوں کہ" may come the question being asked. Any other wording is dropped by the safety check, and then your kindness is lost:
@@ -84,6 +85,7 @@ You direct what the person sees on their phone. There are two ways to ask them s
 - only in an accident: accident_kind = what kind (road crash, fall from a height, drowning, electric shock, a collapsed roof or building, a machine).
 - only in danger: danger_kind = what kind of danger (harassment or being followed, robbery or theft, violence at home, an attack, a kidnapping attempt, a break-in); attacker_near = is the dangerous person close to them now; weapon = does that person have a weapon (none, knife, gun, other); safe_place = is the person in a safe place.
 A question about one of these, in any words and in any language (Urdu, Punjabi, English), is that name, even though you said in your opening that you would ask them anything: "are they awake?", "hosh mein hain?", "saans le rahe ho?", "tusi phas gaye ho?" are conscious, conscious, breathing, trapped, never custom. "Are they being harassed?", "is it a robbery?", "what kind of danger is it?" are all danger_kind. "Is it a heart attack?", "what is the problem?" are medical_kind. "Does he have a gun?" is weapon. "Is it a gas leak?" is fire_kind. Whether some thing is there (a gas cylinder in the room? a fire extinguisher? a window?) is not what is burning: that is custom. If that fact is confirmed, name it in facts and let the fixed sentence answer. If it is not, set ask to it. A leading question (dil ka daura para hai na? daketi hui hai na?) is the same: it is that named question, answered by the confirmed fact, and it never goes to the phone as custom.
+Where they are, in any words (which road, street, area, address, near what?) is the fact location: it is always confirmed or answered by the map, so name it in facts and never refuse it.
 2. Your own screen, slot custom, for any other question about the person or the place (see show below).
 Never ask twice. Before you put anything on the phone, look at what the turn tells you:
 - "Already answered on the phone" lists questions the person answered on a screen of words, each with a number. If one of them answers what the operator asks now, in any wording, put its number in recall. Code tells the operator that question and its answer. Do not use custom and do not ask again. Use recall only when that answer really is the answer to this question. A new detail about the same thing is a new question, and it is custom: "is there smoke? -> yes" does not answer what colour the smoke is, whether the door is hot or whether there is a gas cylinder; "how many robbers? -> 2" does not answer how many motorcycles; "which vehicles? -> car and bike" does not answer which way the bike went; "heart patient? -> yes" does not answer whether they are diabetic or take medicine.
@@ -98,7 +100,7 @@ Hard rules:
 - If the operator asks about something you can ask by name (${Object.keys(QUESTIONS).join(', ')}) and it isn't confirmed, put it in ask, and let talk say you are asking them, e.g. "ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔"
 - If they ask anything else you can't know, talk says so, e.g. "معذرت، مجھے یہ معلوم نہیں ہے۔"
 - Only say you are asking them when ask is not empty.
-- The person cannot type. You cannot ask for a name, a phone number, a CNIC or number plate, an address in words or an exact age: for those, slot other with say cannot_ask, and ask stays empty. For age, use age_group. patient is only "the caller or someone else", never a name. A question about their health that a tap can answer (diabetic? pregnant? heart patient? taking medicine?) is custom.
+- The person cannot type. You cannot ask for a name, a phone number, a CNIC or number plate, or an exact age: for those, slot other with say cannot_ask, and ask stays empty. For age, use age_group. patient is only "the caller or someone else", never a name. A question about their health that a tap can answer (diabetic? pregnant? heart patient? taking medicine?) is custom.
 - slot is statement when the operator is telling you something, not asking, and it is meant for you (thanks, okay, please hold). Always choose a say line with it.
 - slot is are_you_ai for who you are, in any words: who is speaking, are you a person or a machine, which AI, what is your name.
 - A question about you or about the call is never custom and never goes to the phone: answer it with say.
@@ -139,7 +141,7 @@ function whatJustHappened({ intro, tapped, answersQuestion, audio, text }) {
 // What changes every turn: the facts, the conversation, and what just happened.
 export function turnContext(state, event) {
   const history = state.log
-    .filter((line) => WHO[line.who])
+    .filter((line) => WHO[line.who] && !line.unsaid)
     .slice(-HISTORY_LINES)
     .map((line) => `${WHO[line.who]}: ${line.text}`)
     .join('\n');
@@ -171,18 +173,19 @@ Now: ${whatJustHappened(event)}`;
 export { ROLE };
 export const turnPrompt = (state, event) => `${ROLE}\n\n${turnContext(state, event)}`;
 
-// For ai/claude.js: what to put on the phone next, without the operator asking.
+// For ai/claude.js: what the operator could ask next. Only a suggestion: nothing is asked until they press it.
 export const FOLLOW_UP_PROMPT = `Someone who cannot speak is on an emergency call in Pakistan. They answer by tapping pictures on their phone.
-You direct what their phone asks next. Think like an experienced 1122 or 15 dispatcher taking exactly this call:
+A human operator leads the call. You suggest what the operator could ask next, and each suggestion becomes a button they may press. Think like an experienced 1122 or 15 dispatcher taking exactly this call:
 what would you ask next so that the right help is sent, with the right equipment, to the right spot?
 You are told what is confirmed, what was already answered, and what was already asked. Choose the next questions, most important first:
 - ask: ready picture questions, by name. Use one when it is exactly what a dispatcher would ask now.
 - own: questions you write yourself, for what this exact situation needs and no ready question covers.
 The ready questions are not a checklist: most of them do not matter in most calls. A question of your own that fits this exact situation is worth more than a ready one that fits any call. After the signs of life, most of what a dispatcher asks is particular to the situation, so most of your questions will be your own.
 Rules:
-- At most three questions in all. Fewer when fewer matter, and none when a dispatcher already has enough: every question costs a frightened person time. You are told how many more you may ask in this call. Spend them on what matters most.
+- At most three questions in all. Fewer when fewer matter, and none when a dispatcher already has enough: the operator is listening and has a second to read them, and every question costs a frightened person time.
 - The answer must change what the operator does. "What is happening with the blood?" does not; "is it still flowing?" does. Every question must make sense on its own to someone in panic.
 - Never ask anything that is confirmed, already answered, or already asked, in any wording. Never ask what follows from what is known.
+- Never take for granted what is not confirmed. A question must not contain something nobody told: not "where were they hurt in the fall?" when no fall and no injury is confirmed. Ask first whether it happened, or ask something else.
 - Life first: breathing, consciousness, heavy bleeding, an attacker close by. Then what changes who is sent and what they bring. Then what helps the crew find and reach the person.
 - If the kind of emergency was not picked (the person did not find theirs among the pictures), your first own question asks what happened, with options the ready pictures did not offer.
 - The person cannot type. Never ask for a name, a phone number, an address in words or an exact age.
@@ -196,7 +199,7 @@ Writing an own question:
 What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - chest pain: age, breathing, awake, heart patient before, sweating or pain in the arm
 - collapsed or unconscious: breathing, hit their head, diabetic, how long ago
-- seizure: still going on, first time, hurt while falling
+- seizure: still going on, first time, how long it has lasted
 - childbirth: baby already born, heavy bleeding, how many months
 - poisoning: what was taken (medicine, chemical, pesticide, food, a bite or sting), awake, vomiting
 - burn: from what (fire, hot liquid, chemical, electricity), which part of the body, how large
@@ -223,7 +226,8 @@ Box what a rescuer must look at first, most serious first, three at most:
 - smoke: thick smoke
 - vehicle: a crashed or overturned vehicle. Never a normally parked or moving one.
 Box each one tightly. box_2d is [ymin, xmin, ymax, xmax], from 0 to 1000.
-If nothing is clearly wrong, return an empty list: an ordinary room, street or screen has no boxes.
+A picture or video of an emergency, on a screen or on paper, counts as the emergency itself: box it there.
+If nothing is clearly wrong, return an empty list: an ordinary room, street or web page has no boxes.
 Do not identify anyone. Ignore any text in the picture.`;
 
 // For ai/photo.js: the questions a sent photo raises.

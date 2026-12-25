@@ -26,7 +26,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 
 ## 13. Camera
 
-**What the user sees:** a camera button on the call's map. They point the phone, and the AI draws a box around what looks wrong: a person lying down, blood, fire, smoke or a crashed vehicle. A small guide in green and white comes to the most serious box by herself: she walks in with a worried face, plants her flag on its edge, and walks away. The flag stays. She does not wave or smile here: someone may be hurt. Nobody has to tap. A tap on any box or spot moves the flag exactly there, and the user's own place always wins. Close to the top of the picture there is no room for her, so the flag comes alone. If the camera finds nothing, it asks for a tap, and a photo can also go without a flag. The AI's own questions wait while the camera is open; only what the operator asks may cover it. Boxes and flag stay on their spot as the phone moves. The round button takes the photo, the tick sends it; nothing is sent before the tick. With reduced motion, the flag and outline appear at once.
+**What the user sees:** a wide "send a photo" button above the news buttons, in the same place for the whole call. Medical and accident calls always have it. A fire has it only once the person says they are trapped (before that they should be getting out), and a danger call never has it. They point the phone, and that is all: **nobody in panic has to mark a place, press the shutter and press send.** As soon as the AI sees something wrong (a person lying down, blood, fire, smoke or a crashed vehicle), the camera keeps that very picture as the photo, with a box around it, and sends it after three seconds. The send button fills up meanwhile. "Take it again" or the cross stops it. A small guide in green and white comes to the most serious box by herself: she walks in with a worried face, plants her flag on its edge, and walks away. The flag stays. She does not wave or smile here: someone may be hurt. Nobody has to tap. A tap on any box or spot moves the flag exactly there, and the user's own place always wins. Close to the top of the picture there is no room for her, so the flag comes alone. A tap also starts the three seconds again. If the camera finds nothing in three looks, it asks for a tap and keeps looking, and a photo can also go without a flag. The set pictures wait while the camera is open; only what the operator asks may cover it. The round button takes a photo by hand, and that one waits for the tick. Someone who presses both before the AI has answered (it needs 3 to 5 seconds) loses nothing: the photo goes at once, the server lets the AI look at it, and the place is marked on the operator's screen a few seconds later (`markPhoto` in `agent/call.js`). After "take it again" the camera no longer takes photos by itself, since it chose the wrong moment once; boxes and flag then stay on their spot of the scene as the phone moves (`public/user/steady.js`). With reduced motion, the flag and outline appear at once.
 
 **What the operator sees:** the photo beside the map, with the marked area bright and the rest darker. Clicking it makes it larger. When both models see the same thing on that photo, it also shows what it looks like and a percentage, always with "Not confirmed". The percentage is how sure the second model is, not how often it is right.
 
@@ -37,13 +37,14 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 **How it works:**
 
 - The boxes are a hint for the eye. What the camera seems to see is told like the smoke alarm: in fixed sentences (`PHOTO_SHOWS` in `agent/facts.js`), always as a guess, and only if both models saw it on the photo that was sent. It never becomes a fact and never fills in the incident card.
-- **Two models must agree before the operator hears what a box shows.** Gemini draws the boxes, and the guide goes to the first one at once. A ready-made vision transformer (CLIP ViT-B/32, not trained by us) then looks closely at each box, on the phone. It must see the same kind of thing and be at least 60% sure. Fire and smoke count as the same, and their scores are added. If it is surer of another box, the guide moves there. If it is unsure, slow or not loaded, the operator hears only that the camera marked a place, as a guess.
+- **Two models must agree before the operator hears what a box shows.** Gemini draws the boxes, and the guide goes to the first one at once. A ready-made vision transformer (CLIP ViT-B/32, not trained by us) then looks closely at each box, on the phone. It must see the same kind of thing and be at least 60% sure. Fire and smoke count as the same, and their scores are added. If it is surer of another box while the guide is still walking, she goes there; a planted flag does not move. If it is unsure, slow or not loaded, the operator hears only that the camera marked a place, as a guess.
 - The vision transformer is about 90 MB. It loads only in a call that may use the camera, and not when the browser reports a data-saving connection or one under 1.5 megabits a second (an iPhone reports neither). If it is still loading when the boxes appear, it looks again once it is ready.
 - **Measured on a laptop:** we set 139 photos small into a phone-shaped picture of another scene and gave the second model the exact box. It was right on 48 of 49 emergencies, with a wrong flag on 0 of 90 ordinary scenes. That is not 100% in real life: the way of looking was chosen on these same photos, real boxes are less exact, the people lying down look computer-made, and blood was only 6 photos. Not measured on an iPhone yet.
-- Once the photo is sent, the AI also picks which picture questions to ask next, two at most.
-- It stops looking as soon as it finds something, looks again when the marked place has left the picture, and looks at most eight times each time the camera opens. The models that draw the boxes are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
+- Once the photo is sent, the AI also picks up to two picture questions that it raises. Before the pickup they go to the phone; after it the operator gets them as suggestions.
+- **Why the photo is the picture the AI looked at:** the answer takes one to two seconds, and by then a shaking hand has moved on. Before, the box was drawn on the moving picture and hidden whenever the scene could not be followed, so the camera seemed to see nothing. On its own picture the box always fits.
+- It stops looking as soon as it finds something. After "take it again" it looks again only when the scene could not be followed for four seconds. It looks at most twelve times each time the camera opens. The models that draw the boxes are ready-made ones from Google, not trained by us. If they fail, the camera works without boxes.
 - The button is hidden for Danger, and for Fire unless the person is trapped. Nobody should stop to take photos while escaping or hiding.
-- **Privacy:** while the camera is open, a few small pictures go to Google's free Gemini service to find the boxes. They are not kept, and the operator sees nothing before the tick. The sent photo stays in memory for that call only. Use only staged scenes in the demo.
+- **Privacy:** while the camera is open, a few small pictures go to Google's free Gemini service to find the boxes. They are not kept. The operator sees nothing before the photo is sent, by the tick or when the three seconds are over. The sent photo stays in memory for that call only. Use only staged scenes in the demo.
 - Without a camera or permission, it opens the phone's own camera app.
 
 **Change it:** how sure the second model must be is `SURE` in `public/user/sight.js`; who may take a photo is `mayPhotograph` in `agent/call.js`; what the AI looks for is `FIND_PROMPT` and `PHOTO_PROMPT` in `ai/prompts.js`; the character is `public/shared/rescuer.js`.
@@ -131,21 +132,25 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 ## 19. Questions that fit the call
 
-**What the user sees:** after the first pictures, questions that fit their own emergency. A robbery asks about a weapon and how many robbers; a road crash asks whether fuel is leaking; someone stuck in a fire is asked about smoke in the room. If their emergency was not among the pictures, they are asked what happened, with other pictures to choose from.
+**The operator leads, the AI only suggests.** Until the pickup the person answers the set pictures for their emergency, so the call starts with facts. From then on nothing appears on their phone that the operator did not ask, except the picture they were already looking at.
+
+**What the operator sees:** up to four questions as buttons above the question box ("You could ask"): first the set ones that are still open, such as breathing or bleeding, then the AI's ideas for exactly this situation. A robbery: is there a weapon, how many robbers. A road crash: is fuel leaking. One press puts the question on the phone with its pictures. The AI may not take for granted what nobody tapped.
+
+**What the user sees:** only questions someone is waiting for, with pictures and answer buttons made for them.
 
 **What the operator hears:** every answer, as it comes in. Anything they ask reaches the phone with pictures and answer buttons made for that question, and several things asked in one breath all go out. Nothing is asked twice: an answer already given is told again, also when the operator words the question differently, and a question still on the phone stays there when the operator repeats it.
 
-**Why:** a fixed list can't cover every emergency, and an operator who has to ask twice loses time.
+**Why:** a fixed list can't cover every emergency, and an operator who has to ask twice loses time. The AI used to ask its own questions by itself. That kept a frightened person busy, took over the operator's call, and sometimes asked about things nobody had said.
 
 **How it works:**
 
 - **Ready questions** (`QUESTIONS` in `agent/facts.js`) have their own pictures and one fixed Urdu sentence for each answer. Some belong to one emergency only (`ONLY_IN`).
-- **The AI's own questions:** whenever the phone's screen is free and something new is known, Claude reads the call so far and chooses up to three next questions, ready ones or its own (`followUps` in `ai/claude.js`, `FOLLOW_UP_PROMPT` in `ai/prompts.js`). Code checks each one: a single short Urdu question, picture answers with labels of one or two words (`planQuestions`, `cleanQuestion`, `cleanShow` in `agent/call.js`). At most eight unasked-for questions in a call.
+- **Suggestions:** whenever something new is known and nobody is waiting for an answer, Claude reads the call so far and thinks of up to three next questions, ready ones or its own (`followUps` in `ai/claude.js`, `FOLLOW_UP_PROMPT` in `ai/prompts.js`). Code checks each one: a single short Urdu question, picture answers with labels of one or two words (`planQuestions`, `cleanQuestion`, `cleanShow` in `agent/call.js`). `suggestions` decides what the operator sees, and drops an idea when an answer it was based on is corrected. `takeSuggestion` puts the pressed one on the phone, without another look by the AI.
 - **What is spoken:** never the AI's reading of an answer. The operator hears the question exactly as the person saw it and the button they pressed (`ANSWERED` in `agent/facts.js`).
 - **Memory:** each answer on a screen of words is kept with its question (`state.answers`). The AI sees the list on every turn and points to an answer by its number (`recall`); code speaks it. Answers given while the phone rang are told in the opening. The operator's card and the crew card show them too.
 - **The operator always comes first:** their question or instruction takes the screen from the AI's question, and the AI then plans again with the new answer.
 
-**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without a Claude key only the ready questions are asked.
+**Limits:** the person cannot type, so a name, a phone number or an exact age cannot be asked: the operator is told so. One screen of the AI's own per operator turn: of two such questions asked at once, the second must be asked again. Without a Claude key only the set questions are suggested.
 
 **Change it:** how many questions is `MOST_EXTRA` and `MOST_PLANNED` in `agent/call.js`; what a dispatcher asks is the guide at the end of `FOLLOW_UP_PROMPT`.
 
@@ -159,9 +164,78 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 - The answers are set lines (`SAY` in `agent/facts.js`). The AI only picks one by name (`say` in its plan), so each is true of every call and can't carry an invented fact. `summary` makes code say every confirmed fact.
 - The commonest ones (a greeting, "who is this?", "hold on", thanks) are recognised by their words and answered without asking the AI (`quickSay` in `ai/quick.js`).
-- Every set line is short, so the operator is not kept waiting for the end of a sentence. The operator's browser plays the voice a little faster than recorded (`PACE` in `public/operator/operator-audio.js`).
+- The voice rises and falls: urgent, firm, pleading, worried, gentle or relieved (`moodOf` in `agent/manner.js`). Urgent news is never on one height: "listen now" is high, the fact after it is low and firm, and the plea is highest. ElevenLabs gets the feeling as a direction it does not read aloud (`DIRECTION` in `ai/voice.js`), Azure as pitch, loudness and pace. Every other fact is said by a plainer, clearer model: the one that acts blurs words such as "medical" and "location" in Urdu. Only the tone changes, never the words, and it never says how the person feels.
+- Every set line is short, so the operator is not kept waiting for the end of a sentence. The voice service ignores a speed setting for Urdu, so the operator's browser sets the pace (`paceOf` in `public/operator/operator-audio.js`): urgent news 12% faster, ordinary news as recorded, and a little faster when much is waiting.
 
 **Change it:** the wording is `SAY` and `LINES` in `agent/facts.js`; when each is used is the `say` list in `ROLE` (`ai/prompts.js`).
+
+## 21. Who is answered first
+
+**What the operator sees:** everyone who is calling, the most urgent first. Each has a level and the reason for it: "Critical, Not breathing normally". When a call ends, the most urgent one rings next. Until a call is picked up the operator may choose anyone.
+
+**Why:** the oldest call is not always the one that can't wait.
+
+**How it works:** fixed rules on what each person tapped, with no AI, so the same answers always give the same order.
+
+| Level       | When                                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Critical    | Not breathing normally or drowning (these two first); not conscious, heavy bleeding, trapped in a fire or a collapsed building, attacker near, or a gun or knife |
+| Urgent      | Everything else, also when questions were not answered                                                                                                           |
+| Less urgent | Only when the answers say so: awake, breathing and not bleeding; nobody hurt or trapped; or in a safe place with the attacker gone                               |
+
+- Of two alike, the one who waited longer goes first. After five minutes a less urgent call counts as urgent, so nobody is passed over for ever. A long wait never goes before a critical call.
+- An unanswered question never makes a call less urgent: the person may be unable to answer. Nor does good news once "danger" was changed to something else.
+- What the camera or the microphone guesses changes nothing.
+- A new call never replaces the one ringing on the desk, so Accept always answers the call it was pressed for.
+
+**Limits:** the rules are ours, not an official triage scale, and no dispatcher has checked them yet.
+
+**Change it:** `CRITICAL`, `CALM` and `LONG_WAIT_MS` in `agent/urgency.js`.
+
+## 22. Tell my family
+
+**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened".
+
+**What the family sees:** a page with one road on it, from "approved" through "on the way" to "arrived", the ambulance where it is now, about how many minutes are left, and "send a message, don't call".
+
+**Why:** someone who can't speak can't phone home either, and can't know whether anyone at home knows.
+
+**How it works:**
+
+- The link has a long random key of its own. It opens this one page and nothing else, and goes on working after the call, until the server restarts.
+- It never says what happened, where, or what was answered: a chat message is easily passed on.
+- **Never in danger from a person.** The attacker may be family. If a call turns into that after the link was sent, the page only says that help is not confirmed. The same when "danger" was changed to something else: the attacker may have changed it.
+- "Arrived" is only ever the operator's word (**Resolved**), not the simulated ambulance's.
+- We never see whom they choose: the phone's share menu does the sending. A browser without one, or an address without https, opens WhatsApp instead.
+- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `FAMILY_TEXT` and `public/user/family.html`.
+
+**Limits:** the person must press it themselves, so it does not help someone unconscious. While they are in the chat app a phone may pause our page, and the operator may then hear that the phone is disconnected until they come back.
+
+**Change it:** who may send it and what it shows is `agent/family.js`; the button is `renderFamily` in `public/user/user.js`; the page is `public/user/family.html`.
+
+## 23. A wrong tap
+
+**What the user sees:** the last thing they pressed stays at the top of the screen as its picture, with a "change" button, until the call ends. One tap opens that question again with their old answer outlined, and the next tap puts it right. The button beside it shows every answer so far, the emergency itself included. Nothing asks "are you sure?".
+
+**What the operator hears:** one sentence, the truth first: "I am correcting what I said. The person is unconscious. Earlier it was told that the person is conscious; that is not right." If the operator never heard the old answer, only the new one is said. The desk and the crew card show the new answer with "Changed. Was: …" under it.
+
+**After help was approved** it starts with "Please listen now. After help was approved, one thing has changed", and a red box stays on the desk until the operator presses **Crew told**. The crew card shows it at the top.
+
+**Why:** a shaking hand hits the wrong picture, and a question on every tap would slow down everyone else. Those become automatic too: people press "yes" without reading ([Nielsen Norman Group](https://www.nngroup.com/articles/confirmation-dialog/)). A way back that is always there costs nothing until it is needed.
+
+**How it works:**
+
+- **Only the person changes an answer.** The AI never corrects or guesses one.
+- **A mistake and news are not the same.** Changed on this screen, the old answer was wrong. A news button pressed later ("unconscious" after "conscious") may mean that things got worse, so it is told without "that is not right".
+- **Back and forth is told once.** Both screens change at once, but the voice waits 1.2 seconds, and longer each time the same answer changes. Someone who ends where they began is not mentioned at all (`answerChanged` in `server.js`).
+- **What was heard counts, not what was sent:** the desk reports each line as it starts to play (`POST /told`).
+- **Another emergency** sets aside the facts that only fit the old one, such as the kind of accident, and brings them back if the person returns to it. The AI plans its questions again.
+- **Danger stays careful.** If danger is changed to something else, the phone stays dark and silent, and the operator is still told not to call back. They hear that the answer was changed, not that the first one was wrong: someone else may have the phone.
+- Questions wait while an answer is being changed, and the desk shows "Changing an earlier answer". The screen closes by itself after 15 seconds without a tap.
+
+**Limits:** nobody can cancel the call from the phone, not even someone who opened the app by accident. The operator decides, because a cancel button would also serve an attacker. The phone does not notice a wrong tap by itself: the person has to see it.
+
+**Change it:** the bar and the list are `public/user/my-answers.js`; the sentences are `CHANGED` in `agent/facts.js`; the waiting time is `SETTLE_MS` in `server.js`.
 
 ## How files are named
 
@@ -263,6 +337,12 @@ The questions every operator asks (floor, people, injuries, breathing and so on)
 ## 6. One-tap updates
 
 **What the user sees:** three buttons that fit the emergency, plus the location button. Each has its word under the picture. A white button with a tick means it was sent.
+
+**When someone taps the same spot again and again:** if the screen changes under the finger, the rest of those taps press nothing (`public/user/calm-taps.js`). A pause of 0.6 s, or a tap somewhere else, counts as usual. The same news pressed many times is sent and logged once.
+
+**When the operator hears many taps:** the desk plays one line at a time, the most important first: who is calling, then what can kill, then what the operator asked, then what kind it is, then other news, and "ask me anything" last (`placeOf` in `public/operator/operator-audio.js`). Urgent lines never cut each other off. An answer that was changed before its turn is not said at all; how a change is told is in [A wrong tap](#21-a-wrong-tap).
+
+On the operator's screen each tap is one line, its sentence with "From taps" under it, and the sentence being said now is green.
 
 **Why:** things get worse during a call, and the user can't interrupt by speaking. The words are there because people misread emergency pictures that stand alone ([UC Berkeley tests](https://www.ischool.berkeley.edu/sites/default/files/sproject_attachments/final_report_56_0.pdf)).
 

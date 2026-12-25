@@ -1,0 +1,206 @@
+/* The family's page, opened from a chat on any phone. The same green as the caller's screen once help is approved:
+   the colour says it first, then one large line, then the road. */
+html:has(.family) {
+  background: var(--ink);
+}
+.family {
+  --back: var(--ink);
+  --front: #fff;
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--back);
+  color: var(--front);
+  transition: background-color 700ms ease-out;
+}
+.family:is([data-step='approved'], [data-step='coming'], [data-step='near'], [data-step='arrived']) {
+  --back: var(--go);
+}
+.family[data-step='checking'] {
+  --back: var(--accident);
+  --front: var(--ink);
+}
+.family > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 18px;
+  background: var(--ink);
+  color: #fff;
+}
+.family > header p {
+  margin: 0;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accident);
+}
+.family > header b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.8;
+}
+.family main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 20px;
+  padding: 20px 22px;
+}
+.family[data-step='loading'] main {
+  visibility: hidden;
+}
+#now {
+  margin: 0;
+  text-align: right;
+}
+#now [lang='ur'] {
+  display: block;
+  font-size: clamp(32px, 10.4vw, 48px);
+  font-weight: 700;
+  line-height: 1.8;
+  text-wrap: balance;
+}
+#now em {
+  display: block;
+  font-style: normal;
+  font-size: 0.62em;
+  line-height: 1.9;
+}
+#now small {
+  display: block;
+  direction: ltr;
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+/* The road runs down the right side, where Urdu starts to be read. */
+#road {
+  --size: 44px;
+  --gap: clamp(28px, 6.5vh, 64px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  direction: rtl;
+}
+#road::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--size) / 2);
+  bottom: calc(var(--size) / 2);
+  right: calc(var(--size) / 2 - 9px);
+  width: 18px;
+  background: repeating-linear-gradient(#fff 0 12px, transparent 12px 24px) center / 3px 100% no-repeat var(--ink);
+}
+#road li:not(#van) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  height: var(--size);
+}
+.stop {
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 5px solid var(--ink);
+  background: var(--back);
+  font-size: 20px;
+}
+.stop .icon {
+  opacity: 0;
+}
+.done .stop {
+  background: #fff;
+  color: var(--go);
+}
+.done .stop .icon {
+  opacity: 1;
+  animation: confirm var(--settle) var(--soft);
+}
+#road b {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 24px;
+}
+#road b small {
+  direction: ltr;
+  font-size: 16px;
+  font-weight: 600;
+}
+#road li:not(.done, .here) b {
+  font-weight: 500;
+}
+#van {
+  position: absolute;
+  right: calc(var(--size) / 2 - 34px);
+  top: calc(var(--size) / 2 + (100% - var(--size)) * var(--at, 0) - 22px);
+  width: 68px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--stop);
+  font-size: 30px;
+  box-shadow: 0 0 0 4px var(--ink);
+  transition: top 1s linear;
+}
+.family[data-step='arrived'] #van {
+  background: var(--medical);
+  color: var(--ink);
+}
+#advice {
+  margin: 0;
+  padding: 10px 20px 14px;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ink);
+  text-align: right;
+}
+#advice [lang='ur'] {
+  display: block;
+  font-size: 23px;
+  font-weight: 700;
+}
+#advice small {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  direction: ltr;
+}
+.family > footer {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 22px 18px;
+  text-align: right;
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+@media (max-height: 720px) {
+  .family main {
+    gap: 12px;
+    padding-block: 10px;
+  }
+  #road {
+    --gap: 22px;
+  }
+}

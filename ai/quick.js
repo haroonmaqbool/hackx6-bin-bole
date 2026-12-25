@@ -10,7 +10,9 @@ const WORDS = {
   conscious: /hosh|ہوش/,
   trapped: /phans|phas[ae]|پھنس/,
   breathing: /saa?ns|سانس/,
-  location: /kaha+n|kidhar|address|کہاں|کدھر/,
+  // "Which road?" is answered by the pin. The listening service sometimes writes چھڑک for سڑک.
+  location:
+    /kaha+n|kidhar|address|کہاں|کدھر|ایڈریس|(kau?n|kis)( ?s[aie])? (sarr?ak|road|street|gali|ilaq[ae]|jaga+h?)|(کون|کس)( ?س[یاے])? (سڑک|چھڑک|روڈ|گلی|علاق[ہے]|جگہ)/,
   emergency_type: /kya hua|kya masla|کیا ہوا|کیا مسئلہ/,
 };
 // Telling the person to do something ("unko bolo saans lete rahein") is for the AI to sort out.
@@ -37,7 +39,12 @@ const ALSO = {
   conscious: ['be', 'بے', ...PERSON],
   trapped: list('koi hua hue huay کوئی ہوا ہوئے'),
   breathing: [...list('le aa theek thik sahi لے آ ٹھیک صحیح'), ...PERSON],
-  location: [...list('aag lagi hadsa hua آگ لگی حادثہ ہوا'), ...PERSON],
+  location: [
+    ...list('aag lagi hadsa hua آگ لگی حادثہ ہوا'),
+    ...list('kaun kon kis si se sa kaunsi konsi sarak sarrak road street gali ilaqa ilaqe jaga jagah khare kharay'),
+    ...list('کون کس سی سا کونسی کونسے سڑک چھڑک روڈ گلی علاقہ علاقے جگہ کھڑے کھڑا کھڑی'),
+    ...PERSON,
+  ],
   emergency_type: list('hua masla ہوا مسئلہ'),
 };
 const onlyAbout = (slot, said) =>
@@ -67,8 +74,13 @@ export function buttonsFor(question) {
   return OPEN.test(said) || WHAT_LATER.test(said) || /^(kya|کیا)(\s|$)/.test(said) ? null : 'yes_no';
 }
 
+// "Ask them how many people there are": the question is what follows. "Ask me" (مجھ سے) is how the listening
+// service sometimes writes "ask them" (ان سے).
+const ASK_THEM =
+  /^(zara |ذرا )?((un|in|us|unn|ان|اُن|اس|مجھ) (se|sey|سے) )(pooch|puch|pucho|poocho|پوچھ)\S*( (kar|ke|کر|کے))?( (bata|بتا)\S*)?( (ke|k|keh|کہ))? /;
+
 export function quickSlot(text) {
-  const said = text.toLowerCase().trim();
+  const said = text.toLowerCase().trim().replace(ASK_THEM, '');
   if (said.split(/\s+/).length > 8 || TELLING.test(said) || !ASKING.test(said)) return null;
   if (HOW_MANY_FLOORS.test(said)) return null;
   const found = Object.keys(WORDS).filter((slot) => WORDS[slot].test(said));

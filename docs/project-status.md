@@ -35,6 +35,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 
 ## Known limits
 
+- **The camera cannot tell a real scene from a picture of one.** For the demo that is useful: a printed or on-screen photo works. Before real use it needs protection against pranks.
 - **The AI is sometimes slow.** A reply to a common question starts in under a second. A question that needs the AI takes 1–3 s, and new words take the voice a few seconds more. On the free tier we saw spikes to 33 s and "model overloaded" errors. A backup model and the 8 s cutoff (then the fixed sentences) hide most of this.
 - **The gate leans towards blocking.** A harmless word that isn't on the safe list gets the AI's own words dropped, so that reply sounds plainer.
 - **Voice quota.** ElevenLabs bills per character and Uplift's free plan is 10 minutes in total. If the chosen voice fails, the operator's browser reads the line in its own voice.
@@ -43,7 +44,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 - **A loud room.** Azure may pick up other people's speech as the operator's. Use headphones, and set the sensitivity slider so the AI does not hear itself.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
 - **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
-- **One operator.** Several people can call at once, but they wait in one line for one operator, oldest first: the operator can't pick a more urgent one. Calls in progress are kept in memory; ended calls are saved to Supabase.
+- **One operator.** Several people can call at once, but there is one operator, who takes them one at a time. The line is ordered by urgency ([how](features.md#21-who-is-answered-first)) and the operator can pick anyone until a call is picked up; a call in progress can't be put on hold. Calls in progress are kept in memory; ended calls are saved to Supabase.
 - **Privacy.** The operator's speech goes to Microsoft (Azure), their words to Anthropic, camera pictures to Google and the sentences to speak to ElevenLabs. Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Ended calls are saved to Supabase: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and the operator's email. Fine for a demo with fake emergencies, not for real calls.
 
 ## Next steps

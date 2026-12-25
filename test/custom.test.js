@@ -91,6 +91,15 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'kya woh saans le rahe hain?': 'breathing',
     'کیا ہوا ہے؟': 'emergency_type',
     'وہ کس منزل پر ہیں؟': 'floor',
+    // Which road: the pin answers it. The first is what the listening service wrote in a real test.
+    'مجھ سے پوچھو کون سے چھڑک پہ کھڑے ہیں؟': 'location',
+    'ان سے پوچھو کون سی سڑک پہ کھڑے ہیں؟': 'location',
+    'کس روڈ پر ہیں؟': 'location',
+    'kaunsi sarak par hain?': 'location',
+    'kis road par hain?': 'location',
+    // "Ask them ...": the question is what follows.
+    'ان سے پوچھیں کہ وہاں کتنے لوگ ہیں؟': 'people_count',
+    'un se poocho koi zakhmi hai?': 'injured',
   };
   for (const [said, slot] of Object.entries(quick)) assert.equal(quickSlot(said), slot, said);
   // A keyword inside another question is a different question: these go to the AI.
@@ -128,6 +137,11 @@ test('the usual questions are recognised without the AI, and nothing else is', (
     'kitne zakhmi hain?',
     'kaun zakhmi hai?',
     'kya khoon ruk gaya hai?',
+    'سڑک پر کتنی گاڑیاں ہیں؟',
+    'کیا سڑک بند ہے؟',
+    'حملہ آور کس سڑک پر گیا؟',
+    'ان سے پوچھو گاڑی کا رنگ کیا ہے؟',
+    'ان سے پوچھو دروازہ بند کریں',
   ])
     assert.equal(quickSlot(said), null, said);
 });

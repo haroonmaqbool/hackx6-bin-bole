@@ -56,13 +56,13 @@ test('the same question asked again keeps its buttons, and the operator hears it
   assert.equal(agent.canReply(state, 0, 'rang?', 'کالا'), false); // a button from another set
   assert.ok(agent.reply(state, 0, { tapped: true })[0].includes('سرخ'));
 
-  state.message = { lines: ['q؟'], read: false, answers: 'yes_no', options: [], from: 'ai' };
-  agent.passOn(state, 'q؟', { answers: 'yes_no' }); // the operator asks what the AI had asked by itself
+  agent.passOn(state, 'q؟', { answers: 'yes_no' });
+  agent.passOn(state, 'q؟', { answers: 'yes_no' });
   assert.deepEqual(agent.reply(state, null), [LINES.noAnswer]);
 });
 
 test('a question that ran out of time is asked once more when the caller is back; "don\'t know" is not', () => {
-  const state = callWith({ ...medical }); // asks medical_kind, then patient
+  const state = callWith({ ...medical }, 'ringing'); // asks medical_kind, then patient
   agent.nextQuestion(state);
   agent.skip(state, true);
   agent.skip(state); // tapped
@@ -79,16 +79,16 @@ test('a photo without a marked place never claims that one was shown', () => {
 });
 
 test('the open camera is covered only by what the operator asked', () => {
-  const state = callWith({ ...medical });
+  const state = callWith({ ...medical }, 'ringing');
   agent.nextQuestion(state);
   assert.ok(!agent.heldBack(state));
   state.aiming = true;
-  assert.ok(agent.heldBack(state)); // the AI's own list
+  assert.ok(agent.heldBack(state)); // the set pictures
   agent.askUser(state, 'people_count');
   assert.equal(state.pending, 'people_count'); // not behind the one held back
   assert.ok(!agent.heldBack(state));
-  state.message = { lines: ['q؟'], read: false, answers: 'yes_no', from: 'ai' };
-  assert.ok(agent.heldBack(state));
+  state.message = { lines: ['q؟'], read: false, answers: 'yes_no' };
+  assert.ok(!agent.heldBack(state)); // a question in words is always the operator's
 });
 
 test('a place the camera marked by itself is told as a guess, a tapped one as theirs', () => {
@@ -134,6 +134,22 @@ function desk() {
 }
 const line = (audio, extra) => ({ text: audio, audio, ...extra });
 
+test('urgent news is spoken faster, and ordinary news hurries only when much is waiting', () => {
+  const { speaker } = desk();
+  const pace = () => speaker.playing.playbackRate;
+  speaker.say(line('fact'));
+  assert.equal(pace(), 1);
+  speaker.say(line('danger', { urgent: true }));
+  const urgent = pace();
+  assert.ok(urgent > 1.05 && urgent < 1.2); // faster than that blurs
+  for (const name of ['b', 'c', 'd', 'e']) speaker.say(line(name));
+  assert.equal(pace(), urgent);
+  speaker.playing.onended();
+  assert.ok(pace() > 1 && pace() < urgent);
+  for (let i = 0; i < 4; i++) speaker.playing.onended();
+  assert.equal(pace(), 1);
+});
+
 test('a noise only pauses the voice; real words end that line and the next is still heard', () => {
   const { speaker, played } = desk();
   speaker.say(line('a'));
@@ -148,8 +164,8 @@ test('a noise only pauses the voice; real words end that line and the next is st
 
 test('what urgent news cut off is heard after it, unless it is no longer true', () => {
   const { speaker, played } = desk();
-  speaker.stillTrue = ({ facts }) => facts.breathing !== 'yes';
   speaker.say(line('breathing well', { facts: { breathing: 'yes' } }));
+  speaker.stillTrue = ({ facts }) => facts.breathing !== 'yes'; // corrected while it is being said
   speaker.say(line('floor 2', { facts: { floor: '2' } }));
   speaker.say(line('not breathing', { urgent: true, facts: { breathing: 'no' } }));
   speaker.playing.onended();
@@ -163,4 +179,73 @@ test("the AI's own voice from the speaker is known; a real question is not taken
   const { isEcho } = desk();
   assert.ok(isEcho('یار یہ احسان معذرت آواز صاف نہیں آئی یار', LINES.repeat));
   assert.ok(!isEcho('کیا وہاں کوئی زخمی ہے؟', LINES.repeat));
+});
+
+test('urgent news waits for the greeting and for other urgent news, and comes before the rest', () => {
+  const { speaker, played } = desk();
+  speaker.say(line('greeting', { first: true }));
+  speaker.say(line('emergency', { first: true }));
+  speaker.say(line('place'));
+  speaker.say(line('unconscious', { urgent: true }));
+  speaker.say(line('not breathing', { urgent: true }));
+  speaker.say(line('bleeding', { urgent: true }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['greeting', 'emergency', 'unconscious', 'not breathing', 'bleeding', 'place']);
+});
+
+test('what the operator asked is answered before news still waiting', () => {
+  const { speaker, played } = desk();
+  for (const news of ['floor 2', 'three people', 'trapped']) speaker.say(line(news));
+  speaker.say(line('answer', { reply: true }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['floor 2', 'answer', 'three people', 'trapped']);
+});
+
+test('an answer that was corrected before its turn is never said, and the rest of its line is asked for again', () => {
+  const { speaker, played } = desk();
+  const facts = { injured: 'yes', floor: '2' };
+  const outdated = [];
+  speaker.stillTrue = (old) => Object.entries(old.facts ?? {}).every(([slot, value]) => facts[slot] === value);
+  speaker.onOutdated = ({ id }) => outdated.push(id);
+  speaker.say(line('greeting', { first: true }));
+  speaker.say(line('nobody injured', { id: 1, facts: { injured: 'no' } }));
+  speaker.say(line('nobody injured, floor 2', { id: 2, facts: { injured: 'no', floor: '2' } }));
+  speaker.say(line('someone injured', { id: 3, facts: { injured: 'yes' } }));
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(played, ['greeting', 'someone injured']);
+  assert.deepEqual(outdated, [1, 2]);
+});
+
+test('a correction is heard to its end, also when the operator speaks over it', () => {
+  const { speaker, played } = desk();
+  speaker.say(line('correction', { reply: true, corrects: true }));
+  speaker.say(line('news'));
+  speaker.hold();
+  speaker.interrupted();
+  assert.deepEqual(played, ['correction', 'correction']); // it goes on where it was
+  speaker.playing.onended();
+  assert.deepEqual(played, ['correction', 'correction', 'news']);
+});
+
+test('every fact in a flowing sentence of the opening is known to be in it', () => {
+  const state = callWith({ ...medical, medical_kind: 'collapse', conscious: 'no' });
+  const [, first] = agent.situationParts(state);
+  assert.deepEqual(agent.factsIn(state, first).sort(), ['conscious', 'emergency_type', 'medical_kind']);
+});
+
+test('what the person taps during the opening is told by what matters, before the operator is given the turn', () => {
+  const { speaker, played } = desk();
+  const spoken = [];
+  speaker.onLine = (now) => spoken.push(now?.text ?? null);
+  speaker.say(line('who is calling', { first: true }));
+  speaker.say(line('danger', { first: true }));
+  speaker.say(line('location'));
+  speaker.say(line('ask me', { last: true }));
+  speaker.say(line('injured', { facts: { injured: 'yes' } }));
+  speaker.say(line('robbery', { facts: { danger_kind: 'robbery' } }));
+  speaker.say(line('bleeding', { urgent: true, facts: { bleeding: 'yes' } }));
+  const order = ['who is calling', 'danger', 'bleeding', 'robbery', 'location', 'injured', 'ask me'];
+  while (speaker.playing) speaker.playing.onended();
+  assert.deepEqual(spoken, [...order, null]);
+  assert.ok(played.length >= order.length);
 });

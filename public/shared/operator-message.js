@@ -27,9 +27,10 @@ function answerButtons({ answers, options }) {
 }
 
 let messageShown = '';
-function showMessage(message) {
+// onAnswer(value, label): where the answer goes, when it is not a new one. chosen: the answer they gave before.
+function showMessage(message, { onAnswer, chosen } = {}) {
   const unread = message && !message.read ? message : null;
-  const key = unread ? JSON.stringify([unread.lines, unread.icons, unread.answers, unread.options]) : '';
+  const key = unread ? JSON.stringify([unread.lines, unread.icons, unread.answers, unread.options, !!onAnswer]) : '';
   if (key === messageShown) return false;
   messageShown = key;
   messageScreen.hidden = !unread;
@@ -63,17 +64,20 @@ function showMessage(message) {
   box.classList.toggle('many', unread.options?.length > 4);
   if (!answers) {
     box.classList.add('one');
-    const tick = { className: 'yes', html: icon('check'), onClick: () => deliver('/read', { lines }) };
+    const seen = onAnswer ?? (() => deliver('/read', { lines }));
+    const tick = { className: 'yes', html: icon('check'), onClick: () => seen() };
     add(tick);
     box.lastChild.ariaLabel = 'I have seen this';
     return true;
   }
   const question = lines.at(-1); // sent along, so the answer can only count for the question they saw
+  const send = onAnswer ?? ((value, label) => deliver('/reply', { value, question, label }));
   for (const { value, className, html } of answerButtons(unread)) {
     const label = unread.options?.[value]?.label; // and only for the button they saw
-    add({ className, html, onClick: () => deliver('/reply', { value, question, label }) });
+    add({ className, html, onClick: () => send(value, label) });
+    if (onAnswer && value === chosen) box.lastChild.classList.add('chosen');
   }
   const dontKnow = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
-  add({ className: 'unsure', html: dontKnow, onClick: () => deliver('/reply', { value: null, question }) });
+  add({ className: 'unsure', html: dontKnow, onClick: () => send(null) });
   return true;
 }

@@ -1,7 +1,7 @@
 // How it is said. The same words in the same tone every time sound like a machine, and nobody hurries for one.
 // - After news that can kill, one plea that fits it, once, and not when help is already approved.
 // - Said again, a line comes in other words.
-// - The voice is told which sentences are urgent and which are gentle (moodOf, used by ai/voice.js).
+// - The voice is told how each sentence feels, so it rises and falls like a person's (moodOf, used by ai/voice.js).
 // It never adds a fact, and never says how the person feels: nobody tapped that. Every sentence is fixed here.
 import { FACT, LINES, SAY, URGENT, isUrgent } from './facts.js';
 
@@ -47,10 +47,26 @@ const URGENT_FACTS = Object.entries(FACT).flatMap(([slot, values]) =>
     .filter((value) => isUrgent(slot, value))
     .map((value) => values[value]),
 );
+// Good news is told with relief.
+const GOOD = [FACT.breathing.yes, FACT.conscious.yes, FACT.safe_place.yes, FACT.attacker_near.no];
 const MOODS = new Map([
-  ...[URGENT, ...URGENT_FACTS, ...Object.values(PLEAS).flatMap(Object.values)].map((line) => [line, 'urgent']),
-  ...[LINES.plea, LINES.quiet, LINES.phoneLost, LINES.doNotCall, SAY.real].map((line) => [line, 'worried']),
+  ...[...GOOD, LINES.touching, LINES.phoneBack].map((line) => [line, 'relieved']),
+  ...[URGENT, ...URGENT_FACTS].map((line) => [line, 'urgent']),
+  ...Object.values(PLEAS)
+    .flatMap(Object.values)
+    .map((line) => [line, 'pleading']),
+  ...[LINES.intro, LINES.plea, LINES.quiet, LINES.phoneLost, LINES.doNotCall, SAY.real].map((line) => [
+    line,
+    'worried',
+  ]),
   ...[...WAYS.flat(), SAY.grateful, SAY.cannot_speak, SAY.holding, LINES.repeat].map((line) => [line, 'warm']),
 ]);
-// The feeling of one of the lines above, or null for a plain one.
-export const moodOf = (line) => MOODS.get(line) ?? null;
+// Urgent news is never on one height: "listen now" is high, the fact after it low and firm, the plea highest.
+// A fact said without "listen now" before it keeps the urgent tone, or it would sound like small news.
+export const urgentNews = () => URGENT_FACTS.map((fact) => `${URGENT} ${fact}`);
+// The feeling of one of the lines above, or null for a plain one. Most facts are plain: they must be clear first.
+// reply: everything that is said with it.
+export function moodOf(line, reply = line) {
+  if (reply !== line && reply.startsWith(URGENT) && URGENT_FACTS.includes(line)) return 'firm';
+  return MOODS.get(line) ?? null;
+}

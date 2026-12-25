@@ -35,6 +35,7 @@ let pin = null; // where the user is, as far as this phone knows: { lat, lng, ac
 let editing = false; // correcting the pin during a call
 let watch; // the running GPS search
 let alarmEars; // a promise of how to stop listening for an alarm, or undefined
+let fixing = null; // the answer being changed: a slot, the number of an answer, 'message', or 'all' to choose which
 
 const caption = (urdu) => `<small lang="ur">${urdu}</small>`;
 const inCall = () => call.status !== 'idle';
@@ -166,6 +167,85 @@ function tap(slot, value) {
   deliver('/tap', { slot, value }, { key: `answer ${slot}` });
 }
 
+// --- Putting a wrong tap right ----------------------------------------------
+
+const FIX_IDLE_MS = 15000; // opened by accident, or forgotten: the call comes back by itself
+let fixIdle;
+function fix(what) {
+  const was = fixing;
+  fixing = what;
+  clearTimeout(fixIdle);
+  if (what !== null) fixIdle = setTimeout(() => fix(null), FIX_IDLE_MS);
+  shownQuestion = shownFix = undefined;
+  renderQuestions();
+  if ((was === null) !== (what === null)) checkIn(); // the server holds the time of the open question
+}
+addEventListener('pointerdown', () => fixing !== null && fixIdleAgain(), true);
+function fixIdleAgain() {
+  clearTimeout(fixIdle);
+  fixIdle = setTimeout(() => fix(null), FIX_IDLE_MS);
+}
+
+const mine = makeMyAnswers({ onChange: (key) => fix(key), onAll: () => fix('all'), onBack: () => fix(null) });
+
+// Sends the changed answer, unless it is the one they had, and returns to the call.
+function sendFix(changed, path, body, key) {
+  if (changed) {
+    buzz(80);
+    deliver(path, body, { key });
+  }
+  fix(null);
+}
+
+let shownFix; // drawn already: an update from the server must not draw it again under the finger
+function renderFix() {
+  const words = fixing === 'message' ? call.message : call.answers[fixing];
+  const key = fixing === 'all' ? JSON.stringify([call.facts, call.answers, call.skipped]) : String(fixing);
+  if (key === shownFix) return;
+  shownFix = key;
+  const overlay = $('overlay');
+  overlay.classList.add('changing');
+  if (fixing === 'all') {
+    showMessage(null);
+    return mine.drawAll(overlay, call);
+  }
+  if (!words) {
+    showMessage(null);
+    const slot = fixing;
+    const chosen = call.facts[slot];
+    const isKind = slot === 'emergency_type';
+    return showQuestion(overlay, slot, isKind ? Object.keys(KINDS) : questions[slot], {
+      chosen,
+      onAnswer: (value) => sendFix(value !== chosen, '/tap', { slot, value, fixed: true }, `answer ${slot}`),
+      onSkip: isKind
+        ? undefined
+        : () => sendFix(chosen !== undefined, '/tap', { slot, value: null, fixed: true }, `answer ${slot}`),
+    });
+  }
+  overlay.style.display = 'none';
+  if (fixing === 'message') {
+    const { lines, icons, answers, options } = words;
+    const question = lines.at(-1);
+    return showMessage(
+      { lines, icons, answers, options },
+      {
+        onAnswer: (value, label) =>
+          sendFix(!!answers && value !== null, '/reply', { value, question, label }, `answer ${question}`),
+      },
+    );
+  }
+  const change = fixing;
+  const { question, value: chosen, buttons } = words;
+  showMessage(
+    { lines: [question], ...buttons },
+    {
+      chosen,
+      onAnswer: (value, label) =>
+        sendFix(value !== chosen, '/reply', { change, value, question, label }, `answer ${question}`),
+    },
+  );
+}
+
 const sight = makeSight();
 const camera = makeCamera({
   // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
@@ -196,7 +276,10 @@ $('confirmPin').onclick = confirmPin;
 $('fixPin').onclick = editPin;
 $('updates').onclick = (event) => {
   const slot = event.target.closest('button')?.dataset.slot;
-  if (slot) tap(slot, UPDATES[slot].value);
+  if (!slot) return;
+  // Already sent: the phone answers the finger, but the same news is not sent again.
+  if (call.facts[slot] === UPDATES[slot].value) buzz(80);
+  else tap(slot, UPDATES[slot].value);
 };
 
 // --- The call, as the server sees it ---------------------------------------
@@ -284,20 +367,51 @@ function sayGoodbye(lastCall) {
 }
 $('again').onclick = () => show('pick');
 
-// The way into the camera, showing the photo already sent.
+// The way into the camera. In a row of its own, in the same place for the whole call: it is not one more piece of news.
+// Which calls have it is decided in one place, mayPhotograph in agent/call.js.
 function renderCamera() {
   const { photo } = call;
   if (!call.camera) camera.close();
   else sight.load(); // only in a call that may use the camera, and never before help is called
   $('openCamera').hidden = !call.camera;
   $('openCamera').className = photo ? 'sent' : '';
-  put($('openCamera'), icon(photo ? 'check' : 'camera') + caption('تصویر'));
-  $('openCamera').style.backgroundImage = photo ? `url(/photo/${photo.id}.jpg)` : '';
+  // Sent: the photo itself, a tick, and that another one may follow.
+  const shown = photo ? `<img src="/photo/${photo.id}.jpg" alt="">${icon('check')}` : icon('camera');
+  put($('openCamera'), shown + caption(photo ? 'ایک اور تصویر بھیجیں' : 'تصویر بھیجیں'));
 }
+
+// Someone who can't speak can't phone home either. Once help is approved, their phone's own share menu sends the family
+// a link that shows how far help is (agent/family.js decides when). We never see whom they choose.
+// ponytail: the first line keeps a demo from frightening a real family. Take it out only with real dispatch.
+const FAMILY_TEXT = `ڈیمو ہے، اصل ایمرجنسی نہیں (Demo, not a real emergency)
+میں نے مدد مانگی ہے اور مدد منظور ہو گئی ہے۔ ابھی فون پر بات ممکن نہیں۔ مدد کہاں تک پہنچی، یہاں دیکھیں:`;
+function renderFamily({ family }) {
+  const button = $('tellFamily');
+  button.hidden = !family;
+  if (!family) return;
+  button.classList.toggle('opened', family.opened);
+  button.setAttribute('aria-label', family.opened ? 'your family opened the message, send again' : 'tell my family');
+  const words = family.opened ? 'پیغام کھل گیا ہے' : 'گھر والوں کو بتائیں';
+  const seen = family.opened ? `<span class="told">${icon('check')}</span>` : '';
+  put(button, `<span class="picture">${drawPicture('family')}${seen}</span><span lang="ur">${words}</span>`);
+}
+$('tellFamily').onclick = async () => {
+  if (!call.family) return;
+  buzz(80);
+  const url = new URL(call.family.link, location.origin).href;
+  try {
+    await navigator.share({ text: FAMILY_TEXT, url });
+  } catch (e) {
+    if (e.name === 'AbortError') return; // they closed the menu: nothing was sent, and the button is still there
+    // No share menu here, such as on an address without https: WhatsApp is opened instead.
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${FAMILY_TEXT}\n${url}`)}`);
+  }
+};
 
 function renderCall() {
   const kind = call.facts.emergency_type;
-  silentMode.set(needsSilence(kind));
+  silentMode.set(call.silent); // a danger call stays dark, also when the emergency is changed
+  if (call.silent) stopListening();
   if (!editing && $('live').hidden) show('live');
   $('live').dataset.kind = $('overlay').dataset.kind = kind;
   $('live').className = call.status;
@@ -323,6 +437,7 @@ function renderCall() {
   renderEta(call);
   renderUpdates(kind);
   renderCamera();
+  renderFamily(call);
   $('fixPin').className = call.location?.confirmed ? '' : 'wait'; // glows until the place is confirmed
   // Last, because the text above decides how much room the map has.
   liveMap.show(call.location, { follow: !call.help });
@@ -337,9 +452,11 @@ function renderIdle(lastCall) {
     stopListening();
     pin = null;
     editing = false;
+    fixing = null;
+    clearTimeout(fixIdle);
     pinMap.show(null);
     // After a danger call the screen stays dark: the person may still be hiding. Picking another emergency lights it.
-    if (needsSilence(lastCall.facts.emergency_type)) show('pick');
+    if (lastCall.silent) show('pick');
     else {
       silentMode.set(false);
       sayGoodbye(lastCall);
@@ -350,12 +467,12 @@ function renderIdle(lastCall) {
   liveMap.drive(null);
 }
 
-function ask(slot) {
+function ask(slot, again) {
   showQuestion($('overlay'), slot, questions[slot], {
     onAnswer: (value) => tap(slot, value),
     onSkip: () => deliver('/skip', { slot }, { key: `answer ${slot}` }),
   });
-  buzz([120, 90, 120]); // enough to notice, not enough to startle
+  if (!again) buzz([120, 90, 120]); // enough to notice, not enough to startle
 }
 
 function render(state) {
@@ -367,15 +484,21 @@ function render(state) {
   renderQuestions();
 }
 
-// While the user points the camera, only what the operator asked may cover it. The AI's own questions wait.
+// While the user points the camera, only what the operator asked may cover it. The set pictures wait.
+// While they change an answer, everything else waits behind it.
+let askedFor; // the question that was on the screen before they went to change an answer
 function renderQuestions() {
   const aiming = camera.isOpen();
-  if (showMessage(aiming && call.message?.from === 'ai' ? null : call.message)) buzz([120, 90, 120]);
+  mine.render(call, { shown: inCall() && !aiming && !editing, changing: fixing !== null });
+  if (fixing !== null) return renderFix();
+  $('overlay').classList.remove('changing');
+  if (showMessage(call.message)) buzz([120, 90, 120]);
   const pending = aiming && !call.asks?.includes(call.pending) ? null : call.pending;
   if (pending === shownQuestion) return;
   shownQuestion = pending;
-  if (shownQuestion) ask(shownQuestion);
+  if (pending) ask(pending, pending === askedFor);
   else $('overlay').style.display = 'none';
+  askedFor = pending;
 }
 
 // --- Still here ------------------------------------------------------------
@@ -408,7 +531,7 @@ async function checkIn() {
     const response = await fetch('/here', {
       method: 'POST',
       headers: asPhone(),
-      body: JSON.stringify({ hidden: document.hidden, camera: camera.isOpen() }),
+      body: JSON.stringify({ hidden: document.hidden, camera: camera.isOpen(), changing: fixing !== null }),
       signal: AbortSignal.timeout?.(6000),
     });
     if (!response.ok) throw new Error('no answer');

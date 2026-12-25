@@ -23,6 +23,8 @@ import {
   situation,
   setLocation,
   skip,
+  suggestions,
+  takeSuggestion,
   tap,
   wantsPlan,
 } from '../agent/index.js';
@@ -99,8 +101,10 @@ test('questions come one at a time and are never lost', () => {
   assert.equal(s.pending, 'people_count');
   // "Don't know" to the operator's question is reported.
   assert.deepEqual(skip(s), [LINES.noAnswer]);
-  assert.equal(s.pending, 'bleeding');
-  // The app's own question, answered mid-call: news, and urgent if life-threatening.
+  // After the pickup the operator leads: what is still open is theirs to ask, first among the suggestions.
+  assert.equal(s.pending, null);
+  assert.equal(suggestions(s)[0].slot, 'bleeding');
+  // Tapped by the person without being asked: news, and urgent if life-threatening.
   const b = tap(s, 'bleeding', 'yes');
   assert.ok(b.urgent && b.say.length === 2);
   assert.equal(s.pending, null);
@@ -113,6 +117,8 @@ test('questions come one at a time and are never lost', () => {
   assert.equal(skip(start('fire')).length, 0);
   // Danger: what kind, then whether that person is near. Tapping is silent, and the call never waits for it.
   const danger = start('violence');
+  danger.status = 'ringing';
+  nextQuestion(danger);
   assert.equal(danger.pending, 'danger_kind');
   tap(danger, 'danger_kind', 'harassment');
   assert.equal(danger.pending, 'attacker_near');
@@ -234,75 +240,66 @@ test('questions fit the emergency, and the AI can only choose from the fixed one
     FACT.danger_kind.robbery,
   );
 
-  // The AI's plan: unknown names, other emergencies' questions and repeats are dropped, and two is the most.
-  planQuestions(danger, ['weapon', 'fire_kind', 'nonsense', 'weapon', 'safe_place', 'injured', 'floor']);
-  assert.deepEqual(danger.plan, ['weapon', 'safe_place']);
-  assert.equal(danger.pending, 'weapon');
+  // The AI's ideas: unknown names, other emergencies' questions, repeats and what is known are not suggested.
+  planQuestions(danger, ['weapon', 'fire_kind', 'nonsense', 'weapon', 'safe_place', 'attacker_near']);
+  assert.deepEqual(
+    suggestions(danger).map(({ slot }) => slot),
+    ['weapon', 'safe_place'],
+  );
   planQuestions(danger, 'not a list');
-  assert.deepEqual(danger.plan, []);
+  assert.deepEqual(suggestions(danger), []);
 });
 
-test("the AI's own questions: asked once, told with the question, and never in the way of the operator", () => {
+const robbers = { question: 'کتنے ڈاکو ہیں', icons: ['thief'], answers: 'number', options: [] };
+const whichWay = {
+  question: 'وہ کس طرف گئے؟',
+  icons: ['street'],
+  answers: 'choice',
+  options: [
+    { icon: 'left', label: 'بائیں' },
+    { icon: 'right', label: 'دائیں' },
+  ],
+};
+
+test('the operator leads: what the AI would ask reaches the phone only when they press it', () => {
   const s = callWith({ emergency_type: 'violence', danger_kind: 'robbery', attacker_near: 'yes' });
-  s.status = 'active';
   nextQuestion(s);
-  assert.equal(wantsPlan(s), true); // the screen is free and something is known
-  const own = [
-    { question: 'کتنے ڈاکو ہیں', icons: ['thief'], answers: 'number', options: [] },
-    { question: 'وہ بھاگ جائیں۔ دروازہ بند کریں', icons: [], answers: 'yes_no', options: [] }, // advice: dropped
-    {
-      question: 'وہ کس طرف گئے؟',
-      icons: ['street'],
-      answers: 'choice',
-      options: [
-        { icon: 'left', label: 'بائیں' },
-        { icon: 'right', label: 'دائیں' },
-      ],
-    },
-  ];
-  planQuestions(s, ['weapon'], own);
-  assert.equal(s.pending, 'weapon'); // the ready picture first
-  assert.equal(s.message, null);
-  tap(s, 'weapon', 'gun');
-  assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']); // then the AI's own, one at a time
-  assert.equal(s.own.length, 1);
+  assert.equal(wantsPlan(s), true); // something is known, and nobody waits for an answer
+  const advice = { question: 'وہ بھاگ جائیں۔ دروازہ بند کریں', icons: [], answers: 'yes_no', options: [] };
+  planQuestions(s, ['weapon'], [robbers, advice, whichWay]);
+  assert.deepEqual([s.pending, s.message], [null, null]); // the phone stays quiet
+  assert.deepEqual(
+    suggestions(s).map(({ question }) => question),
+    ['کیا اس شخص کے پاس ہتھیار ہے؟', 'کتنے ڈاکو ہیں؟', 'وہ کس طرف گئے؟'],
+  );
 
-  // The operator's question takes the screen and nobody hears "not answered". What the AI meant to ask is
-  // dropped, since one of its questions may be this very one: it plans again once this is answered.
-  passOn(s, 'گاڑی کا رنگ کیا ہے؟', {
-    answers: 'choice',
-    options: [
-      { icon: '🔴', label: 'سرخ' },
-      { icon: '⚪', label: 'سفید' },
-    ],
-  });
-  assert.deepEqual(s.message.lines, ['گاڑی کا رنگ کیا ہے؟']);
-  assert.equal(s.message.replaced, undefined);
-  assert.deepEqual([s.own, s.asked, wantsPlan(s)], [[], [], false]);
-  assert.deepEqual(reply(s, 0), ['ان کا جواب ہے: سرخ۔']);
-  assert.equal(wantsPlan(s), true);
-  planQuestions(s, [], own);
+  // A ready question: the person sees its pictures, and the operator hears its fixed sentence.
+  assert.equal(takeSuggestion(s, { slot: 'weapon' }), 'کیا اس شخص کے پاس ہتھیار ہے؟');
+  assert.equal(s.pending, 'weapon');
+  assert.throws(() => takeSuggestion(s, { slot: 'weapon' })); // a second press asks nothing
+  assert.deepEqual(tap(s, 'weapon', 'gun').say, [FACT.weapon.gun]);
+  assert.equal(s.pending, null);
+
+  // One of the AI's own: from the press on it is the operator's question, so they hear it when no answer comes.
+  takeSuggestion(s, { question: 'کتنے ڈاکو ہیں؟' });
   assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);
+  assert.equal(wantsPlan(s), false); // they wait for the answer
+  assert.deepEqual(
+    suggestions(s).map(({ question }) => question),
+    ['وہ کس طرف گئے؟'], // the others stay
+  );
+  assert.deepEqual(reply(s, 1), ['انہوں نے بتایا، دو۔']);
+  takeSuggestion(s, { question: 'وہ کس طرف گئے؟' });
+  assert.deepEqual(reply(s, null), [LINES.noAnswer]);
 
-  // An instruction only puts the AI's question aside until it is read.
-  passOn(s, 'دروازہ بند رکھیں');
-  assert.deepEqual([s.message.lines, s.message.answers], [['دروازہ بند رکھیں'], undefined]);
-  readMessage(s);
-  assert.deepEqual(s.message.lines, ['کتنے ڈاکو ہیں؟']);
-
-  // Its answer is news, told with the question exactly as the person saw it.
-  assert.deepEqual(reply(s, 1), ['میں نے پوچھا: کتنے ڈاکو ہیں؟ جواب ملا: دو۔']);
-  assert.deepEqual(s.message.lines, ['وہ کس طرف گئے؟']);
-  assert.deepEqual(reply(s, null), []); // "don't know" to a question nobody is waiting on: nothing to say
-  assert.equal(s.message.read, true);
-
-  // Asked again in other words, the operator gets the answer, not a second screen.
-  const again = composeReply(s, { talk: '', facts: [], ask: [], slot: 'other', recall: [1, 9] });
-  assert.equal(again.say, 'میں نے پوچھا: گاڑی کا رنگ کیا ہے؟ جواب ملا: سرخ۔');
-  // A new plan never repeats what was asked or answered.
-  planQuestions(s, [], [own[0], own[2], { question: 'کیا کوئی زخمی ہوا؟', icons: [], answers: 'yes_no', options: [] }]);
-  assert.deepEqual(s.message.lines, ['کیا کوئی زخمی ہوا؟']);
-  assert.equal(s.own.length, 0);
+  // Never suggested again once asked, and the operator's own question makes the old ideas out of date.
+  planQuestions(s, [], [robbers, whichWay, { ...robbers, question: 'کیا کوئی زخمی ہوا؟', answers: 'yes_no' }]);
+  assert.deepEqual(
+    suggestions(s).map(({ question }) => question),
+    ['کیا کوئی زخمی ہوا؟'],
+  );
+  passOn(s, 'گاڑی کا رنگ کیا ہے؟', { answers: 'yes_no' });
+  assert.deepEqual(suggestions(s), []);
 
   // Two things asked in one breath both reach the phone, in one sentence to the operator.
   const both = composeReply(s, { talk: '', facts: [], ask: ['people_count', 'injured'], slot: 'people_count' });
@@ -310,33 +307,43 @@ test("the AI's own questions: asked once, told with the question, and never in t
   assert.ok(both.say.endsWith('وہاں کتنے لوگ ہیں اور کیا کوئی زخمی ہے۔'), both.say);
 });
 
-test('what was answered while the phone rang is told when the operator picks up, and a fire asks nothing extra', () => {
-  const first = { patient: 'other', conscious: 'yes', breathing: 'yes', bleeding: 'no' };
-  const s = callWith({ emergency_type: 'medical', medical_kind: 'poison', ...first }, 'ringing');
-  planQuestions(
-    s,
-    [],
-    [
-      {
-        question: 'کیا چیز نگلی؟',
-        icons: ['poison'],
-        answers: 'choice',
-        options: [
-          { icon: 'pills', label: 'دوا' },
-          { icon: 'bleach', label: 'کیمیکل' },
-        ],
-      },
-    ],
-  );
-  assert.deepEqual(reply(s, 0), []); // nobody is on the line yet
-  assert.ok(situation(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
-  assert.ok(intro(s).includes('میں نے پوچھا: کیا چیز نگلی؟ جواب ملا: دوا۔'));
+test('an idea that rests on a corrected answer is not suggested', () => {
+  const s = callWith({ emergency_type: 'medical', medical_kind: 'seizure', patient: 'other' });
+  const knew = { ...s.facts };
+  const own = [{ question: 'کیا دورہ ابھی جاری ہے؟', icons: [], answers: 'yes_no', options: [] }];
+  tap(s, 'bleeding', 'no'); // more is known: the idea still fits
+  planQuestions(s, [], own, knew);
+  assert.ok(suggestions(s).some(({ question }) => question === own[0].question));
+  tap(s, 'medical_kind', 'burn');
+  assert.ok(!suggestions(s).some(({ question }) => question === own[0].question));
+  assert.equal(wantsPlan(s), true); // so it thinks again
+});
 
-  const burning = callWith(fire);
-  burning.status = 'ringing';
-  planQuestions(burning, [], [{ question: 'کیا دھواں کمرے میں ہے؟', icons: [], answers: 'yes_no', options: [] }]);
-  assert.equal(burning.message, null); // getting out comes first
-  assert.equal(wantsPlan(burning), false);
-  tap(burning, 'trapped', 'yes');
-  assert.deepEqual(burning.message.lines, ['کیا دھواں کمرے میں ہے؟']); // stuck inside: now it helps
+test('on pickup the question under the finger stays, and nothing follows it by itself', () => {
+  const s = callWith({ emergency_type: 'medical', medical_kind: 'collapse', conscious: 'no' }, 'ringing');
+  nextQuestion(s);
+  assert.equal(s.pending, 'patient');
+  assert.deepEqual(suggestions(s), []); // nobody to suggest it to yet
+  s.status = 'active';
+  nextQuestion(s);
+  assert.equal(s.pending, 'patient');
+  tap(s, 'patient', 'other');
+  assert.equal(s.pending, null);
+  assert.deepEqual(
+    suggestions(s).map(({ slot }) => slot),
+    ['breathing', 'bleeding'], // still not known, so one press away
+  );
+});
+
+test('answers to several questions are not told in the same words each time', () => {
+  const s = callWith({ emergency_type: 'violence' });
+  const tell = (question, value) => {
+    s.message = { lines: [question], answers: 'yes_no', read: true, expired: true };
+    return reply(s, value)[0]; // it came late, so it is told with its question
+  };
+  assert.equal(
+    tell('کیا گھر میں بچے موجود ہیں؟', 'no'),
+    'میں نے ان سے پوچھا، کیا گھر میں بچے موجود ہیں؟ انہوں نے بتایا، جی نہیں۔',
+  );
+  assert.equal(tell('کیا دروازہ بند ہے؟', 'yes'), 'میں نے یہ بھی پوچھا، کیا دروازہ بند ہے؟ انہوں نے بتایا، جی ہاں۔');
 });

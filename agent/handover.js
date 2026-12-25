@@ -2,7 +2,7 @@
 // and what nobody asked. Built by code from the taps, so it holds nothing the AI said;
 // what the phone only guesses is a warning, marked as not confirmed.
 import { fits, isUrgent } from './facts.js';
-import { factsThatMatter } from './call.js';
+import { factsThatMatter, staysSilent, valueOf } from './call.js';
 
 const KINDS = {
   fire: 'Fire',
@@ -83,19 +83,33 @@ const SEEMS = {
   vehicle: 'a crashed vehicle',
 };
 
+// A slot or the number of an answer on a screen of words, and a value of it, as the crew reads them.
+const nameOf = (state, key) =>
+  key === 'emergency_type' ? 'Emergency' : (FACTS[key]?.label ?? state.answers[key]?.question);
+const inWords = (key, value) =>
+  value == null ? "they don't know" : ((key === 'emergency_type' ? KINDS : FACTS[key]?.words)?.[value] ?? value);
+
 export function handover(state, now) {
   const kind = state.facts.emergency_type;
+  const wasSaid = (key) => state.changed[key] && { was: inWords(key, state.changed[key].was) }; // the crew may have read it
   const slots = Object.keys(FACTS).filter((slot) => fits(slot, kind)); // a fire has no attacker to ask about
   const known = (slot) => Object.hasOwn(state.facts, slot);
   const confirmed = slots
     .filter(known)
     .map((slot) => {
       const value = state.facts[slot];
-      return { label: FACTS[slot].label, value: FACTS[slot].words[value] ?? value, urgent: isUrgent(slot, value) };
+      return { label: FACTS[slot].label, value: inWords(slot, value), urgent: isUrgent(slot, value), ...wasSaid(slot) };
     })
     .sort((a, b) => b.urgent - a.urgent) // what can kill first
     // Then what they answered on a screen of words: the question as they saw it, and the button they pressed.
-    .concat(state.answers.map(({ question, answer }) => ({ label: question, value: answer, urgent: false })));
+    .concat(
+      state.answers.map(({ question, answer }, i) => ({
+        label: question,
+        value: answer,
+        urgent: false,
+        ...wasSaid(i),
+      })),
+    );
   const skipped = slots.filter((slot) => !known(slot) && state.skipped.includes(slot));
   return {
     id: state.id?.slice(0, 8) ?? null,
@@ -111,7 +125,16 @@ export function handover(state, now) {
     place: state.location,
     photo: state.photo?.id ?? null,
     warnings: [
-      ...(kind === 'violence' ? ['Do not call this phone. A ring could give the caller away.'] : []),
+      ...Object.entries(state.changed)
+        .filter(([, { late }]) => late)
+        .map(
+          ([key, { was }]) =>
+            `Changed after help was approved. ${nameOf(state, key)}: ${inWords(key, valueOf(state, key))}. Before: ${inWords(key, was)}.`,
+        ),
+      ...(staysSilent(state) ? ['Do not call this phone. A ring could give the caller away.'] : []),
+      ...(state.wasDanger && kind !== 'violence'
+        ? ['The caller first chose danger from a person, then changed it.']
+        : []),
       ...(CONTACT[state.contact] ? [CONTACT[state.contact]] : []),
       ...(state.status === 'approved' && !state.location ? ['Help is approved, but there is no location yet.'] : []),
       ...(state.alarm ? ["The caller's phone hears an alarm. Not confirmed."] : []),

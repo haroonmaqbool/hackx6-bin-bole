@@ -18,7 +18,7 @@ The same screen has links to the desk, the city dashboard, and both sides on one
 - Press **Accept** and allow the microphone, then just speak. **Hearing: …** shows your words as they are heard.
 - If the AI seems to hear itself, or your voice is missed while it speaks, adjust the **sensitivity** slider.
 - **Mute** (or the M key) switches the microphone off: nothing said in the room reaches the listening service.
-- **A second caller** needs a second phone, or a private browser window: two tabs in one browser count as the same phone. The desk shows "1 waiting", and that call rings when the first one ends.
+- **A second caller** needs a second phone, or a private browser window: two tabs in one browser count as the same phone. The desk shows "1 waiting", and that call rings when the first one ends. With several waiting, the most urgent rings first.
 - **End call** hangs up: the AI stops mid-sentence and the phone shows the call has ended.
 - **Settings → Voice** picks who speaks. `retell` is a full voice call with its own listening (see [retell.md](retell.md)); the others use the built-in call.
 - **Settings → Play the AI's voice**: turn it off for a quiet desk. The AI's words still appear in the log.
@@ -68,7 +68,7 @@ On the Azure host they are in the portal (see [deploy.md](deploy.md#settings)). 
 | `AZURE_VOICE`                                                       | `ur-PK-AsadNeural`                            | or `ur-PK-UzmaNeural` (female)                                                                                    |
 | `ELEVENLABS_API_KEY`                                                |                                               | Optional built-in voice (free plan: 10,000 characters a month)                                                    |
 | `ELEVENLABS_VOICE_ID`                                               | `nPczCjzI2devNBz1zQrb` (Brian)                | Voice Library voices, such as Faraz, need a paid plan                                                             |
-| `ELEVENLABS_MODEL`                                                  | `eleven_v3`                                   | Urdu needs v3                                                                                                     |
+| `ELEVENLABS_MODEL`                                                  | `eleven_v3`                                   | For facts. Lines with a feeling always use `eleven_v4`                                                            |
 | `VOICE`                                                             | the first one with a key                      | Starting voice: `retell`, `uplift`, `azure`, `elevenlabs` or `gemini`. Use `azure` for testing                    |
 | `RETELL_API_KEY` / `RETELL_PUBLIC_KEY`                              |                                               | Both set: `retell` becomes the default voice. Needs `cloudflared`. See [retell.md](retell.md)                     |
 | `RETELL_VOICE` / `RETELL_VOICE_MODEL`                               | `11labs-Samad` / `eleven_v3`                  | The voice Retell speaks in                                                                                        |

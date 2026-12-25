@@ -1,35 +1,58 @@
 // The operator's sound: the AI's voice out, and hands-free listening in.
 
-// --- Voice out: a queue of clips, one at a time. An urgent line cuts off whatever is playing, and what it cut off
-// follows if it is still true. A sound in the room only pauses the voice: the operator must not miss a fact
+// --- Voice out: a queue of clips, one at a time, the most important first (placeOf). An urgent line cuts off ordinary
+// news, which follows if it is still true, but never the greeting or another urgent line: when someone taps fast, the
+// operator hears each one to its end, in the order it was tapped. A sound in the room only pauses the voice: the operator must not miss a fact
 // because a door slammed.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
-// the pitch stays the same. 1 is the voice as recorded.
-const PACE = 1; // as recorded: faster sounded rushed
+// the pitch stays the same. 1 is the voice as recorded: everything faster sounded rushed. So only what cannot wait
+// is faster, and it stands out by it. When much is waiting, the ordinary news also hurries a little.
+const URGENT_PACE = 1.12;
+const CATCH_UP_PACE = 1.06;
+const MANY_WAITING = 3;
+const paceOf = ({ urgent, first }, waiting) =>
+  urgent ? URGENT_PACE : !first && waiting >= MANY_WAITING ? CATCH_UP_PACE : 1;
+// Who is calling, what can kill, what the operator asked, what kind it is (a robbery, a fall), then everything else.
+// Last, "please send help, ask me anything": it gives the operator the turn, so nothing should still be waiting.
+const tellsKind = ({ facts = {} }) => Object.keys(facts).some((slot) => slot.endsWith('_kind'));
+const placeOf = (line) => (line.first ? 0 : line.urgent ? 1 : line.reply ? 2 : line.last ? 5 : tellsKind(line) ? 3 : 4);
 const speaker = {
   queue: [],
   playing: null,
-  line: null, // what is playing: { text, audio, urgent, facts }
+  line: null, // what is playing: { id, text, audio, first, last, urgent, reply, facts, corrects }
   held: false, // paused, because someone may be speaking
   endedAt: -Infinity,
   stillTrue: () => true, // set by operator.js: does the call still say what this line says?
+  onLine: () => {}, // set by operator.js: this line is being said now, or null
+  onOutdated: () => {}, // set by operator.js: this line was left out, because it is no longer true
 
   say(line) {
-    if (line.urgent) {
-      const cutOff = [this.line, ...this.queue].filter(Boolean);
-      this.stop();
-      this.queue = cutOff.map((old) => ({ ...old, again: true }));
-      this.queue.unshift(line);
-    } else this.queue.push(line);
+    const cutOff = line.urgent && this.line && placeOf(this.line) > placeOf(line) ? this.line : null;
+    if (cutOff) {
+      this.silence();
+      this.enqueue(cutOff, true);
+    }
+    this.enqueue(line);
     this.playNext();
+  },
+
+  // Behind the lines that matter as much, or before them if it was already being said.
+  enqueue(line, before = false) {
+    const place = placeOf(line);
+    const at = this.queue.findIndex((other) => placeOf(other) > place - (before ? 1 : 0));
+    this.queue.splice(at < 0 ? this.queue.length : at, 0, line);
   },
 
   stop() {
     this.queue = [];
+    this.silence();
+  },
+  silence() {
     this.playing?.pause();
     speechSynthesis.cancel();
     this.playing = this.line = null;
     this.held = false;
+    this.onLine(null);
   },
 
   sounding() {
@@ -46,9 +69,9 @@ const speaker = {
     this.playing.play()?.catch(() => {});
   },
   // The operator really spoke: the rest of this line is dropped, like on a real call, and the next one follows.
-  // Not an urgent one: that is heard to its end.
+  // Not an urgent one, nor a correction: half of one would leave them with the wrong fact.
   interrupted() {
-    if (!this.held || this.line.urgent) return this.release();
+    if (!this.held || this.line.urgent || this.line.corrects) return this.release();
     speechSynthesis.cancel();
     this.playing = this.line = null;
     this.held = false;
@@ -57,9 +80,10 @@ const speaker = {
 
   playNext() {
     if (this.playing) return;
-    while (this.queue[0]?.again && !this.stillTrue(this.queue[0])) this.queue.shift();
-    if (!this.queue.length) return;
+    while (this.queue.length && !this.stillTrue(this.queue[0])) this.onOutdated(this.queue.shift());
+    if (!this.queue.length) return this.onLine(null);
     this.line = this.queue.shift();
+    this.onLine(this.line);
     const { text, audio } = this.line;
     let clip;
     const done = () => {
@@ -70,7 +94,7 @@ const speaker = {
     };
     if (audio) {
       clip = this.playing = new Audio(audio);
-      clip.playbackRate = PACE;
+      clip.playbackRate = paceOf(this.line, this.queue.length);
       clip.onended = clip.onerror = done;
       clip.play().catch(done);
     } else {

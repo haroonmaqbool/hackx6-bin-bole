@@ -132,10 +132,36 @@ describe('at the same moment', together, () => {
         await desk.close();
         const heard = desk.events.filter(({ name }) => name === 'say').map(({ data }) => data);
         assert.equal(heard.length, 2);
-        assert.deepEqual([heard[0].urgent, heard[1].urgent], [true, false]); // the second does not cut off the first
+        assert.ok(heard[0].text.includes(agent.FACT.breathing.no) && heard[1].text.includes(agent.FACT.conscious.no));
+        assert.ok(heard[0].text.startsWith(agent.URGENT) && !heard[1].text.includes(agent.URGENT)); // "listen now" once
       },
       { SLOW_VOICE: agent.FACT.breathing.no, GREETING_MS: '0' },
     ));
+
+  test('of a line that is no longer all true, the rest is said again, once', () =>
+    withServer(async (address) => {
+      const { phone } = await (await fetch(`${address}/config`)).json();
+      const caller = sendTo(address, { 'x-phone': phone });
+      const desk = sendTo(address);
+      await caller('/start', { emergency_type: 'accident', ...HOME });
+      await caller('/tap', { slot: 'accident_kind', value: 'road' });
+      await caller('/tap', { slot: 'conscious', value: 'no' });
+      const page = await open(address);
+      await desk('/accept');
+      const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+      const { id, facts, first } = lines()[1];
+      assert.deepEqual(facts, { emergency_type: 'accident', conscious: 'no', accident_kind: 'road' });
+      assert.ok(first && lines()[0].first && !lines()[2].first);
+      await caller('/tap', { slot: 'conscious', value: 'yes' });
+      await sleep(50);
+      const before = lines().length;
+      await Promise.all([desk('/outdated', { id }), desk('/outdated', { id })]); // two desks may be open
+      await sleep(50);
+      await page.close();
+      const again = lines().slice(before);
+      assert.equal(again.length, 1);
+      assert.equal(again[0].text, `${agent.FACT.emergency_type.accident} ${agent.FACT.accident_kind.road}`);
+    }));
 
   test('a decision for a call that ended does not decide the next one', () =>
     withServer(async (address) => {
@@ -147,6 +173,161 @@ describe('at the same moment', together, () => {
       await desk('/decision', { approve: true, id });
       assert.equal((await desk('/decision', {})).status, 400); // and no choice is not a rejection
       assert.equal((await state()).status, 'active');
+    }));
+});
+
+// A call where the desk plays every line the moment it comes, as operator.js does.
+async function onTheDesk(address, start) {
+  const call = await pickedUp(address, start);
+  const page = await open(address);
+  let next = 0;
+  const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+  return {
+    ...call,
+    page,
+    // What came since the last time it was asked.
+    hears: async (ms = 60) => {
+      await sleep(ms);
+      const now = lines().slice(next);
+      next += now.length;
+      for (const { id } of now) await call.desk('/told', { id });
+      return now;
+    },
+  };
+}
+const SETTLED = 1500; // a little longer than SETTLE_MS in server.js
+
+describe('a wrong tap', together, () => {
+  test('one correction, only for what the operator heard; before that the old answer is simply gone', () =>
+    withServer(async (address) => {
+      const { caller, state, hears, page } = await onTheDesk(address);
+      await caller('/tap', { slot: 'injured', value: 'no' });
+      await caller('/tap', { slot: 'injured', value: 'yes', fixed: true }); // not heard yet
+      const [, plain] = await hears(SETTLED);
+      assert.equal(plain.text, agent.FACT.injured.yes);
+      assert.deepEqual((await state()).changed, {});
+
+      await caller('/tap', { slot: 'injured', value: 'no', fixed: true });
+      assert.equal((await state()).facts.injured, 'no'); // the screen does not wait
+      const heard = await hears(2 * SETTLED);
+      assert.equal(heard.length, 1);
+      assert.equal(heard[0].text, agent.changeLine(callWith({ injured: 'no' }), 'injured', 'yes'));
+      assert.deepEqual([heard[0].corrects, heard[0].reply, heard[0].facts], [true, true, { injured: 'no' }]);
+      const { changed, log } = await state();
+      assert.deepEqual(changed, { injured: { was: 'yes', late: false } });
+      assert.ok(log.some(({ text }) => text === 'injured: no (was yes)'));
+      await page.close();
+    }));
+
+  test('back and forth ten times: told once, and not at all when it ends where it began', () =>
+    withServer(async (address) => {
+      const { caller, state, hears, page } = await onTheDesk(address);
+      await caller('/tap', { slot: 'injured', value: 'no' });
+      await hears();
+      const flip = async (times) => {
+        for (let i = 0; i < times; i++) {
+          const { injured } = (await state()).facts;
+          await caller('/tap', { slot: 'injured', value: injured === 'yes' ? 'no' : 'yes', fixed: true });
+        }
+      };
+      await flip(10);
+      assert.deepEqual(await hears(5500), []);
+      await flip(9);
+      assert.equal((await hears(5500)).length, 1);
+      assert.equal((await state()).log.filter(({ text }) => text.startsWith('injured')).length, 2);
+      await page.close();
+    }));
+
+  test('after approval it is urgent, stays on the desk until the operator has seen it, and reaches the crew card', () =>
+    withServer(
+      async (address) => {
+        const { caller, desk, state, hears, page } = await onTheDesk(address);
+        await caller('/tap', { slot: 'trapped', value: 'yes' });
+        await hears();
+        await desk('/decision', { approve: true });
+        await caller('/tap', { slot: 'trapped', value: 'no', fixed: true });
+        const [{ text, urgent }] = await hears(SETTLED);
+        assert.ok(urgent && text.startsWith(`${agent.URGENT} ${agent.AFTER_APPROVAL} ${agent.FACT.trapped.no}`), text);
+        assert.deepEqual((await state()).changed.trapped, { was: 'yes', late: true });
+        const card = await (await fetch(`${address}/handover`)).json();
+        assert.ok(card.warnings[0].startsWith('Changed after help was approved'));
+        await desk('/noted', { key: 'trapped' });
+        assert.equal((await state()).changed.trapped.noted, true);
+        await caller('/tap', { slot: 'trapped', value: 'yes', fixed: true }); // as it was when help was approved
+        const [back] = await hears(3000);
+        assert.ok(!back.text.includes(agent.AFTER_APPROVAL));
+        assert.equal((await state()).changed.trapped.late, false);
+        await page.close();
+      },
+      { GREETING_MS: '0' },
+    ));
+
+  test('a line that was never spoken is marked in the log, one whose beginning was heard is not', () =>
+    withServer(async (address) => {
+      const { caller, desk, state, page } = await onTheDesk(address);
+      const line = async (value) => {
+        await caller('/tap', { slot: 'people_count', value });
+        await sleep(100);
+        return page.events.findLast(({ name, data }) => name === 'say' && data.facts?.people_count === value).data.id;
+      };
+      const logged = async (value) =>
+        (await state()).log.findLast(({ text }) => text === agent.FACT.people_count[value]);
+      const first = await line('2');
+      const second = await line('3');
+      await desk('/outdated', { id: first });
+      assert.equal((await logged('2')).unsaid, true);
+      await desk('/told', { id: second }); // begun, then cut off by something urgent
+      await line('4');
+      await desk('/outdated', { id: second });
+      assert.equal((await logged('3')).unsaid, undefined);
+      await page.close();
+    }));
+
+  test('another emergency: the operator hears it once, with what they heard about the wrong one', () =>
+    withServer(async (address) => {
+      const { caller, state, hears, page } = await onTheDesk(address, { emergency_type: 'violence' });
+      await caller('/tap', { slot: 'weapon', value: 'gun' });
+      assert.ok((await hears()).some(({ text }) => text.includes(agent.FACT.weapon.gun)));
+      const { id } = await state();
+      await caller('/tap', { slot: 'emergency_type', value: 'accident', fixed: true });
+      const now = await state();
+      assert.deepEqual([now.id, now.facts, now.pending], [id, { emergency_type: 'accident' }, null]);
+      assert.equal(now.suggestions[0].slot, 'accident_kind'); // for the operator to ask
+      assert.equal(now.silent, true); // it stays dark
+      const heard = await hears(SETTLED);
+      assert.equal(heard.length, 1);
+      assert.ok(heard[0].text.includes(agent.FACT.weapon.gun.replace('۔', '')), heard[0].text);
+      await page.close();
+    }));
+
+  test('an answer to a question in words: changed for that question only, and told with it', () =>
+    withServer(async (address) => {
+      const { caller, desk, state, hears, page } = await onTheDesk(address);
+      const question = 'kya dhuan bhar raha hai?';
+      await desk('/ask', { text: question });
+      await caller('/reply', { value: 'yes', question });
+      await hears();
+      assert.equal((await caller('/reply', { change: 0, value: 'no', question: 'another?' })).status, 400);
+      await caller('/reply', { change: 0, value: 'no', question });
+      const heard = await hears(SETTLED);
+      assert.equal(heard.length, 1);
+      assert.ok(heard[0].text.startsWith(agent.CORRECTION) && heard[0].text.includes(question));
+      assert.deepEqual(heard[0].facts, { 0: 'نہیں' });
+      assert.equal((await state()).answers.length, 1);
+      await page.close();
+    }));
+
+  test('while they change an answer the open question keeps its time, and the desk sees it', () =>
+    withServer(async (address) => {
+      const { caller, desk, state } = await pickedUp(address);
+      await desk('/ask', { text: 'koi zakhmi hai?' });
+      await caller('/here', { changing: true });
+      assert.equal((await state()).changing, true);
+      await sleep(1300); // the time for one answer is over
+      assert.equal((await state()).pending, 'injured');
+      await caller('/here', {});
+      await sleep(1300);
+      assert.equal((await state()).pending, null);
     }));
 });
 

@@ -65,6 +65,8 @@ export const LINES = {
   locationGps: 'ان کے فون کا مقام نقشے پر بھیج دیا گیا ہے۔ انہوں نے ابھی اس کی تصدیق نہیں کی۔',
   locationMoved: 'انہوں نے نقشے پر اپنا مقام درست کیا ہے۔ براہ کرم نیا مقام دیکھیں۔',
   doNotCall: 'براہ کرم ان کے فون پر کال نہ کریں۔ گھنٹی کی آواز سے خطرہ بڑھ سکتا ہے۔',
+  // They changed the emergency from danger to something else. A slip, or someone else has the phone: the operator judges.
+  wasDanger: 'پہلے انہوں نے بتایا تھا کہ انہیں کسی سے خطرہ ہے، پھر یہ جواب بدل دیا۔',
   noLocation: 'ان کا مقام ابھی معلوم نہیں ہے۔',
   // Who is speaking, which AI, its name: one answer for all of them.
   ai: 'جی، میں ایک اے آئی ہوں، میرا نام بِن بولے ہے۔ جو شخص بول نہیں سکتا، میں اس کی طرف سے بات کرتا ہوں، اور صرف وہی بتاتا ہوں جو وہ اپنے فون پر خود چنتا ہے۔',
@@ -111,17 +113,19 @@ export const PHOTO_PLACE = {
 // never the AI's reading of it.
 const COUNTED = ['ایک', 'دو', 'تین', 'چار یا اس سے زیادہ'];
 export const REPLIED = {
-  yes: 'ان کا جواب ہے: ہاں۔',
-  no: 'ان کا جواب ہے: نہیں۔',
-  number: COUNTED.map((n) => `ان کا جواب ہے: ${n}۔`),
-  choice: (label) => `ان کا جواب ہے: ${label}۔`,
+  yes: 'انہوں نے بتایا، جی ہاں۔',
+  no: 'انہوں نے بتایا، جی نہیں۔',
+  number: COUNTED.map((n) => `انہوں نے بتایا، ${n}۔`),
+  choice: (label) => `انہوں نے بتایا، ${label}۔`,
 };
-// The button itself, in a word: for telling an answer together with its question (ANSWERED).
+// The button itself, in a word: for the call's log and the AI's memory.
 export const PRESSED = { yes: 'ہاں', no: 'نہیں', number: COUNTED };
 // A question that was on the phone in words, told with its answer when the operator has not just asked it:
 // the AI's own question, or an answer the operator is asking about again. The question is quoted as it was
-// shown, so the operator hears exactly what the person answered.
-export const ANSWERED = (question, answer) => `میں نے پوچھا: ${question} جواب ملا: ${answer}۔`;
+// shown, so the operator hears exactly what the person answered. The way a person tells it, and not in the same
+// words twice in a row. replied: a line of REPLIED. before: how many answers were told already.
+const I_ASKED = ['میں نے ان سے پوچھا،', 'میں نے یہ بھی پوچھا،'];
+export const ANSWERED = (question, replied, before = 0) => `${I_ASKED[before % I_ASKED.length]} ${question} ${replied}`;
 
 // What the agent says about itself and about the call, when the operator talks to it rather than asks about
 // the emergency. The AI picks one by name and never writes them, so each is true of every call and is ready
@@ -143,6 +147,23 @@ export const SAY = {
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ایک اور بات۔';
 export const URGENT = 'براہ کرم فوراً سنیے۔';
+// An answer the person changed after the operator heard it, in one line that is never split: two opposite facts,
+// and they believe neither. What is true comes first, then what it replaces. now, was: sentences.
+export const CORRECTION = 'پچھلی بات درست کر رہا ہوں۔';
+const before = (was) => `پہلے بتایا تھا کہ ${was.map((line) => line.replace(/۔$/, '')).join('، ')}`;
+export const CHANGED = {
+  fixed: (now, was) => `${CORRECTION} ${now} ${before(was)}، وہ درست نہیں۔`,
+  // They pressed a news button later in the call. Things may have got worse: nobody said that the old answer was wrong.
+  news: (now, was) => `${now} ${before(was)}۔`,
+  // From danger to something else: perhaps a slip, perhaps the person they are afraid of has the phone. So it is told as
+  // changed, never as "that was not right": the operator judges.
+  leftDanger: (now, was) => `انہوں نے اپنا جواب بدلا ہے۔ ${now} ${before(was)}۔`,
+  unsure: (was) => `${CORRECTION} ${before(was)}۔ اب انہوں نے بتایا ہے کہ انہیں یہ معلوم نہیں۔`,
+  // On a screen of words: now is the question with its new answer, was only the word on the old button.
+  words: (now, was) => `${CORRECTION} ${now} پہلے انہوں نے ${was} بتایا تھا، وہ درست نہیں۔`,
+};
+export const AFTER_APPROVAL = 'مدد منظور ہونے کے بعد ایک بات بدل گئی ہے۔';
+export const DONT_KNOW = 'معلوم نہیں'; // the button under every question
 
 export const FACT = {
   emergency_type: {
@@ -212,6 +233,26 @@ export const FACT = {
     other: 'اس شخص کے پاس کوئی اور ہتھیار ہے۔',
   },
   safe_place: { yes: 'وہ اس وقت محفوظ جگہ پر ہیں۔', no: 'وہ اس وقت محفوظ جگہ پر نہیں ہیں۔' },
+};
+
+// What the operator is told when a picture question goes out, so they know exactly what is being asked.
+export const ASKING = {
+  patient: 'مدد کس کو چاہیے',
+  conscious: 'کیا متاثرہ شخص ہوش میں ہے',
+  bleeding: 'کیا خون زیادہ بہہ رہا ہے',
+  floor: 'وہ کس منزل پر ہیں',
+  people_count: 'وہاں کتنے لوگ ہیں',
+  injured: 'کیا کوئی زخمی ہے',
+  trapped: 'کیا وہ پھنسے ہوئے ہیں',
+  breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
+  age_group: 'متاثرہ شخص بچہ ہے، بالغ یا بزرگ',
+  fire_kind: 'آگ کس چیز میں لگی ہے',
+  medical_kind: 'طبی مسئلہ کیا ہے',
+  accident_kind: 'حادثہ کس قسم کا ہے',
+  danger_kind: 'خطرہ کس قسم کا ہے',
+  attacker_near: 'کیا خطرے والا شخص ابھی قریب ہے',
+  weapon: 'کیا اس شخص کے پاس ہتھیار ہے',
+  safe_place: 'کیا وہ محفوظ جگہ پر ہیں',
 };
 
 // A fact sentence exists only for a slot and value from the lists above.

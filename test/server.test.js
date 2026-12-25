@@ -210,6 +210,39 @@ test('when a call ends, the caller who waited longest rings next, with what they
   );
 });
 
+test('the most urgent caller rings next, not the oldest, and the operator sees why', async () => {
+  const { second } = await twoCallers();
+  const third = await newPhone();
+  await third.post('/start', { emergency_type: 'medical' });
+  await third.post('/tap', { slot: 'breathing', value: 'no' });
+  const during = await call();
+  assert.equal(during.facts.emergency_type, 'fire'); // the call in progress is never taken away
+  assert.deepEqual(
+    during.incoming.map(({ type, level, why }) => [type, level, why]),
+    [
+      ['medical', 'critical', ['Not breathing normally']],
+      ['fire', 'urgent', []],
+      ['accident', 'urgent', []],
+    ],
+  );
+  await post('/reset', { id: during.id });
+  assert.equal((await call()).facts.emergency_type, 'medical');
+  assert.equal((await second.sees()).level, undefined); // a phone is never told its place in the line
+  await clearDesk();
+});
+
+test('a more urgent call does not slip under the Accept button', async () => {
+  await clearDesk();
+  const [first, second] = [await newPhone(), await newPhone()];
+  await first.post('/start', { emergency_type: 'accident' });
+  await second.post('/start', { emergency_type: 'medical' });
+  await second.post('/tap', { slot: 'breathing', value: 'no' });
+  const desk = await call();
+  assert.equal(desk.facts.emergency_type, 'accident');
+  assert.equal(desk.incoming[0].type, 'medical'); // first in the list, for the operator to pick
+  await clearDesk();
+});
+
 test('pressing End call twice does not end the next call', async () => {
   const { second } = await twoCallers();
   const { id } = await call();

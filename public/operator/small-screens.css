@@ -1,0 +1,97 @@
+/* The operator's desk and the crew card on a phone or a narrow window. The desk is made for a laptop:
+   here everything stands under each other, and nothing may be wider than the screen. */
+@media (max-width: 860px) {
+  .desk > header {
+    gap: 8px 12px;
+    padding: 8px 12px;
+  }
+  .desk .tools {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-left: 0;
+  }
+  .desk #settings[open] > div {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 24px);
+  }
+  .desk main,
+  .desk .panel {
+    min-width: 0;
+  }
+}
+@media (max-width: 560px) {
+  .desk main {
+    padding: 8px;
+    gap: 8px;
+  }
+  .desk .tools {
+    width: 100%;
+  }
+  .desk .tools > :is(a, button) {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  /* The one thing to press while it rings: as wide as the phone. */
+  #ring {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 14px;
+  }
+  #ring > .icon {
+    font-size: 40px;
+  }
+  #ring div {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+  #ring #accept {
+    flex: 1 1 100%;
+    min-height: 60px;
+  }
+  #mic {
+    flex-wrap: wrap;
+  }
+  #mic #micState {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+  #mic #level {
+    min-width: 40px;
+  }
+  #typed input {
+    min-width: 0;
+  }
+  /* What the caller reads must be readable whole. */
+  .theySee {
+    flex-wrap: wrap;
+  }
+  .theySee #theirScreen {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+  .incident .band .title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .incident .band .drawing {
+    width: 64px;
+  }
+  .incident #card div {
+    flex-basis: 40%;
+  }
+  .crew .band {
+    gap: 8px;
+  }
+  .crew .band .drawing {
+    width: min(116px, 26vw);
+    margin: 0;
+  }
+  .crew .band .title {
+    min-width: 0;
+    font-size: min(36px, 9.5vw);
+  }
+}

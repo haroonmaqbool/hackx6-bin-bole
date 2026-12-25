@@ -328,7 +328,7 @@ function tapLabel(slot, facts) {
   return `${label} – ${words[facts[slot]] ?? facts[slot]}`;
 }
 
-function logLine({ who, text, from = [] }, facts) {
+function logLine({ who, text, from = [], unsaid }, facts) {
   // What the safety check stopped: the operator sees it was never said, and why.
   if (who === 'gate')
     return `<li class="gate">${icon('shield')}<span><b>Stopped by the safety check.</b> The AI wanted to say <q lang="ur">${escapeHtml(text)}</q> The caller never tapped that, so it was not spoken.</span></li>`;
@@ -336,16 +336,52 @@ function logLine({ who, text, from = [] }, facts) {
   const taps = from.length
     ? `<span class="from" dir="ltr">${icon('tap')}From taps: ${from.map((slot) => escapeHtml(tapLabel(slot, facts))).join(' · ')}</span>`
     : '';
-  return `<li class="${who}">${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
+  // Which tap this is, so that it goes once its sentence is there (renderLog).
+  const [, slot, question] = (who === 'user' && text.match(/^(?:(\w+): |answer to "(.+)": )/)) || [];
+  const tap = slot ? ` data-slot="${slot}"` : question ? ` data-question="${escapeHtml(question)}"` : '';
+  return `<li class="${who}${unsaid ? ' unsaid' : ''}"${tap}>${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
 }
+
+// Under an answer that was changed after the operator heard it: what it was. key: a slot, or an answer's number.
+const wordFor = (key, value) =>
+  value == null ? "They don't know" : ((key === 'emergency_type' ? KINDS : FACTS[key]?.words)?.[value] ?? value);
+const wasBefore = (call, key) =>
+  call.changed?.[key]
+    ? `<small class="was">Changed. Was: <s>${escapeHtml(wordFor(key, call.changed[key].was))}</s></small>`
+    : '';
+
+// Something changed after help was approved: it stays on top until the operator has pressed the button.
+function renderLate(call) {
+  const late = Object.entries(call.changed ?? {}).filter(([, { late, noted }]) => late && !noted);
+  $('late').hidden = !late.length;
+  put(
+    $('late'),
+    late
+      .map(([key, { was }]) => {
+        const name = key === 'emergency_type' ? 'Emergency' : (FACTS[key]?.label ?? call.answers[key].question);
+        const now = call.facts[key] ?? call.answers[key]?.answer;
+        return (
+          `<li>${icon('warning')}<span><b>Changed after you approved help. Tell the crew.</b>` +
+          `<span dir="auto">${escapeHtml(name)}: <strong>${escapeHtml(wordFor(key, now))}</strong>, not <s>${escapeHtml(wordFor(key, was))}</s></span></span>` +
+          `<button data-key="${key}">Crew told</button></li>`
+        );
+      })
+      .join(''),
+  );
+}
+$('late').onclick = ({ target }) => {
+  const { key } = target.closest('button')?.dataset ?? {};
+  if (key) post('/noted', { key, id: current.id });
+};
 
 function factCell(call, slot) {
   const { label, words, urgent } = FACTS[slot];
   const value = call.facts[slot];
   let style = value !== undefined && value === urgent ? 'urgent' : '';
   let text = words[value] ?? value;
+  if (value === undefined) text = wordFor(slot, null);
   if (call.asks.includes(slot) || call.pending === slot) [style, text] = ['asking', 'Asking'];
-  return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`;
+  return `<div class="${style}"><dt>${label}</dt><dd>${escapeHtml(text)}</dd>${wasBefore(call, slot)}</div>`;
 }
 
 function locationCell({ location }) {
@@ -364,18 +400,21 @@ function renderIncident(call) {
   if (kind) $('incident').dataset.kind = kind;
   else delete $('incident').dataset.kind;
   put($('kindIcon'), kind ? drawing(kind) : icon('shield'), { y: 6 });
-  put($('kind'), KINDS[kind] ?? 'No incident', { y: 6, delay: 60 });
-  $('doNotCall').hidden = kind !== 'violence';
+  put($('kind'), (KINDS[kind] ?? 'No incident') + wasBefore(call, 'emergency_type'), { y: 6, delay: 60 });
+  $('doNotCall').hidden = !call.silent;
+  $('firstDanger').hidden = !call.wasDanger || kind === 'violence';
   // What is known or being asked gets a cell. The rest is one quiet line, so the facts stand out.
-  const showing = (slot) => call.facts[slot] !== undefined || call.asks.includes(slot) || call.pending === slot;
+  const showing = (slot) =>
+    call.facts[slot] !== undefined || !!call.changed?.[slot] || call.asks.includes(slot) || call.pending === slot;
   // only: a question for one kind of emergency, as ONLY_IN in agent/facts.js.
   const slots = Object.keys(FACTS).filter((slot) => !FACTS[slot].only || FACTS[slot].only === kind);
   const cells = slots.filter(showing).map((slot) => factCell(call, slot));
   // What they answered on a screen of words: the question as they saw it, and the button they pressed.
-  for (const { question, answer } of call.answers ?? [])
+  (call.answers ?? []).forEach(({ question, answer }, i) =>
     cells.push(
-      `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd></div>`,
-    );
+      `<div class="answered"><dt dir="auto">${escapeHtml(question)}</dt><dd dir="auto">${escapeHtml(answer)}</dd>${wasBefore(call, i)}</div>`,
+    ),
+  );
   if (call.status !== 'idle') cells.push(locationCell(call));
   putFacts($('card'), cells.join(''));
   // Only what matters for this emergency: a fire call is not asked about bleeding.
@@ -397,33 +436,55 @@ function markBox({ kind, x, y, w, h }) {
 }
 
 // What the caller is looking at. An instruction shows whether they have read it.
-function renderTheirScreen({ status, screen, message }) {
+function renderTheirScreen({ status, screen, message, changing }) {
   $('theySee').hidden = status === 'idle';
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
-  const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
-  const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
+  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
   const unanswered = message?.expired ? 'no answer in time' : "they don't know";
   // The strip shows their screen now, which has moved on: this is about the message before it.
   const done = message?.answers
     ? `Last question: ${message.answer == null ? unanswered : 'answered'}`
     : 'Last message: seen';
-  $('messageRead').textContent = unread ? waiting : message ? done : '';
-  $('theySee').classList.toggle('unread', unread);
+  $('messageRead').textContent = changing ? 'Changing an earlier answer' : unread ? waiting : message ? done : '';
+  $('theySee').classList.toggle('unread', unread || !!changing);
 }
 
-// Callers behind this one. The one who waited longest rings when this call ends.
+// What the AI would ask next. The operator leads: a question reaches the phone only when it is pressed.
+function renderSuggestions({ suggestions = [] }) {
+  const button = ({ slot = '', question }) =>
+    `<button data-slot="${slot}" lang="ur" dir="rtl">${escapeHtml(question)}</button>`;
+  $('suggest').hidden = !suggestions.length;
+  put($('suggest'), suggestions.length ? `<span>You could ask</span>${suggestions.map(button).join('')}` : '', {
+    y: 3,
+  });
+}
+$('suggest').onclick = async ({ target, detail: clicks }) => {
+  const button = target.closest('button');
+  if (!button || clicks > 1) return; // a double click must not ask the one that moves into its place too
+  const { error } = await post('/suggestion', {
+    id: current.id,
+    slot: button.dataset.slot || undefined,
+    question: button.textContent,
+  });
+  hint(error ?? '');
+};
+
+// Callers behind this one, the most urgent first: that one rings when this call ends.
 function renderWaiting({ waiting }) {
   const kinds = waiting.map(({ type }) => KINDS[type]).join(', ');
-  put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '', { y: 3 });
+  const critical = waiting.filter(({ level }) => level === 'critical').length;
+  const count = `${waiting.length} waiting${critical ? `, ${critical} critical` : ''}`;
+  put($('waiting'), waiting.length ? `${count}: ${kinds}` : '', { y: 3 });
 }
 
-// Everyone who is calling, with where they are: the operator chooses whom to take. Only until a call is
+// Everyone who is calling, the most urgent first, with where they are and why they are urgent: the operator chooses whom to take. Only until a call is
 // picked up (canPick, checked by the server too), so nobody is left in the middle of a call.
 const waitedFor = (ms) => (ms < 60000 ? 'just now' : `${Math.floor(ms / 60000)} min`);
 const whereIs = ({ place, location }) =>
   place ?? (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'No location yet');
+const LEVELS = { critical: 'Critical', urgent: 'Urgent', less: 'Less urgent' }; // agent/urgency.js decides
 const pick = (id) => post('/pick', { id });
 const otherPins = L.layerGroup();
 function renderIncoming({ id, incoming = [], canPick }) {
@@ -434,8 +495,9 @@ function renderIncoming({ id, incoming = [], canPick }) {
       .map(
         (call) =>
           `<li><button data-id="${call.id}"${call.id === id ? ' aria-current="true"' : ''}${canPick ? '' : ' disabled'}>` +
+          `<i class="level ${call.level}">${LEVELS[call.level]}</i>` +
           `<b>${KINDS[call.type]}</b><span>${escapeHtml(whereIs(call))}</span>` +
-          call.urgent.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
+          call.why.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
           `<small>${call.id === id ? 'On your desk' : `Waiting ${waitedFor(call.waited)}`}</small></button></li>`,
       )
       .join('') + (rows.length && !canPick ? '<li class="note">End this call to take another.</li>' : ''),
@@ -465,10 +527,12 @@ const SEEMS = {
   vehicle: 'a crashed vehicle',
 };
 // Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
+// Drawn again when its place arrives: the AI may mark a photo seconds after it came.
 let shownPhoto;
 function renderPhoto({ photo }) {
-  if (photo?.id === shownPhoto) return;
-  shownPhoto = photo?.id;
+  const drawn = photo && `${photo.id} ${photo.x}`;
+  if (drawn === shownPhoto) return;
+  shownPhoto = drawn;
   $('photo').hidden = !photo;
   $('where').classList.toggle('withPhoto', !!photo);
   map.map.invalidateSize();
@@ -489,7 +553,7 @@ function renderPhoto({ photo }) {
     large.close();
   };
   image.onload = () => {
-    if (shownPhoto !== photo.id) return;
+    if (shownPhoto !== drawn) return;
     const aspect = image.naturalWidth / image.naturalHeight;
     frame.style.setProperty('--aspect', aspect);
     const flagged = photo.x !== undefined; // the caller need not show a place
@@ -546,12 +610,25 @@ function renderMap(call) {
   map.drive(call.help);
 }
 
+// Several sentences may be waiting for the voice: the one being said now stands out.
+let spoken = null;
+function markSpoken() {
+  const lines = [...$('log').querySelectorAll('.ai')];
+  const now = spoken && lines.findLast((line) => line.querySelector('[lang="ur"]').textContent === spoken);
+  for (const line of lines) line.classList.toggle('spoken', line === now);
+}
+
 // Only new lines are added, so they can slide in while the rest stays still.
 let shownCall;
 function renderLog({ id, log, facts }) {
   if (id !== shownCall || log.length < $('log').childElementCount) $('log').replaceChildren();
   shownCall = id;
   const from = $('log').childElementCount;
+  [...$('log').children].forEach((line, i) => {
+    line.classList.toggle('unsaid', !!log[i].unsaid);
+    // The only line whose words change: the photo's, once the AI has marked its place.
+    if (line.dataset.slot === 'photo') line.querySelector('span').textContent = readable(log[i].text);
+  });
   if (log.length === from) return;
   $('log').insertAdjacentHTML(
     'beforeend',
@@ -560,6 +637,18 @@ function renderLog({ id, log, facts }) {
       .map((line) => logLine(line, facts))
       .join(''),
   );
+  // A tap and the sentence made from it say the same thing. When someone taps fast, showing both buries the rest, so
+  // the tap goes once its sentence is there: "From taps" under the sentence still names it.
+  log.forEach(({ who, text, from: slots = [] }, i) => {
+    if (i < from || who !== 'ai') return;
+    const before = [...$('log').children].slice(0, i).filter((line) => line.matches('.user:not(.told)'));
+    const told = [
+      ...slots.map((slot) => before.findLast((line) => line.dataset.slot === slot)),
+      ...before.filter((line) => line.dataset.question && text.includes(line.dataset.question)),
+    ];
+    told.forEach((line) => line?.classList.add('told'));
+  });
+  markSpoken();
   // A reconnect can bring an entire transcript. Only ease in the last few new lines.
   [...$('log').children].slice(Math.max(from, log.length - 3)).forEach((line, i) => {
     if (!line.matches('.gate')) glide(line, { y: 7, delay: i * 35 });
@@ -577,6 +666,7 @@ function render(call) {
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
+  renderSuggestions(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);
@@ -587,6 +677,7 @@ function render(call) {
   if (call.crewLink) $('crewCard').href = call.crewLink; // the same link the crew gets
   $('crewCard').classList.toggle('ready', call.status === 'approved'); // the moment to send it
   $('approve').lastChild.textContent = call.status === 'approved' ? 'Help approved' : 'Approve help';
+  renderLate(call);
   renderIncident(call);
   renderPhoto(call);
   renderMap(call);
@@ -607,5 +698,14 @@ const applyAiVoice = () => {
   if (retellAudio) retellAudio.muted = !$('aiVoice').checked;
 };
 $('aiVoice').onchange = applyAiVoice;
-speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([slot, value]) => current.facts?.[slot] === value);
-connect({ state: render, say: (line) => $('aiVoice').checked && speaker.say(line) });
+const valueNow = (key) => current.facts?.[key] ?? current.answers?.[key]?.answer ?? null;
+speaker.stillTrue = ({ facts = {} }) => Object.entries(facts).every(([key, value]) => valueNow(key) === value);
+speaker.onOutdated = ({ id }) => post('/outdated', { id });
+speaker.onLine = (line) => {
+  spoken = line?.text ?? null;
+  markSpoken();
+  if (line) told(line);
+};
+// The operator hears this line now, or reads it with the voice switched off: if an answer in it changes, they are told.
+const told = ({ id, facts = {} }) => Object.keys(facts).length && post('/told', { id });
+connect({ state: render, say: (line) => ($('aiVoice').checked ? speaker.say(line) : told(line)) });

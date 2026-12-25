@@ -61,7 +61,7 @@
 #camera.nothing .say.toShow,
 #camera:not([data-mode='still'], .nothing) .say.toTap,
 #camera:is([data-mode='starting'], [data-mode='file']) .say.toTap,
-#camera.flagged .say {
+#camera.flagged:not(.adrift) .say {
   display: none;
 }
 #cameraClose {
@@ -109,6 +109,28 @@
   font-size: 50px;
   color: #fff;
 }
+/* The photo sends itself when the button is full: SEND_AFTER_MS in camera.js. */
+#cameraSend {
+  position: relative;
+  overflow: hidden;
+}
+#cameraSend .icon {
+  position: relative;
+  z-index: 1;
+}
+#camera.sending #cameraSend::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0005;
+  transform-origin: left;
+  animation: sendingSoon 3000ms linear both;
+}
+@keyframes sendingSoon {
+  from {
+    transform: scaleX(0);
+  }
+}
 #camera .file {
   inset: 84px 14px 18px;
 }
@@ -146,9 +168,33 @@
   visibility: hidden;
 }
 
-/* The way in, among the buttons. Shows the photo once it is sent. */
+/* The way in: a wide row above the news buttons, with its words. Shows the photo once it is sent. */
 #openCamera {
-  background: var(--ink-2) center / cover;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 60px;
+  margin-bottom: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 30px;
+}
+#openCamera[hidden] {
+  display: none;
+}
+#openCamera small {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.85;
+  white-space: nowrap;
+}
+#openCamera img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
 }
 #openCamera.sent .icon {
   font-size: 18px;
@@ -156,6 +202,7 @@
   box-sizing: content-box;
   border-radius: 8px;
   background: var(--go);
+  color: #fff;
 }
 
 /* One place is marked: the other boxes step back, but can still be tapped. */
@@ -164,4 +211,14 @@
 }
 #camera.flagged #cameraMarks .mark {
   opacity: 0.25;
+}
+
+/* The scene cannot be followed for a moment: the marks come back on their spot, never on a wrong one. */
+#cameraMarks,
+#cameraStage .photoHighlight,
+#cameraStage .guide {
+  transition: opacity 160ms ease-out;
+}
+#camera.adrift :is(#cameraMarks, .photoHighlight, .guide) {
+  opacity: 0;
 }

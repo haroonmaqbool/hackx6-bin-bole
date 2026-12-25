@@ -26,6 +26,19 @@ const pictures = (shown) => (values) => ({
 // Few words, in Urdu: the user may not read, but someone beside them might.
 // choices(values): how to lay out the answers the server allows for this question.
 const PICTURE_QUESTIONS = {
+  // The emergency itself: asked again only when they change it.
+  emergency_type: {
+    text: 'کیا ہوا؟',
+    picture: 'warning',
+    choices: (kinds) => ({
+      layout: 'grid',
+      answers: kinds.map((value) => ({
+        value,
+        label: value,
+        picture: `<span class="picture">${drawing(value)}</span>${word(KINDS[value].urdu)}`,
+      })),
+    }),
+  },
   patient: {
     text: 'مدد کس کو چاہیے؟',
     picture: 'medical',
@@ -147,22 +160,30 @@ function button({ className = '', label, html, onClick }) {
 }
 
 // Fill the overlay with one question and show it. allowed: the answers the server accepts.
-// A new question may replace one while a finger is on its way down: that tap must not answer the new one.
+// A question may appear while a finger is on its way down to something else: that tap must not answer it.
+// Someone tapping the same spot again and again is held back in calm-taps.js.
 const SETTLE_MS = 400;
 
-function showQuestion(overlay, slot, allowed, { onAnswer, onSkip }) {
+// chosen: the answer they gave before, when they are changing it. No onSkip: "don't know" is no answer to this one.
+function showQuestion(overlay, slot, allowed, { onAnswer, onSkip, chosen }) {
   const { text, picture, scene, choices } = PICTURE_QUESTIONS[slot];
   const { layout, answers } = choices(allowed);
-  const readyAt = overlay.style.display === 'flex' ? Date.now() + SETTLE_MS : 0;
+  const readyAt = Date.now() + SETTLE_MS;
   const settled = (act) => () => Date.now() >= readyAt && act();
   overlay.innerHTML = `<div class="asked">${scene ? drawPicture(scene) : icon(picture)}<span lang="ur">${text}</span></div>`;
 
   const box = document.createElement('div');
   box.className = layout;
   for (const { value, className, label = value, picture: html } of answers) {
-    box.append(button({ className, label, html, onClick: settled(() => onAnswer(value)) }));
+    const answer = button({ className, label, html, onClick: settled(() => onAnswer(value)) });
+    if (value === chosen) {
+      answer.classList.add('chosen');
+      answer.ariaPressed = 'true';
+    }
+    box.append(answer);
   }
   const dontKnow = `${icon('question')}<span lang="ur">معلوم نہیں</span>`;
-  overlay.append(box, button({ className: 'unsure', html: dontKnow, onClick: settled(onSkip) }));
+  overlay.append(box);
+  if (onSkip) overlay.append(button({ className: 'unsure', html: dontKnow, onClick: settled(onSkip) }));
   overlay.style.display = 'flex';
 }

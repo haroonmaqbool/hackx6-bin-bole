@@ -263,6 +263,32 @@
   margin-top: 0.7em;
   color: var(--go);
 }
+/* Being said right now. */
+#log .spoken {
+  background: #dff7ee;
+  box-shadow: inset -5px 0 var(--go);
+}
+/* Never spoken: an answer in it changed first. The line with the new answer follows. */
+#log .unsaid {
+  opacity: 0.55;
+}
+#log .unsaid [lang='ur'] {
+  text-decoration: line-through;
+}
+#log .unsaid::after {
+  content: 'Not spoken: the answer changed first';
+  flex-basis: 100%;
+  direction: ltr;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+}
+#log .unsaid .from {
+  display: none;
+}
+#log .told {
+  display: none;
+}
 #log .operator {
   align-self: flex-start;
   background: var(--ink);
@@ -370,6 +396,29 @@
   font-family: Manrope, var(--urdu);
   font-size: 17px;
   color: var(--ink);
+}
+/* What the AI would ask next. One press puts it on the phone. */
+#suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 18px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
+}
+#suggest[hidden] {
+  display: none;
+}
+#suggest button {
+  padding: 5px 16px;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.9;
 }
 .talk {
   border-top: 1px solid var(--line);
@@ -653,11 +702,76 @@
   gap: 8px;
   padding: 9px 14px;
 }
+.notice:has(#firstDanger:not([hidden])) {
+  flex-wrap: wrap;
+}
 .notice,
 #mapNote.warn {
   background: var(--warn);
   color: var(--warn-ink);
   font-weight: 700;
+}
+/* Something changed after help was approved: the first thing on the panel, until the operator presses the button. */
+#late {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#late li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--stop);
+  color: #fff;
+  border-bottom: 1px solid #ffffff55;
+}
+#late .icon {
+  flex: none;
+  font-size: 26px;
+}
+#late li > span {
+  flex: 1;
+  min-width: 0;
+}
+#late b,
+#late [dir] {
+  display: block;
+}
+#late [dir] {
+  font-size: 19px;
+}
+#late button {
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 40px;
+  font-weight: 700;
+  background: #fff;
+  color: var(--stop);
+}
+/* The red box gets its room from the title and the notes, so the buttons below stay in sight. */
+.incident:has(#late:not([hidden])) .band {
+  min-height: 64px;
+}
+.incident:has(#late:not([hidden])) .band .drawing {
+  width: 60px;
+}
+.incident:has(#late:not([hidden])) .band .title {
+  font-size: 26px;
+}
+.incident:has(#late:not([hidden])) :is(#mapNote, #unknown) {
+  display: none;
+}
+.incident:has(#late:not([hidden])) .where {
+  min-height: 90px;
+}
+/* What an answer was before the caller corrected it. */
+.was {
+  display: block;
+  font-family: Manrope, var(--urdu);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 .actions {
   display: flex;
@@ -765,6 +879,9 @@
   animation: appear 220ms ease-out;
 }
 @media (hover: hover) and (pointer: fine) {
+  #suggest button:hover {
+    border-color: var(--ink-3);
+  }
   .desk .quiet:hover {
     background: var(--line);
   }
@@ -812,6 +929,23 @@
 }
 #incoming b {
   font-weight: 800;
+}
+#incoming .level {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink-3);
+}
+#incoming .critical {
+  border-color: var(--stop);
+  background: var(--stop);
+  color: #fff;
+}
+#incoming .urgent {
+  border-color: var(--stop);
+  color: var(--stop);
 }
 #incoming span {
   flex: 1;

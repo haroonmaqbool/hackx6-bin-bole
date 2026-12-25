@@ -322,28 +322,3 @@
 .bb-ending img[hidden] {
   display: none;
 }
-[data-face='wave'] .bb-ending::before {
-  content: '';
-  position: absolute;
-  inset: 93% 19% 0 33%;
-  background: radial-gradient(ellipse, #36251152, transparent 70%);
-}
-
-/* Approved app courtyard stays behind the illustration, clear of the Urdu message. */
-#ended #farewell[data-face='wave'] {
-  justify-content: flex-end; /* the note stays below the courtyard */
-  position: relative;
-  isolation: isolate;
-}
-#ended #farewell[data-face='wave']::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 26px;
-  z-index: -1;
-  border-radius: 26px;
-  background: url('/shared/courtyard.webp') right center / 200% 100% no-repeat;
-}
-#ended #farewell[data-face='wave'] .bb-ending {
-  left: -2.8%;
-  width: min(100%, 22dvh, 192px);
-}

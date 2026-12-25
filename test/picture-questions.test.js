@@ -33,10 +33,14 @@ function open() {
   return { show, wait: (ms) => (now += ms) };
 }
 
-test('a question that replaces another is shown, and a tap meant for the old one does not answer it', () => {
+test('a tap meant for the screen before does not answer the question that has just appeared', () => {
   const { show, wait } = open();
   const heard = [];
-  show('breathing', () => heard.push('breathing')).onclick();
+  const first = show('breathing', () => heard.push('breathing'));
+  first.onclick(); // also the first question: it covers the button just pressed
+  assert.deepEqual(heard, []);
+  wait(500);
+  first.onclick();
   const second = show('conscious', () => heard.push('conscious'));
   second.onclick(); // the finger was already on its way down
   assert.deepEqual(heard, ['breathing']);
