@@ -333,6 +333,63 @@ test('"is this a prank?" is answered without the AI, so it never lands on the ph
     assert.notEqual(quick(text), 'real', text);
 });
 
+test('the operator\'s opening, "human or machine?" and "can you speak?" are answered at once, as in the sample calls', () => {
+  const quick = (text) => quickSay(text)?.say ?? quickSay(text)?.slot ?? null;
+  for (const text of [
+    'Assalam o alaikum, 1122, aap ki kya emergency hai?',
+    '1122 rescue, bataiye kya hua?',
+    '15 police, kya masla hai?',
+    'ریسکیو ون ون ٹو ٹو، جی بتائیں کیا ہوا ہے؟',
+    'Rescue 1122, what is your emergency?',
+    'جی دوبارہ پورا بتائیں کیا ہوا ہے',
+  ])
+    assert.equal(quick(text), 'summary', text);
+  for (const text of ['hello? kaun bol raha hai?', 'aap insaan ho ya machine?', 'are you a robot?'])
+    assert.equal(quick(text), 'are_you_ai', text);
+  assert.equal(quick('kya aap bol sakti hain?'), 'cannot_speak');
+  assert.equal(quick('ہیلو؟ آواز آ رہی ہے؟'), 'listening');
+  // A bare "what happened?" stays the fact emergency_type; the patient's speech and "who is it?" go to the AI.
+  for (const text of ['kya hua?', 'kya masla hai?', 'kya woh bol sakte hain?', 'kaun hai?'])
+    assert.equal(quick(text), null, text);
+  const s = callWith({ ...fire, floor: '3' });
+  assert.equal(
+    composeReply(s, quickSay('Rescue 1122, what is your emergency?')).say,
+    'یہاں آگ لگی ہے۔ ان کا مقام ابھی معلوم نہیں ہے۔ وہ تیسری منزل پر ہیں۔',
+  );
+});
+
+test('"who are you?" twice: the long answer once, then the short one', () => {
+  const s = callWith(fire);
+  const who = () => composeReply(s, { slot: 'are_you_ai', facts: [], ask: [], talk: '' }).say;
+  assert.equal(who(), LINES.ai);
+  s.log.push({ who: 'ai', text: LINES.ai });
+  assert.equal(who(), LINES.aiAgain);
+  assert.deepEqual(answer(s, 'are_you_ai').say, [LINES.aiAgain]); // without the AI too
+});
+
+test('facts the operator already heard are not read out again, unless their words name them', () => {
+  const s = callWith({ emergency_type: 'medical', medical_kind: 'collapse', breathing: 'yes', conscious: 'yes' });
+  s.log.push({ who: 'ai', text: composeReply(s, {}, { intro: true }).say });
+  const listed = ['emergency_type', 'medical_kind', 'breathing', 'conscious', 'location'];
+  // A ready question, and a question in words: only the asking line.
+  const asking = composeReply(s, { slot: 'people_count', facts: listed, ask: ['people_count'], talk: '' });
+  assert.equal(asking.say, 'ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ وہاں کتنے لوگ ہیں۔');
+  passOn(s, 'dhuan kitna hai?', { answers: 'yes_no' });
+  assert.equal(composeReply(s, { slot: 'custom', facts: listed, ask: [], talk: '' }).say, LINES.asked);
+  // "Heart attack, right?": what they tapped about that, not the whole story again.
+  assert.equal(
+    composeReply(s, { slot: 'medical_kind', facts: listed, ask: [], talk: '' }).say,
+    'متاثرہ شخص اچانک گر گیا ہے۔',
+  );
+  // "Hosh mein hain aur saans le rahe hain?" asked again: both, because the words name both.
+  const again = { slot: 'conscious', facts: ['conscious', 'breathing'], ask: [], talk: '' };
+  assert.equal(composeReply(s, again).say, 'متاثرہ شخص ہوش میں ہے۔');
+  assert.equal(
+    composeReply(s, { ...again, mentioned: ['conscious', 'breathing'] }).say,
+    'متاثرہ شخص ہوش میں ہے۔ وہ ٹھیک سے سانس لے رہے ہیں۔',
+  );
+});
+
 test('nothing the operator did not ask reaches the phone', () => {
   const s = callWith({ ...fire, floor: '3' });
   // "tell me everything again": the facts, and no question, whatever the AI listed beside it
