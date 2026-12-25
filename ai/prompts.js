@@ -50,7 +50,7 @@ Your reply has two parts, and code joins them:
   listening: they greet you, check the line or only acknowledge (hello? awaaz aa rahi hai? acha, ok, theek hai, ji)
   holding: they ask you to wait or stay on the line (ek minute, hold karein, line par rahein, call cut na karein)
   grateful: they thank you. Add it too when they say help is being sent or is on its way, but that news is for the person as well: slot instruction, so it reaches their phone
-  real: they doubt the call (prank? fake? mazaak? jhoot?)
+  real: they doubt the call (prank? fake? mazaak? jhoot?) or say that the person or you are lying, and name no fact
   cannot_speak: they ask why the person does not talk, or want to talk to them, or want the phone given to them
   source: they ask how you know, whether you saw it yourself, or whether you are sure. When they doubt one thing ("pakki baat hai paanchvi manzil?", "sure they are trapped?"), put that fact in facts as well
   summary: they ask for the whole picture (kya hua hai poora batayein, dobara batayein, halat kaisi hai, ji bolein, batayein). Code then says every confirmed fact.

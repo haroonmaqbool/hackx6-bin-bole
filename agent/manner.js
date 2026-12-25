@@ -13,7 +13,7 @@ const PLEAS = {
 };
 // The first is the line the rest of the code uses. Each is true whenever that one is.
 const WAYS = [
-  [LINES.asked, 'جی، میں ان سے پوچھ رہا ہوں۔ بس ایک لمحہ۔', 'یہ سوال ان کے فون پر ہے۔ جواب ملتے ہی بتاتا ہوں۔'],
+  [LINES.asked, 'میں ان سے پوچھ رہا ہوں۔ بس ایک لمحہ۔', 'یہ سوال ان کے فون پر ہے۔ جواب ملتے ہی بتاتا ہوں۔'],
   [LINES.noAnswer, 'اس کا جواب ابھی نہیں آیا۔ براہ کرم لائن پر رہیے۔'],
   [LINES.onScreen, 'جی، میں نے آپ کی بات ان کے فون پر دکھا دی ہے۔'],
   [LINES.thanks, 'بہت مہربانی آپ کی۔ میں یہیں ہوں۔'],

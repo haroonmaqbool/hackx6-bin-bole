@@ -127,6 +127,12 @@ const CHAT = [
     'real',
     /^((hello|helo|ہیلو) )?((is )?this (is )?(a )?(prank|joke|fake)( call)?|(kya |کیا )?(yeh|ye|یہ) (koi |کوئی )?(mazaq|mazak|mazaaq|mazaak|prank|fake|jhooti|jhuti|مذاق|مزاق|جھوٹی|جعلی)( call| کال)?( to nahi| to nahin| تو نہیں)?( hai| ہے)?( kya| کیا)?|(kya |کیا )?(aap|ap|tum|آپ|تم) (mazaq|mazak|mazaaq|mazaak|prank|مذاق|مزاق)( to nahi| to nahin| تو نہیں)? (kar rahe (hain|ho)|کر رہے (ہیں|ہو))( kya| کیا)?)$/,
   ],
+  // "They are lying to you": the same doubt.
+  [
+    'statement',
+    'real',
+    /^((yeh|ye|یہ) (sab |سب )?(jhoot|jhooth|jhut|جھوٹ) (hai|ہے)|((woh|wo|yeh|ye|aap|ap|tum|وہ|یہ|آپ|تم) )?((aap|ap|tum|آپ|تم) (se|سے) )?(jhoot|jhooth|jhut|جھوٹ) (bol|بول) (rahe|rahay|raha|رہے|رہا)( (hain|ho|hai|ہیں|ہو|ہے))?( (aap|ap|tum|آپ|تم) (se|سے))?|(they are|they're|you are|you're) lying( to you)?)$/,
+  ],
   ['statement', 'grateful', /^(bohat |bahut |بہت )?(shukriya|thank you|thanks|شکریہ)( (ji|جی))?$/],
 ];
 export function quickSay(text) {

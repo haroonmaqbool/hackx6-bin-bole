@@ -397,6 +397,36 @@ test('"did you see it yourself?" is never answered with "yes, I am an AI"', () =
   assert.equal(reply('کیا آپ انسان ہیں؟', 'none'), LINES.ai);
 });
 
+test('no answer to a doubt opens with "yes": "they are lying to you" is never met with "ji"', () => {
+  // Whatever line the AI picks for words it did not catch, only "ji nahi" may open with ji.
+  for (const [name, line] of [
+    ...Object.entries(SAY),
+    ...Object.entries(SOURCE),
+    ['ai', LINES.ai],
+    ['asked', LINES.asked],
+  ])
+    assert.doesNotMatch(line, /^(جی(?! نہیں)|ہاں|بالکل)/, name);
+  const quick = (text) => quickSay(text)?.say ?? null;
+  for (const text of [
+    'jhoot bol rahe hain tum se',
+    'woh aap se jhoot bol rahe hain',
+    'aap jhoot bol rahe ho',
+    'yeh jhoot hai',
+    'they are lying',
+    'وہ جھوٹ بول رہے ہیں۔',
+    'جھوٹ بول رہے تم سے۔',
+    'یہ سب جھوٹ ہے',
+  ])
+    assert.equal(quick(text), 'real', text);
+  // More than the doubt, or about someone else: left to the AI.
+  for (const text of [
+    'woh jhoot bol rahe hain ke woh paanchvi manzil par hain',
+    'hamla awar jhoot bol raha hai',
+    'buzurg bol rahe hain',
+  ])
+    assert.equal(quick(text), null, text);
+});
+
 test('a leading question is known as one also when the listening service puts a full stop after its question mark', () => {
   for (const end of ['؟۔', ' ؟۔', '?.', '؟ ۔'])
     for (const say of ['grateful', 'listening', 'none'])
