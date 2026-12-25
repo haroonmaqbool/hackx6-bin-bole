@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/leaflet.css">
 <link rel="stylesheet" href="/shared/shared.css">
 <link rel="stylesheet" href="/shared/motion.css">
+<link rel="stylesheet" href="/shared/rescuer.css">
 <link rel="stylesheet" href="/operator/crew.css">
 <link rel="stylesheet" href="/operator/small-screens.css">
 </head>
@@ -37,7 +38,7 @@
       <div id="map" hidden></div>
       <a class="yes" id="navigate" target="_blank" rel="noopener" hidden><i data-icon="pin"></i>Navigate</a>
     </section>
-    <figure id="photo" hidden><img alt="Photo from the caller"><figcaption>Photo from the caller. Not checked.</figcaption></figure>
+    <figure id="photo" hidden><span class="frame"><img alt="Photo from the caller"><span class="marks"></span></span><figcaption></figcaption></figure>
   </div>
   <footer>Demo. Only what the caller tapped is shown here. Updates live. <span id="callId"></span></footer>
 </main>
@@ -50,6 +51,7 @@
 <script src="/shared/drawings.js"></script>
 <script src="/shared/motion.js"></script>
 <script src="/shared/shared.js"></script>
+<script src="/shared/rescuer.js"></script>
 <script src="/operator/crew.js"></script>
 </body>
 </html>

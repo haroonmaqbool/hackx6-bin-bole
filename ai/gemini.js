@@ -2,6 +2,15 @@
 const { env } = process;
 export const TIMEOUT_MS = 8000; // past this, the agent asks the operator to repeat
 
+// A model that is out of quota is left alone for a while by those who can wait (the camera, ai/photo.js).
+const LEAST_REST_MS = 30000;
+const restUntil = new Map(); // by model
+export const restOf = (model) => Math.max(0, (restUntil.get(model) ?? 0) - Date.now());
+function rest(model, error) {
+  const delay = error?.details?.find?.(({ retryDelay }) => retryDelay)?.retryDelay; // such as "37s"
+  restUntil.set(model, Date.now() + Math.max(LEAST_REST_MS, (parseFloat(delay) || 0) * 1000));
+}
+
 export async function gemini(model, parts, generationConfig, timeout = TIMEOUT_MS) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -10,6 +19,7 @@ export async function gemini(model, parts, generationConfig, timeout = TIMEOUT_M
     signal: AbortSignal.timeout(timeout),
   });
   const j = await r.json();
+  if (r.status === 429) rest(model, j.error);
   if (!r.ok) throw new Error(`${model} ${r.status}: ${j.error?.message}`);
   return j.candidates[0].content.parts;
 }

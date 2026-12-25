@@ -37,13 +37,37 @@ function renderPlace(place) {
   if (wasHidden) map.resize(); // Leaflet could not measure the map while it was hidden
 }
 
-// The photo is loaded once, when it arrives.
+// The photo is loaded once, and drawn again when its mark arrives: the AI may mark a photo seconds after it came.
+// The mark is the one on the operator's desk, and the words say who made it.
 let shownPhoto;
-function renderPhoto(id) {
-  if (id === shownPhoto) return;
-  shownPhoto = id;
+function renderPhoto(id, mark) {
+  const drawn = id && `${id} ${mark?.x}`;
+  if (drawn === shownPhoto) return;
+  shownPhoto = drawn;
   $('photo').hidden = !id;
-  if (id) $('photo').querySelector('img').src = `/photo/${encodeURIComponent(id)}.jpg${keyed}`;
+  const image = $('photo').querySelector('img');
+  const marks = $('photo').querySelector('.marks');
+  marks.replaceChildren();
+  if (!id) return image.removeAttribute('src'); // its time is over: it leaves this screen too
+  const whose = !mark
+    ? 'No place marked.'
+    : !mark.region
+      ? 'A place is marked.'
+      : mark.region.manual
+        ? 'The caller marked this area.'
+        : "The camera marked this area. It is the camera's guess, not confirmed.";
+  $('photo').querySelector('figcaption').textContent = `Photo from the caller, not checked. ${whose}`;
+  image.onload = () => {
+    if (shownPhoto !== drawn) return;
+    const aspect = image.naturalWidth / image.naturalHeight;
+    image.parentElement.style.setProperty('--aspect', aspect);
+    if (!mark) return;
+    const highlight = photoHighlight();
+    placeHighlight(highlight, mark.region ?? focusRegion(mark, null, aspect, mark.x < 0.5 ? 1 : -1, false), mark);
+    highlight.classList.add('planted');
+    marks.replaceChildren(highlight);
+  };
+  image.src = `/photo/${encodeURIComponent(id)}.jpg${keyed}`;
 }
 
 // Each part is written only when it changed (put), so the card does not flicker while the crew reads it.
@@ -66,7 +90,7 @@ function render(card) {
   $('unasked').hidden = !card.notAsked.length;
   put($('notAsked'), escapeHtml(card.notAsked.join(', ')));
   renderPlace(idle ? null : card.place);
-  renderPhoto(card.photo);
+  renderPhoto(card.photo, card.photoMark);
   $('callId').textContent = card.id ? `Call ${card.id}` : '';
 }
 

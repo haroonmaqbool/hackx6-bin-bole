@@ -109,7 +109,7 @@
   font-size: 50px;
   color: #fff;
 }
-/* The photo sends itself when the button is full: SEND_AFTER_MS in camera.js. */
+/* The photo sends itself when the button is full. camera.js sets how full, and how fast: in time with the guide. */
 #cameraSend {
   position: relative;
   overflow: hidden;
@@ -124,12 +124,21 @@
   inset: 0;
   background: #0005;
   transform-origin: left;
-  animation: sendingSoon 3000ms linear both;
+  transform: scaleX(var(--fill, 0));
+  transition: transform var(--fill-ms, 0ms) linear;
 }
-@keyframes sendingSoon {
-  from {
-    transform: scaleX(0);
-  }
+/* Her flag stands: the marked place lights up and the rest steps back, as the operator will see it. */
+#camera[data-mode='still'] .photoHighlight {
+  box-shadow:
+    0 0 0 var(--line-width) #071a27b3,
+    0 0 0 200vmax #071a2700;
+  background: none;
+  transition: box-shadow 500ms ease-out;
+}
+#camera[data-mode='still'] .photoHighlight.planted {
+  box-shadow:
+    0 0 0 var(--line-width) #071a27b3,
+    0 0 0 200vmax #071a27a6;
 }
 #camera .file {
   inset: 84px 14px 18px;

@@ -124,6 +124,9 @@ export function handover(state, now) {
       .map((slot) => FACTS[slot].label),
     place: state.location,
     photo: state.photo?.id ?? null,
+    // Where help is needed in it, if a place is marked: by the caller, or by the camera as a guess (region.manual).
+    photoMark:
+      state.photo?.x === undefined ? null : { x: state.photo.x, y: state.photo.y, region: state.photo.region ?? null },
     warnings: [
       ...Object.entries(state.changed)
         .filter(([, { late }]) => late)

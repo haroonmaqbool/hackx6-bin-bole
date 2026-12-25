@@ -8,13 +8,15 @@ const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url
 
 for (const page of ['user/user.html', 'operator/operator.html', 'dashboard/proof.html'])
   test(`no two scripts of ${page} use the same name`, () => {
-    const ours = [...read(page).matchAll(/<script src="\/((?:shared|user|operator|dashboard)\/[^"]+)"/g)].map(([, path]) => path);
+    const ours = [...read(page).matchAll(/<script src="\/((?:shared|user|operator|dashboard)\/[^"]+)"/g)].map(
+      ([, path]) => path,
+    );
     assert.ok(ours.length > 5);
     assert.doesNotThrow(() => new vm.Script(ours.map(read).join('\n;\n')));
   });
 
 test('the send button is full exactly when the photo sends itself', () => {
-  const [, wait] = read('user/camera.js').match(/SEND_AFTER_MS = (\d+)/);
-  const [, fill] = read('user/camera.css').match(/sendingSoon (\d+)ms/);
-  assert.equal(fill, wait);
+  // One function starts both the last stretch of the button and the timer, with the same time.
+  assert.match(read('user/camera.js'), /fill\(1, ms\);\s+sendIn\(ms\);/);
+  assert.match(read('user/camera.css'), /transition: transform var\(--fill-ms, 0ms\) linear/);
 });

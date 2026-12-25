@@ -4,20 +4,36 @@
 // serious box, plants her flag and walks away, and the photo sends itself after a few seconds. If a second model on the
 // phone is surer of another box, she goes there. A tap moves the flag and always wins.
 // "Take it again" stops it. From then on the user takes the photo: the camera chose the wrong moment once already.
+// A photo taken with the shutter sends itself in the same way.
 // The boxes and the flag then stay on their spot of the scene as the phone moves (steady.js).
 
 const LONGEST_SIDE = 1280; // pixels: clear enough for the operator, small enough for a weak signal
 const LOOK_SIDE = 768; // the AI needs less
 const FIRST_LOOK_MS = 500; // the picture needs a moment to become sharp
-const NEXT_LOOK_MS = 1800;
+// The AI's quota is small, so the camera asks only when it is worth it: later after each picture without a find, not in
+// the middle of a move, which blurs the picture, and much later when the scene is still the same.
+const PAUSES_MS = [2000, 3000, 5000, 8000];
+const SAME_SCENE_MS = 8000;
+const TICK_MS = 400; // how often it checks whether that time has come
+const CHECK_AGAIN_MS = 1800; // for the second model
+const HAND_TRIES = 6; // a hand that never rests: look anyway
+const HAND_WAIT_MS = 150;
+const DARK = 45; // average light, of 255: below it the phone's lamp goes on
 const LAST_CHECK_MS = 1200;
 const LEAST_ROOM = 0.14; // of the picture's height above the flag: with less she would be tiny, so the flag comes alone
 const FLAG_HOLD_MS = 640; // she stands by her flag this long, then walks away
 const MOST_LOOKS = 12; // each time the camera is opened
-const ASK_AFTER = 3; // looks that found nothing before the person is asked to tap: the first is often of the floor
+const ASK_AFTER = 2; // looks that found nothing before the person is asked to tap: the first is often of the floor
 const HIDE_AFTER_MS = 400; // the scene cannot be followed: no mark is better than one in the wrong place
 const GIVE_UP_MS = 4000; // ...and after this the camera looks for the danger again
-const SEND_AFTER_MS = 3000; // an automatic photo can be stopped this long, also shown on the button (camera.css)
+// An automatic photo can be stopped until the send button is full (camera.css). The button keeps time with the guide: it
+// fills slowly while she walks in, and the rest while the marked place is lit up. Then the photo goes.
+const SEND_AFTER_MS = 3000; // with nothing marked
+const LIT_MS = 2600;
+// After the shutter the AI still has to find the place: the photo waits this long for it, so that she can come.
+const FIND_WAIT_MS = 7000;
+const NOTHING_FOUND_MS = 1500; // and goes this soon after the AI found nothing
+const FULL_ON_ARRIVAL = 0.55; // of the button
 const BUTTONS_WAIT_MS = 500; // a finger on its way to the shutter must not land on the buttons that take its place
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -64,8 +80,28 @@ function makeEyes(video) {
   };
 }
 
-// find(jpeg): asks the AI for boxes. confirm(picture, boxes): { looked, box, score }, the box a second model is most sure of. It
-// has not looked while it is still loading. onToggle(): opened or closed. send(jpeg, { x, y, marks, region, sees, match }): only after confirmation.
+// A picture as a few large squares of light, so that a small shake of the hand changes little.
+const SQUARE = 20;
+function squaresOf({ grey, width, height }) {
+  const [columns, rows] = [Math.floor(width / SQUARE), Math.floor(height / SQUARE)];
+  const squares = new Array(columns * rows).fill(0);
+  for (let y = 0; y < rows * SQUARE; y++)
+    for (let x = 0; x < columns * SQUARE; x++)
+      squares[Math.floor(y / SQUARE) * columns + Math.floor(x / SQUARE)] += grey[y * width + x] / SQUARE ** 2;
+  return squares;
+}
+const lightOf = (squares) => squares.reduce((sum, n) => sum + n, 0) / squares.length;
+// How different two pictures are, without the change of light that a camera makes by itself.
+function differenceOf(one, other) {
+  if (one.length !== other.length) return Infinity;
+  const [a, b] = [lightOf(one), lightOf(other)];
+  return one.reduce((sum, n, i) => sum + Math.abs(n - a - (other[i] - b)), 0) / one.length;
+}
+const SAME_SCENE = 6; // of 255
+const MOVING = 4; // between two pictures HAND_WAIT_MS apart
+
+// find(jpeg): asks the AI, { looked, marks, id, wait } (lookForProblems in server.js). confirm(picture, boxes): { looked, box, score }, the box a second model is most sure of. It
+// has not looked while it is still loading. onToggle(): opened or closed. send(jpeg, { x, y, marks, region, sees, match, look }): only after confirmation.
 function makeCamera({ find, confirm, send, onToggle }) {
   const [screen, video, still, guide, layer] = [
     'camera',
@@ -97,7 +133,11 @@ function makeCamera({ find, confirm, send, onToggle }) {
   let byHand = false; // the user takes the photo
   let snappedAt = -Infinity; // when the camera took one by itself
   let sending; // the timer that sends it
-  let asked = Promise.resolve([]); // the AI's last answer
+  let lit = false; // the button is on its last stretch
+  let finding = false; // the AI is looking for the place on the photo that was taken
+  let asked = Promise.resolve(); // the AI's last answer
+  let lookId = null; // the AI's look at the very photo that is sent, so that it is not asked about it twice
+  let lamp = false; // the phone's own light is on
 
   guide.innerHTML = RESCUER;
   const upper = guide.querySelector('.bb-upper');
@@ -159,16 +199,52 @@ function makeCamera({ find, confirm, send, onToggle }) {
   const lost = () => selected && !region.manual && !marks.includes(selected);
   const inView = ({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
 
+  // At night the AI and the operator would see nothing. The lamp stays on until the camera closes, or it would flicker.
+  // Not for someone who hides. Phones without a lamp the browser may use stay as they are.
+  async function useLamp(on) {
+    const [track] = stream?.getVideoTracks() ?? [];
+    if (lamp === on || !track?.getCapabilities?.().torch) return;
+    lamp = on;
+    await track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+    await wait(HAND_WAIT_MS * 2); // the picture needs a moment to get used to it
+  }
+
+  const squaresNow = () => squaresOf(see(ratio()));
+  async function steadyHand() {
+    let before = squaresNow();
+    for (let i = 0; i < HAND_TRIES && isLive(); i++) {
+      await wait(HAND_WAIT_MS);
+      if (!isLive()) return;
+      const now = squaresNow();
+      if (differenceOf(before, now) < MOVING) return;
+      before = now;
+    }
+  }
+
   // Look every few seconds until something is found or the user has shown the place, and again only when the scene was
   // lost: turned away from, the marks wait on their spot. Without an answer the camera still works.
   async function lookAround(mine) {
     const over = () => mine !== opening || !isLive() || region?.manual; // the user's own place counts
-    for (let looks = 0; looks < MOST_LOOKS;) {
-      await wait(looks ? NEXT_LOOK_MS : FIRST_LOOK_MS);
+    let looks = 0;
+    let nextAt = 0;
+    let last = null; // the last picture without a find: { squares, at }
+    let pause = FIRST_LOOK_MS;
+    while (looks < MOST_LOOKS) {
+      await wait(pause);
       if (over()) return;
+      pause = marks.length ? CHECK_AGAIN_MS : TICK_MS;
+      if (document.hidden) continue; // the picture stands still
       if (lost()) forget();
       if (!marks.length) {
-        looks += 1;
+        const squares = squaresNow();
+        const silent = !!screen.closest('.silent');
+        await useLamp(!silent && (lamp || lightOf(squares) < DARK));
+        if (over()) return;
+        const now = performance.now();
+        if (now < nextAt) continue;
+        if (last && now - last.at < SAME_SCENE_MS && differenceOf(last.squares, squares) < SAME_SCENE) continue;
+        await steadyHand();
+        if (over()) return;
         const shot = drawVisible(...liveView(), LONGEST_SIDE, document.createElement('canvas'));
         const picture = drawVisible(
           shot,
@@ -178,13 +254,24 @@ function makeCamera({ find, confirm, send, onToggle }) {
           LOOK_SIDE,
           document.createElement('canvas'),
         );
+        last = { squares: squaresNow() };
         looking = true;
         holdScene();
         const found = await ask(await toJpeg(picture, 0.7));
         looking = false;
         if (over()) return;
-        if (found.length && !byHand) return snap(shot, found);
-        showMarks(found);
+        last.at = performance.now();
+        if (!found.looked) {
+          // The AI is resting or out of reach: the person can tap and press the shutter meanwhile.
+          last = null;
+          nextAt = performance.now() + (found.wait ?? SAME_SCENE_MS);
+          screen.classList.add('nothing');
+          continue;
+        }
+        nextAt = last.at + PAUSES_MS[Math.min(looks, PAUSES_MS.length - 1)];
+        looks += 1;
+        if (found.marks.length && !byHand) return snap(shot, found);
+        showMarks(found.marks);
         screen.classList.toggle('nothing', !marks.length && looks >= ASK_AFTER);
         // At once, the most serious first. The second model may still be loading, and nobody should wait for it.
         if (marks.length) walkTo(middleOf(marks[0]), marks[0], false);
@@ -218,6 +305,7 @@ function makeCamera({ find, confirm, send, onToggle }) {
     positionGuide(at);
     for (const part of [upper, ...legs]) part.style.transform = '';
     highlight.classList.add('planted');
+    if (sending) lastStretch(LIT_MS);
     if (!comes) return hideGuide();
     guide.className = 'guide planted';
     leaving = { side: region.side, at: performance.now() + FLAG_HOLD_MS };
@@ -284,6 +372,7 @@ function makeCamera({ find, confirm, send, onToggle }) {
       positionGuide(from);
     }
     if (walk || isLive()) scheduleFrame();
+    if (sending && walk) whileSheWalks();
     if (!isLive()) verifying = verify();
   }
 
@@ -376,7 +465,9 @@ function makeCamera({ find, confirm, send, onToggle }) {
   function begin() {
     lastTracked = -Infinity;
     steady = driftedAt = null;
-    looking = false;
+    looking = lamp = false;
+    lookId = null;
+    finding = false;
     forget();
     showMarks([]);
     screen.classList.remove('nothing');
@@ -404,6 +495,8 @@ function makeCamera({ find, confirm, send, onToggle }) {
       const got = await navigator.mediaDevices.getUserMedia({ video: wanted });
       if (mine !== opening) return got.getTracks().forEach((track) => track.stop());
       stream = video.srcObject = got;
+      // A phone call or another app can take the camera away.
+      got.getVideoTracks()[0].onended = () => mine === opening && resume();
       await video.play();
       if (mine !== opening) return;
       mode('live');
@@ -412,6 +505,15 @@ function makeCamera({ find, confirm, send, onToggle }) {
       if (mine === opening) mode('file');
     }
   }
+
+  // The page is back, or the camera was taken away: go on if it can, or open it again. Not in the background, where the
+  // phone gives no camera: coming back does it then.
+  function resume() {
+    if (document.hidden || !isLive()) return;
+    if (stream?.getVideoTracks()[0]?.readyState !== 'live') return void open();
+    video.play().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', resume);
 
   function close() {
     opening += 1;
@@ -441,15 +543,37 @@ function makeCamera({ find, confirm, send, onToggle }) {
       region = { ...focusRegion(flag, selected, still.width / still.height, side, manual), wide };
       placeHighlight(highlight, region, flag); // all of it on the photo
     }
-    if (!marks.length) {
+    lookId = seen?.id ?? null;
+    if (!marks.length && seen) {
+      lookId = seen.id ?? null;
+      showMarks(seen.marks);
+    } else if (!marks.length) {
+      const gone = () => mine !== opening || screen.dataset.mode !== 'still';
       const picture = document.createElement('canvas');
       drawVisible(still, still.width, still.height, ratio(), LOOK_SIDE, picture);
-      const found = seen ?? (await toJpeg(picture, 0.7).then(ask)); // however late: tapping and sending do not wait for it
-      if (mine !== opening || screen.dataset.mode !== 'still') return;
-      showMarks(found);
+      finding = true; // however late the answer: a tap does not wait for it, and sending only FIND_WAIT_MS
+      // The AI was looking when the shutter was pressed. What it finds is moved to where it is on this photo.
+      if (looking && steady && !steady.lost) {
+        const { marks: earlier } = await asked;
+        if (gone()) return;
+        showMarks(earlier);
+        marks.forEach(follow);
+        marks = marks.filter((mark) => inView(middleOf(mark)) || void mark.element.remove());
+        marks.forEach(placeMark);
+      }
+      if (!marks.length) {
+        const found = await toJpeg(picture, 0.7).then(ask);
+        if (gone()) return;
+        lookId = found.id ?? null;
+        showMarks(found.marks);
+      }
+      finding = false;
     }
     if (flag) return void (verifying ??= verify());
-    if (!marks.length) return;
+    if (!marks.length) {
+      if (sending) lastStretch(Math.max(NOTHING_FOUND_MS, snappedAt + SEND_AFTER_MS - performance.now()));
+      return;
+    }
     walkTo(middleOf(marks[0]), marks[0], false);
     if (marks.length < 2) return;
     const { box } = await confirm(still, marks);
@@ -458,13 +582,17 @@ function makeCamera({ find, confirm, send, onToggle }) {
   }
 
   // The camera takes the photo by itself, and sends it unless the user stops it.
-  async function snap(shot, found) {
-    const mine = opening;
-    snappedAt = performance.now();
-    const settled = freeze(shot, shot.width, shot.height, found);
+  function snap(shot, found) {
+    sendByItself(shot, shot.width, shot.height, found);
     stopVideo();
-    await settled;
-    if (mine === opening && screen.dataset.mode === 'still') sendSoon();
+  }
+
+  // Someone in panic presses the shutter and believes that is all. So that photo sends itself too, and can be stopped in
+  // the same way. The AI gets a moment to find the place. If it needs longer, it looks after the photo is sent.
+  function sendByItself(source, width, height, seen) {
+    snappedAt = performance.now(); // a second press of the shutter must not land on the buttons in its place
+    freeze(source, width, height, seen);
+    sendSoon();
   }
   const settling = () => performance.now() - snappedAt < BUTTONS_WAIT_MS;
 
@@ -473,11 +601,36 @@ function makeCamera({ find, confirm, send, onToggle }) {
     sending = null;
     screen.classList.remove('sending');
   }
+  const fill = (part, ms) => {
+    $('cameraSend').style.setProperty('--fill', part);
+    $('cameraSend').style.setProperty('--fill-ms', `${ms}ms`);
+  };
+  function sendIn(ms) {
+    clearTimeout(sending);
+    sending = setTimeout(sendPhoto, ms);
+  }
   function sendSoon() {
     keepPhoto();
-    void screen.offsetWidth; // the button starts filling from the beginning again
+    lit = false;
+    fill(0, 0);
     screen.classList.add('sending');
-    sending = setTimeout(sendPhoto, SEND_AFTER_MS);
+    void screen.offsetWidth; // the button starts filling from the beginning again
+    if (walk) whileSheWalks();
+    else if (finding && !flag) {
+      fill(FULL_ON_ARRIVAL / 2, FIND_WAIT_MS);
+      sendIn(FIND_WAIT_MS);
+    } else lastStretch(flag ? LIT_MS : SEND_AFTER_MS);
+  }
+  // The photo goes even if she never arrives: a hidden page draws no steps.
+  function whileSheWalks() {
+    const left = Math.max(0, walk.start + walk.duration - performance.now());
+    fill(lit ? 1 : FULL_ON_ARRIVAL, left);
+    sendIn(left + LIT_MS + 500);
+  }
+  function lastStretch(ms) {
+    lit = true;
+    fill(1, ms);
+    sendIn(ms);
   }
 
   $('cameraStage').onclick = ({ clientX, clientY }) => {
@@ -492,7 +645,7 @@ function makeCamera({ find, confirm, send, onToggle }) {
   };
   $('cameraShoot').onclick = () => {
     if (!video.videoWidth) return; // no picture yet: an empty photo would be worse than a second tap
-    freeze(video, video.videoWidth, video.videoHeight);
+    sendByItself(video, video.videoWidth, video.videoHeight);
     stopVideo();
   };
   $('cameraFile').onchange = async ({ target }) => {
@@ -501,7 +654,7 @@ function makeCamera({ find, confirm, send, onToggle }) {
     target.value = ''; // so the same photo can be chosen again
     if (!file) return;
     const picture = await createImageBitmap(file).catch(() => null);
-    if (picture && mine === opening && !screen.hidden) freeze(picture, picture.width, picture.height);
+    if (picture && mine === opening && !screen.hidden) sendByItself(picture, picture.width, picture.height);
     picture?.close();
   };
   $('cameraClose').onclick = close;
@@ -523,7 +676,14 @@ function makeCamera({ find, confirm, send, onToggle }) {
     if (mine !== opening || !jpeg) return;
     const seen = sure && sure.box === selected ? sure : null;
     close();
-    send(jpeg, { ...place, marks: boxes, region: place && chosen, sees: seen?.box.kind, match: seen?.score });
+    send(jpeg, {
+      ...place,
+      marks: boxes,
+      region: place && chosen,
+      sees: seen?.box.kind,
+      match: seen?.score,
+      look: lookId,
+    });
   }
   const openFresh = () => {
     byHand = false;

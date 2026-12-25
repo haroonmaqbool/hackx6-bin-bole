@@ -152,6 +152,67 @@ test("a crew link shows its own call's card and opens nothing else", async () =>
   assert.equal(closed.photo, null);
 });
 
+// Opens a call with a marked photo, as far as the operator's approval, and returns what the crew's link needs.
+async function approvedCall(site) {
+  const cookie = `phone=${randomUUID()}`;
+  await ask(site, 'POST', '/start', { cookie, body: '{"emergency_type":"accident"}' });
+  const region = JSON.stringify({ x: 0.2, y: 0.3, w: 0.4, h: 0.4, box: true, side: 1, manual: false });
+  const flag = new URLSearchParams({ x: 0.4, y: 0.5, marks: '[]', region });
+  const jpeg = Buffer.from('ffd8ffe000104a464946', 'hex');
+  assert.equal((await ask(site, 'POST', `/photo?${flag}`, { cookie, body: jpeg })).status, 200);
+  const reader = (await ask(site, 'GET', '/events', { cookie })).body.getReader();
+  let text = '';
+  while (!text.includes('\n\n')) text += new TextDecoder().decode((await reader.read()).value);
+  await reader.cancel();
+  const { crewLink, id, photo } = JSON.parse(text.match(/data: (.*)/)[1]);
+  const key = crewLink.slice('/crew/'.length);
+  const press = (path, fields) => ask(site, 'POST', path, { cookie, body: JSON.stringify({ id, ...fields }) });
+  return {
+    jpeg,
+    press,
+    card: async () => (await ask(site, 'GET', `/handover?key=${key}`)).json(),
+    picture: (k = key) => ask(site, 'GET', `/photo/${photo.id}.jpg?key=${k}`),
+    async approve(approve = true) {
+      assert.equal((await press('/skip')).status, 200);
+      await press('/accept');
+      await press('/decision', { approve });
+    },
+  };
+}
+
+test('the crew keeps the photo and its mark after the call, for a limited time only', async () => {
+  const site = await boot({ DEMO_PIN: '', CREW_PHOTO_MS: '1500' });
+  const call = await approvedCall(site);
+  await call.approve();
+  assert.equal((await call.card()).status, 'approved');
+  await call.press('/reset');
+  const closed = await call.card();
+  assert.ok(closed.closed && closed.photo);
+  assert.deepEqual([closed.photoMark.x, closed.photoMark.region.manual], [0.4, false]);
+  assert.deepEqual(Buffer.from(await (await call.picture()).arrayBuffer()), call.jpeg);
+  assert.equal((await call.picture(randomUUID())).status, 404); // another key does not open it
+  await new Promise((done) => setTimeout(done, 1800));
+  const later = await call.card();
+  assert.deepEqual([later.closed, later.photo, later.photoMark], [true, null, null]);
+  assert.equal((await call.picture()).status, 404);
+});
+
+test('the photo goes at once when help arrived or was not approved', async () => {
+  const site = await boot({ DEMO_PIN: '' });
+  for (const end of [
+    async (call) => (await call.approve(), call.press('/resolve')),
+    (call) => call.approve(false),
+    (call) => call.press('/reset'), // ended before anyone decided
+  ]) {
+    const call = await approvedCall(site);
+    assert.equal((await call.picture()).status, 200);
+    await end(call);
+    const card = await call.card();
+    assert.deepEqual([card.closed, card.photo, card.photoMark], [true, null, null]);
+    assert.equal((await call.picture()).status, 404);
+  }
+});
+
 test('without operator accounts, a made-up operator pass opens nothing', async () => {
   const body = Buffer.from(JSON.stringify({ email: 'x@example.com', until: Date.now() + 1e9 })).toString('base64url');
   const cookie = `op=${body}.${createHmac('sha256', '').update(body).digest('base64url')}`; // signed with no key

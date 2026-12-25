@@ -797,7 +797,7 @@ function photoLines({ photo }) {
   if (!photo.sees) return photo.region && !photo.region.manual ? [LINES.photoAuto, LINES.photoGuess] : [LINES.photo];
   const middle = photo.region.x + photo.region.w / 2;
   const side = middle < 0.38 ? 'left' : middle > 0.62 ? 'right' : 'middle';
-  return [PHOTO_PLACE[side], PHOTO_SHOWS[photo.sees], LINES.photoGuess];
+  return [LINES.photoHere, PHOTO_PLACE[side], PHOTO_SHOWS[photo.sees], LINES.photoGuess];
 }
 
 // The AI looked at the photo. What it saw is only a reason to ask the user, never a fact.

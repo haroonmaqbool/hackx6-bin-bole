@@ -74,6 +74,72 @@ export async function claudePlan(state, event) {
   return r.parsed_output;
 }
 
+// A JPEG's [width, height], from its frame header.
+export function jpegSize(jpeg) {
+  for (let at = 2; at + 9 <= jpeg.length && jpeg[at] === 0xff; at += 2 + jpeg.readUInt16BE(at + 2)) {
+    const marker = jpeg[at + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+      return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
+  }
+  throw new Error('no size in the JPEG');
+}
+
+// The prompt asks for places from 0 to 1000, as Gemini wants them. Claude put those boxes beside the thing: it needs
+// real pixels (its docs say so too). So it is asked in pixels, and its boxes are turned back into 0 to 1000 here.
+export const inPixels = (prompt, [width, height]) =>
+  prompt.replace('from 0 to 1000.', `in pixels. This picture is ${width} pixels wide and ${height} pixels high.`);
+export const fromPixels = (box, [width, height]) =>
+  box.map((n, i) => Math.min(1000, Math.max(0, Math.round((n * 1000) / (i % 2 ? width : height)))));
+
+// The camera's eyes (ai/photo.js).
+export async function claudeSees(jpeg, prompt, kinds, slots) {
+  const format = jsonSchemaOutputFormat({
+    type: 'object',
+    properties: {
+      boxes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: kinds },
+            box_2d: { type: 'array', items: { type: 'integer' } },
+          },
+          required: ['kind', 'box_2d'],
+          additionalProperties: false,
+        },
+      },
+      ask: { type: 'array', items: { type: 'string', enum: slots } },
+    },
+    required: ['boxes', 'ask'],
+    additionalProperties: false,
+  });
+  claude ??= new Anthropic();
+  const size = jpegSize(jpeg);
+  const source = { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') };
+  const r = await claude.messages.parse(
+    {
+      model: MODEL,
+      max_tokens: 1024,
+      thinking: THINKING,
+      output_config: { effort: 'low', format },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source },
+            { type: 'text', text: inPixels(prompt, size) },
+          ],
+        },
+      ],
+    },
+    { timeout: TIMEOUT_MS, maxRetries: 0 },
+  );
+  if (r.stop_reason !== 'end_turn' || !r.parsed_output) throw new Error(`claude stopped: ${r.stop_reason}`);
+  console.log(`  photo seen by ${r.model}`);
+  const { boxes, ask } = r.parsed_output;
+  return { boxes: boxes.map((box) => ({ ...box, box_2d: fromPixels(box.box_2d, size) })), ask };
+}
+
 // The operator leads the call, and Claude suggests: it reads the call so far and thinks of what a dispatcher would ask
 // next in exactly this situation. Ready picture questions by name, and questions of its own with picture answers
 // (agent.planQuestions checks them). Without a key, or if it fails, the operator sees only the set questions.

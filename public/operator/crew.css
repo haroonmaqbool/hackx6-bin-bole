@@ -224,10 +224,8 @@ html {
 #photo {
   margin: 16px 16px 0;
 }
-#photo img {
-  display: block;
-  max-width: 100%;
-  max-height: 70vh;
+#photo .frame {
+  width: min(100%, 70vh * var(--aspect, 1));
   border-radius: 14px;
 }
 #photo figcaption,
@@ -249,6 +247,9 @@ html {
   }
   #confirmed .urgent {
     border: 3px solid #000;
+  }
+  .frame .photoHighlight {
+    box-shadow: none; /* paper shows the ring without darkening the photo */
   }
   .leaflet-tile-pane {
     filter: grayscale(1);
