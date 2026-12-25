@@ -2,6 +2,7 @@
 // Plain functions over one state object, with no AI and no network.
 import {
   ANSWERED,
+  ASKING,
   CHANGED,
   DONT_KNOW,
   EMERGENCIES,
@@ -32,9 +33,7 @@ const FIRST_QUESTIONS = {
 const NEXT_QUESTIONS = {
   violence: ['danger_kind', 'attacker_near'],
 };
-const MOST_PLANNED = 2; // more questions than this is a burden in an emergency
-// Four, not eight: each answer is read to the operator, and eight in a row left them no room to speak.
-const MOST_EXTRA = 4; // questions nobody asked for, in one call: the AI's own, and the ready ones it chose
+const MOST_SUGGESTED = 4; // on the operator's screen at once: more is a list to read, not a help
 
 // What matters for each kind of emergency: the questions it asks first and the news the phone offers
 // to tap. The operator's "not known yet" and the crew card list only these.
@@ -64,9 +63,11 @@ export const newState = () => ({
   message: null, // what the operator wants the user to read: { lines, read }
   photo: null, // { id, x, y, marks, region?, sees?, match? }: photo coordinates from 0 to 1
   photoAsks: [], // slots worth asking about after seeing the photo
-  plan: [], // slots the AI chose to ask next for this kind of emergency (planQuestions)
-  own: [], // questions the AI wrote itself, waiting for a free screen: { question, icons, answers, options }
-  asked: [], // the AI's own questions that have been on the screen, so none is put there twice
+  plan: [], // ready questions the AI suggests to the operator, by slot (planQuestions)
+  own: [], // questions the AI wrote itself, suggested too: { question, icons, answers, options }
+  plannedFrom: {}, // the facts it knew when it suggested them: once one is corrected, they no longer fit
+  plannedWith: '', // what was known when the AI last planned (learned)
+  asked: [], // suggested questions that were put on the phone, so none is suggested twice
   answers: [], // what was answered on a screen of words: { question, answer, line, value, buttons }. Never asked again.
   last: null, // what the person pressed last, for "change it": a slot, the number of an answer, or 'message'
   changing: false, // they are changing an earlier answer now
@@ -74,8 +75,6 @@ export const newState = () => ({
   setAside: {}, // facts that only fit an emergency they no longer mean (changeKind)
   wasDanger: false, // it was a danger call once
   approvedOn: null, // what was known when help was approved
-  plannedWith: -1, // how much was known when the AI last planned (learned)
-  extra: 0, // questions the AI has planned without being asked (MOST_EXTRA)
   log: [], // the call as text: { who, text }
   seenAt: null, // when the phone last checked in (seen)
   contact: 'here', // here, quiet (questions go unanswered and the phone is not touched) or lost (the phone is gone)
@@ -93,57 +92,71 @@ export const canDecide = onTheLine;
 // Only help that was approved can have arrived.
 export const canResolve = (state) => state.status === 'approved';
 
-// Put the next question on the user's screen: the operator's first, then what the photo raised, then
-// the dispatcher's list.
+// Put the next question on the user's screen: the operator's first. Before the pickup the set pictures follow, so
+// that the call can start with the facts. After it the operator leads: nothing is asked that they did not ask.
 // The one showing stays until it is answered or skipped, so it never changes under a finger.
 export function nextQuestion(state) {
   const kind = state.facts.emergency_type;
   const open = (slot) => !Object.hasOwn(state.facts, slot);
   state.asks = state.asks.filter(open);
   if (state.pending && open(state.pending) && fits(state.pending, kind)) return;
-  const rest = [...state.photoAsks, ...(FIRST_QUESTIONS[kind] ?? []), ...(NEXT_QUESTIONS[kind] ?? []), ...state.plan];
+  const rest = onTheLine(state) ? [] : setQuestions(state);
   state.pending = state.asks[0] ?? rest.find((slot) => open(slot) && !state.skipped.includes(slot)) ?? null;
-  showOwn(state);
 }
+// The pictures for this kind of emergency, and what the photo raised.
+const setQuestions = ({ photoAsks, facts: { emergency_type: kind } }) => [
+  ...photoAsks,
+  ...(FIRST_QUESTIONS[kind] ?? []),
+  ...(NEXT_QUESTIONS[kind] ?? []),
+];
 
-// Someone getting out of a fire should not be reading questions nobody asked. Once they are stuck, or in any
-// other emergency, the AI may ask more.
-const mayAskMore = ({ status, facts }) =>
-  ['preparing', 'ringing', 'active', 'approved'].includes(status) &&
-  (facts.emergency_type !== 'fire' || facts.trapped === 'yes');
-
-// The AI's own question goes on the screen only when nothing else is there: the operator's words and the
-// set pictures always come first.
-function showOwn(state) {
-  if (state.pending || (state.message && !state.message.read) || !mayAskMore(state)) return;
-  const next = state.own.shift();
-  if (!next) return;
-  const { question, ...show } = next;
-  state.asked.push(question);
-  state.message = { lines: [question], read: false, ...show, from: 'ai' };
-}
-
-// While the user points the camera, only what the operator asked may cover it: the phone holds the AI's own
-// questions back (renderQuestions in user.js), so their time does not run either.
+// While the user points the camera, only what the operator asked may cover it: the phone holds the set pictures
+// back (renderQuestions in user.js), so their time does not run either.
 // While they change an earlier answer, every question waits behind it.
 export const heldBack = ({ aiming, changing, message, asks, pending }) =>
-  changing || (aiming && (message && !message.read ? message.from === 'ai' : !asks.includes(pending)));
+  changing || (aiming && !(message && !message.read) && !asks.includes(pending));
 
-// How many more questions the AI may put on the phone without being asked.
-export const questionsLeft = (state) => MOST_EXTRA - state.extra;
-// How much is known and has been tried. The AI plans again only when this has grown.
-export const learned = (state) =>
-  Object.keys(state.facts).length + state.answers.length + state.skipped.length + state.asked.length;
-// Is it time for the AI to think of what to ask next? Only when the screen is free, the person is
-// answering, and something has been learned since it last planned.
+// What is known and has been tried. The AI thinks of new questions only when this has changed.
+export const learned = ({ facts, answers, skipped, asked }) =>
+  JSON.stringify([facts, answers.length, skipped.length, asked.length]);
+// Is it time for the AI to think of what the operator could ask next? Not while the operator waits for an answer, and
+// not while the person is not answering at all.
 export const wantsPlan = (state) =>
-  mayAskMore(state) &&
-  !state.pending &&
-  !state.own.length &&
+  (onTheLine(state) || (state.status === 'ringing' && !state.pending)) &&
+  !state.asks.length &&
   !(state.message && !state.message.read) &&
   state.missed === 0 &&
-  questionsLeft(state) > 0 &&
   learned(state) !== state.plannedWith;
+
+// What the operator could ask next, as buttons on their screen: the set pictures that are still open, then the AI's
+// ideas. Nothing here reaches the phone until the operator presses it (takeSuggestion).
+export function suggestions(state) {
+  if (!onTheLine(state)) return [];
+  const { facts, asks, skipped, pending, plannedFrom } = state;
+  const fresh = Object.entries(plannedFrom).every(([slot, value]) => facts[slot] === value);
+  const open = (slot) =>
+    fits(slot, facts.emergency_type) && !Object.hasOwn(facts, slot) && ![...asks, ...skipped, pending].includes(slot);
+  const slots = [...new Set([...setQuestions(state), ...(fresh ? state.plan : [])])].filter(open);
+  return [
+    ...slots.map((slot) => ({ slot, question: `${ASKING[slot]}؟` })),
+    ...(fresh ? state.own : []).map(({ question }) => ({ question })),
+  ].slice(0, MOST_SUGGESTED);
+}
+
+// The operator pressed one: from now on it is their question. Returns its words.
+export function takeSuggestion(state, { slot, question } = {}) {
+  const chosen = suggestions(state).find((one) => (slot ? one.slot === slot : !one.slot && one.question === question));
+  if (!chosen) throw new Refused('That was asked already');
+  if (slot) askUser(state, slot);
+  else {
+    const { question: words, ...show } = state.own.find((own) => own.question === question);
+    const others = state.own.filter((own) => own.question !== question);
+    passOn(state, words, show);
+    state.asked.push(words);
+    state.own = others;
+  }
+  return chosen.question;
+}
 
 // The operator wants to know: ask the user, after whatever is on their screen now.
 export function askUser(state, slot) {
@@ -253,25 +266,20 @@ export const readyToCall = (state, waited) =>
     waited >= PREPARE_MS ||
     Object.entries(state.facts).some(([slot, value]) => isUrgent(slot, value)));
 
-// The AI read the call so far and chose what to ask next: ready picture questions by name, whose answers
-// are fixed sentences, and questions of its own, whose answers are told as the button that was pressed.
-// Its newest plan replaces the last one. Nothing already asked or answered is asked again.
-export function planQuestions(state, slots, own = []) {
-  const kind = state.facts.emergency_type;
-  const usable = (Array.isArray(slots) ? slots : []).filter(
-    (slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot),
-  );
-  state.plan = [...new Set(usable)].slice(0, Math.min(MOST_PLANNED, questionsLeft(state)));
+// The AI read the call so far and thought of what the operator could ask next: ready picture questions by name, and
+// questions of its own. Its newest ideas replace the last ones. Nothing already asked or answered is suggested.
+// knew: the facts it was given. One may have been corrected while it was thinking.
+export function planQuestions(state, slots, own = [], knew = { ...state.facts }) {
+  state.plannedFrom = knew;
+  state.plan = Array.isArray(slots) ? slots.filter((slot) => typeof slot === 'string') : [];
   const seen = new Set([...state.asked, ...state.answers.map((a) => a.question)]);
   state.own = [];
   for (const q of Array.isArray(own) ? own : []) {
     const question = cleanQuestion(q?.question);
-    if (!question || seen.has(question) || state.plan.length + state.own.length >= questionsLeft(state)) continue;
+    if (!question || seen.has(question)) continue;
     seen.add(question);
     state.own.push({ question, ...cleanShow(q, true) });
   }
-  state.extra += state.plan.length + state.own.length;
-  nextQuestion(state);
 }
 
 // The AI's own question: one short question in Urdu and nothing else. It is shown to the person and quoted
@@ -294,26 +302,12 @@ const MOST_LINES = 3;
 export function passOn(state, text, { icons = [], answers = null, options = [] } = {}) {
   const line = text.trim();
   if (!line) return;
-  let open = state.message && !state.message.read ? state.message : null;
+  const open = state.message && !state.message.read ? state.message : null;
   if (answers && open?.answers && open.lines.at(-1) === line) {
-    // The very question on their screen: its buttons stay as they are, under the finger. If the AI had asked it,
-    // the operator is waiting for it too now.
-    delete open.from;
+    // The very question on their screen: its buttons stay as they are, under the finger.
     return;
   }
-  if (open?.from === 'ai') {
-    // The operator's words come before the AI's own question, which goes back to wait for a free screen.
-    const { lines, icons: pictures, answers: buttons, options: choices } = open;
-    state.own.unshift({ question: lines[0], icons: pictures, answers: buttons, options: choices });
-    state.asked.pop();
-    open = null;
-  }
-  if (answers) {
-    // The operator has asked something new, so what the AI meant to ask next is out of date: one of its
-    // questions may be this very one. It plans again once this is answered (wantsPlan).
-    state.extra -= state.own.length;
-    state.own = [];
-  }
+  if (answers) state.own = []; // the operator asked something new: one of the AI's ideas may be this very one
   const waiting = open?.answers ? open.lines.at(-1) : null; // a question the user has not answered yet
   const unread = open ? open.lines.slice(0, waiting ? -1 : undefined) : []; // instructions not read yet
   if (answers) {
@@ -393,8 +387,7 @@ function pressedOn({ answers, options }, value) {
 export function reply(state, value, { tapped = false, question } = {}) {
   if (!canReply(state, value, question)) return [];
   const message = state.message;
-  const mine = message.from === 'ai'; // nobody is waiting to hear about a question the AI asked by itself
-  let say = mine ? [] : [LINES.noAnswer];
+  let say = [LINES.noAnswer];
   if (tapped) state.last = 'message';
   if (value != null) {
     const { icons, answers, options } = message;
@@ -406,7 +399,7 @@ export function reply(state, value, { tapped = false, question } = {}) {
     const told = ANSWERED(asked, line, at);
     state.answers[at] = { question: asked, answer: pressed, line: told, value, buttons: { icons, answers, options } };
     state.last = at;
-    say = mine || message.read ? [told] : [line];
+    say = message.read ? [told] : [line];
   }
   Object.assign(message, { read: true, answer: value, expired: !tapped && value == null });
   nextQuestion(state);
@@ -496,16 +489,11 @@ export function answer(state, slot) {
   return { say: [LINES.other] };
 }
 
-// The AI chose its next questions knowing an answer that has changed: they are dropped, and it plans again.
+// The AI's ideas were for an answer that has changed: they are dropped, and it thinks again.
 function planAgain(state) {
-  state.extra -= state.own.length;
   state.own = [];
   state.plan = [];
-  if (state.message?.from === 'ai' && !state.message.read) {
-    state.asked.pop();
-    state.message = null;
-  }
-  state.plannedWith = -1;
+  state.plannedWith = '';
 }
 
 // The emergency itself was wrong. Facts that only fit the old one are set aside, not deleted: someone who pressed the

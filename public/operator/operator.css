@@ -268,6 +268,24 @@
   background: #dff7ee;
   box-shadow: inset -5px 0 var(--go);
 }
+/* Never spoken: an answer in it changed first. The line with the new answer follows. */
+#log .unsaid {
+  opacity: 0.55;
+}
+#log .unsaid [lang='ur'] {
+  text-decoration: line-through;
+}
+#log .unsaid::after {
+  content: 'Not spoken: the answer changed first';
+  flex-basis: 100%;
+  direction: ltr;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+}
+#log .unsaid .from {
+  display: none;
+}
 #log .told {
   display: none;
 }
@@ -378,6 +396,29 @@
   font-family: Manrope, var(--urdu);
   font-size: 17px;
   color: var(--ink);
+}
+/* What the AI would ask next. One press puts it on the phone. */
+#suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 18px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
+}
+#suggest[hidden] {
+  display: none;
+}
+#suggest button {
+  padding: 5px 16px;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.9;
 }
 .talk {
   border-top: 1px solid var(--line);
@@ -838,6 +879,9 @@
   animation: appear 220ms ease-out;
 }
 @media (hover: hover) and (pointer: fine) {
+  #suggest button:hover {
+    border-color: var(--ink-3);
+  }
   .desk .quiet:hover {
     background: var(--line);
   }

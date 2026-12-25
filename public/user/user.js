@@ -455,7 +455,7 @@ function render(state) {
   renderQuestions();
 }
 
-// While the user points the camera, only what the operator asked may cover it. The AI's own questions wait.
+// While the user points the camera, only what the operator asked may cover it. The set pictures wait.
 // While they change an answer, everything else waits behind it.
 let askedFor; // the question that was on the screen before they went to change an answer
 function renderQuestions() {
@@ -463,7 +463,7 @@ function renderQuestions() {
   mine.render(call, { shown: inCall() && !aiming && !editing, changing: fixing !== null });
   if (fixing !== null) return renderFix();
   $('overlay').classList.remove('changing');
-  if (showMessage(aiming && call.message?.from === 'ai' ? null : call.message)) buzz([120, 90, 120]);
+  if (showMessage(call.message)) buzz([120, 90, 120]);
   const pending = aiming && !call.asks?.includes(call.pending) ? null : call.pending;
   if (pending === shownQuestion) return;
   shownQuestion = pending;

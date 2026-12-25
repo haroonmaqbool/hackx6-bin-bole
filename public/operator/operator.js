@@ -328,7 +328,7 @@ function tapLabel(slot, facts) {
   return `${label} – ${words[facts[slot]] ?? facts[slot]}`;
 }
 
-function logLine({ who, text, from = [] }, facts) {
+function logLine({ who, text, from = [], unsaid }, facts) {
   // What the safety check stopped: the operator sees it was never said, and why.
   if (who === 'gate')
     return `<li class="gate">${icon('shield')}<span><b>Stopped by the safety check.</b> The AI wanted to say <q lang="ur">${escapeHtml(text)}</q> The caller never tapped that, so it was not spoken.</span></li>`;
@@ -339,7 +339,7 @@ function logLine({ who, text, from = [] }, facts) {
   // Which tap this is, so that it goes once its sentence is there (renderLog).
   const [, slot, question] = (who === 'user' && text.match(/^(?:(\w+): |answer to "(.+)": )/)) || [];
   const tap = slot ? ` data-slot="${slot}"` : question ? ` data-question="${escapeHtml(question)}"` : '';
-  return `<li class="${who}"${tap}>${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
+  return `<li class="${who}${unsaid ? ' unsaid' : ''}"${tap}>${icon(LOG_ICON[who])}<span ${direction}>${escapeHtml(who === 'user' ? readable(text) : text)}</span>${taps}</li>`;
 }
 
 // Under an answer that was changed after the operator heard it: what it was. key: a slot, or an answer's number.
@@ -441,8 +441,7 @@ function renderTheirScreen({ status, screen, message, changing }) {
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
-  const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
-  const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
+  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
   const unanswered = message?.expired ? 'no answer in time' : "they don't know";
   // The strip shows their screen now, which has moved on: this is about the message before it.
   const done = message?.answers
@@ -451,6 +450,26 @@ function renderTheirScreen({ status, screen, message, changing }) {
   $('messageRead').textContent = changing ? 'Changing an earlier answer' : unread ? waiting : message ? done : '';
   $('theySee').classList.toggle('unread', unread || !!changing);
 }
+
+// What the AI would ask next. The operator leads: a question reaches the phone only when it is pressed.
+function renderSuggestions({ suggestions = [] }) {
+  const button = ({ slot = '', question }) =>
+    `<button data-slot="${slot}" lang="ur" dir="rtl">${escapeHtml(question)}</button>`;
+  $('suggest').hidden = !suggestions.length;
+  put($('suggest'), suggestions.length ? `<span>You could ask</span>${suggestions.map(button).join('')}` : '', {
+    y: 3,
+  });
+}
+$('suggest').onclick = async ({ target, detail: clicks }) => {
+  const button = target.closest('button');
+  if (!button || clicks > 1) return; // a double click must not ask the one that moves into its place too
+  const { error } = await post('/suggestion', {
+    id: current.id,
+    slot: button.dataset.slot || undefined,
+    question: button.textContent,
+  });
+  hint(error ?? '');
+};
 
 // Callers behind this one. The one who waited longest rings when this call ends.
 function renderWaiting({ waiting }) {
@@ -599,6 +618,7 @@ function renderLog({ id, log, facts }) {
   if (id !== shownCall || log.length < $('log').childElementCount) $('log').replaceChildren();
   shownCall = id;
   const from = $('log').childElementCount;
+  [...$('log').children].forEach((line, i) => line.classList.toggle('unsaid', !!log[i].unsaid));
   if (log.length === from) return;
   $('log').insertAdjacentHTML(
     'beforeend',
@@ -636,6 +656,7 @@ function render(call) {
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
+  renderSuggestions(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);

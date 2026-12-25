@@ -262,6 +262,27 @@ describe('a wrong tap', together, () => {
       { GREETING_MS: '0' },
     ));
 
+  test('a line that was never spoken is marked in the log, one whose beginning was heard is not', () =>
+    withServer(async (address) => {
+      const { caller, desk, state, page } = await onTheDesk(address);
+      const line = async (value) => {
+        await caller('/tap', { slot: 'people_count', value });
+        await sleep(100);
+        return page.events.findLast(({ name, data }) => name === 'say' && data.facts?.people_count === value).data.id;
+      };
+      const logged = async (value) =>
+        (await state()).log.findLast(({ text }) => text === agent.FACT.people_count[value]);
+      const first = await line('2');
+      const second = await line('3');
+      await desk('/outdated', { id: first });
+      assert.equal((await logged('2')).unsaid, true);
+      await desk('/told', { id: second }); // begun, then cut off by something urgent
+      await line('4');
+      await desk('/outdated', { id: second });
+      assert.equal((await logged('3')).unsaid, undefined);
+      await page.close();
+    }));
+
   test('another emergency: the operator hears it once, with what they heard about the wrong one', () =>
     withServer(async (address) => {
       const { caller, state, hears, page } = await onTheDesk(address, { emergency_type: 'violence' });
@@ -270,7 +291,8 @@ describe('a wrong tap', together, () => {
       const { id } = await state();
       await caller('/tap', { slot: 'emergency_type', value: 'accident', fixed: true });
       const now = await state();
-      assert.deepEqual([now.id, now.facts, now.pending], [id, { emergency_type: 'accident' }, 'accident_kind']);
+      assert.deepEqual([now.id, now.facts, now.pending], [id, { emergency_type: 'accident' }, null]);
+      assert.equal(now.suggestions[0].slot, 'accident_kind'); // for the operator to ask
       assert.equal(now.silent, true); // it stays dark
       const heard = await hears(SETTLED);
       assert.equal(heard.length, 1);

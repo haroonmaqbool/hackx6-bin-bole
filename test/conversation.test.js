@@ -56,13 +56,13 @@ test('the same question asked again keeps its buttons, and the operator hears it
   assert.equal(agent.canReply(state, 0, 'rang?', 'کالا'), false); // a button from another set
   assert.ok(agent.reply(state, 0, { tapped: true })[0].includes('سرخ'));
 
-  state.message = { lines: ['q؟'], read: false, answers: 'yes_no', options: [], from: 'ai' };
-  agent.passOn(state, 'q؟', { answers: 'yes_no' }); // the operator asks what the AI had asked by itself
+  agent.passOn(state, 'q؟', { answers: 'yes_no' });
+  agent.passOn(state, 'q؟', { answers: 'yes_no' });
   assert.deepEqual(agent.reply(state, null), [LINES.noAnswer]);
 });
 
 test('a question that ran out of time is asked once more when the caller is back; "don\'t know" is not', () => {
-  const state = callWith({ ...medical }); // asks medical_kind, then patient
+  const state = callWith({ ...medical }, 'ringing'); // asks medical_kind, then patient
   agent.nextQuestion(state);
   agent.skip(state, true);
   agent.skip(state); // tapped
@@ -79,16 +79,16 @@ test('a photo without a marked place never claims that one was shown', () => {
 });
 
 test('the open camera is covered only by what the operator asked', () => {
-  const state = callWith({ ...medical });
+  const state = callWith({ ...medical }, 'ringing');
   agent.nextQuestion(state);
   assert.ok(!agent.heldBack(state));
   state.aiming = true;
-  assert.ok(agent.heldBack(state)); // the AI's own list
+  assert.ok(agent.heldBack(state)); // the set pictures
   agent.askUser(state, 'people_count');
   assert.equal(state.pending, 'people_count'); // not behind the one held back
   assert.ok(!agent.heldBack(state));
-  state.message = { lines: ['q؟'], read: false, answers: 'yes_no', from: 'ai' };
-  assert.ok(agent.heldBack(state));
+  state.message = { lines: ['q؟'], read: false, answers: 'yes_no' };
+  assert.ok(!agent.heldBack(state)); // a question in words is always the operator's
 });
 
 test('a place the camera marked by itself is told as a guess, a tapped one as theirs', () => {

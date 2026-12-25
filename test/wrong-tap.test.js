@@ -50,7 +50,8 @@ test('another emergency: what belonged to the wrong one goes, what fits any call
   state.photoAsks = ['medical_kind'];
   agent.tap(state, 'emergency_type', 'accident');
   assert.deepEqual(state.facts, { emergency_type: 'accident', conscious: 'no' });
-  assert.equal(state.pending, 'accident_kind');
+  assert.equal(state.pending, null); // the operator leads: it is the first question they are offered
+  assert.equal(agent.suggestions(state)[0].slot, 'accident_kind');
   assert.deepEqual([state.asks, state.photoAsks], [[], []]);
   assert.ok(!agent.confirmed(state).some((line) => line.startsWith('medical_kind'))); // nor may the AI say it
   const line = agent.changeLine(state, 'emergency_type', 'medical', { gone: { medical_kind: 'chest' } });
@@ -70,12 +71,12 @@ test('leaving danger is told as changed, never as "that was not right": someone 
   assert.ok(line.endsWith(LINES.doNotCall));
 });
 
-test("the AI's own questions that were chosen knowing the wrong answer are dropped, and it plans again", () => {
+test("the AI's ideas that rested on the wrong answer are dropped, and it thinks again", () => {
   const state = callWith({ ...fire, trapped: 'yes' });
   agent.planQuestions(state, [], [{ question: 'کیا کمرے میں دھواں ہے؟' }, { question: 'کیا کھڑکی کھلتی ہے؟' }]);
-  assert.equal(state.message.from, 'ai');
+  assert.equal(agent.suggestions(state).length, 2);
   agent.tap(state, 'trapped', 'no');
-  assert.deepEqual([state.message, state.own, state.asked], [null, [], []]);
+  assert.deepEqual([agent.suggestions(state), state.own], [[], []]);
   agent.tap(state, 'trapped', 'yes');
   assert.ok(agent.wantsPlan(state));
   agent.passOn(state, 'q?', { answers: 'yes_no' }); // the operator's question stays
