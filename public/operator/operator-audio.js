@@ -71,7 +71,8 @@ const speaker = {
   // The operator really spoke: the rest of this line is dropped, like on a real call, and the next one follows.
   // Not an urgent one, nor a correction: half of one would leave them with the wrong fact.
   interrupted() {
-    if (!this.held || this.line.urgent || this.line.corrects) return this.release();
+    // Nor the greeting: its last sentence was lost when the microphone took the AI's own voice for the operator.
+    if (!this.held || this.line.urgent || this.line.corrects || this.line.first || this.line.last) return this.release();
     speechSynthesis.cancel();
     this.playing = this.line = null;
     this.held = false;
