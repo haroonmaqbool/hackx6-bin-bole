@@ -87,6 +87,10 @@ async function loadHandModel() {
 function makeHandWatch(onThumb, onLook = () => {}) {
   const video = document.createElement('video');
   video.muted = video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  // On the page, though nobody can see it: an iPhone keeps a camera picture moving only in a video that is on the page.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.append(video);
   let model; // a promise of the hand model, kept for the rest of the visit
   let run = 0; // each start has its own number: one that was stopped meanwhile gives its camera back
   let on = false;
@@ -104,20 +108,26 @@ function makeHandWatch(onThumb, onLook = () => {}) {
     giveBack();
   }
 
+  // Fetches the hand model, once. Not on a connection that is very slow or saving data (false): the call itself
+  // needs it. A phone's guess of its own speed is not asked, as sight.js does for its 90 MB: it is often too low on
+  // good Wi-Fi, and this is 18 MB once.
+  function load() {
+    const line = navigator.connection;
+    if (line?.saveData || /2g/.test(line?.effectiveType ?? '')) return false;
+    model ??= loadHandModel().catch((e) => {
+      model = undefined; // the next try may have a better connection
+      throw e;
+    });
+    model.catch(() => {}); // heard in start, unless the camera fails first
+    return true;
+  }
+
   async function start() {
     if (on) return;
     on = true;
     const mine = ++run;
     try {
-      // Not on a connection that is slow or saving data: the call itself needs it (as in sight.js).
-      const line = navigator.connection;
-      if (line?.saveData || /2g/.test(line?.effectiveType ?? '') || line?.downlink < SLOW_LINE)
-        return onLook({ problem: 'slow line' });
-      model ??= loadHandModel().catch((e) => {
-        model = undefined; // the next call may have a better connection
-        throw e;
-      });
-      model.catch(() => {}); // heard below, unless the camera fails first
+      if (!load()) return onLook({ problem: 'slow line' });
       const camera = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: 320, height: 240 },
       });
@@ -146,7 +156,7 @@ function makeHandWatch(onThumb, onLook = () => {}) {
     }
   }
 
-  return { start, stop };
+  return { start, stop, load };
 }
 
 // The calculator on the page, and the camera that watches for the sign while someone is hiding.
@@ -162,10 +172,27 @@ function makeDisguise() {
     if (target.dataset.key) $('sum').textContent = press(target.dataset.key);
   };
 
-  const hand = makeHandWatch(() => set(!silentMode.disguised), tuning ? showHand() : undefined);
+  // The hide button shows a thumb once the camera is really watching: the hand model takes a while to arrive the
+  // first time, and until then the sign does nothing.
+  const readout = tuning ? showHand() : () => {};
+  const hand = makeHandWatch(
+    () => set(!silentMode.disguised),
+    (look) => {
+      $('hide').classList.toggle('watching', !look.problem);
+      readout(look);
+    },
+  );
+  // The hand model is fetched as soon as the page is open, so the sign works from the first moment of a danger call.
+  // ponytail: 18 MB for everyone who opens the page, also those who never hide. With real users: only on Wi-Fi, or
+  // kept on the phone by a service worker.
+  addEventListener('load', () => setTimeout(hand.load, 2000));
   // The camera is on only while it has something to do: in a danger call, and for someone still behind the
   // calculator after it, so the sign brings them back too.
-  const watch = () => ((hiding || silentMode.disguised || tuning) && !document.hidden ? hand.start() : hand.stop());
+  function watch() {
+    if ((hiding || silentMode.disguised || tuning) && !document.hidden) return hand.start();
+    hand.stop();
+    $('hide').classList.remove('watching');
+  }
   function set(disguised) {
     silentMode.disguise(disguised);
     watch();

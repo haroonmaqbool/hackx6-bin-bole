@@ -438,6 +438,7 @@ Three named steps show how far the call is: calling, talking, help. After approv
 - Quick taps on the black screen do nothing. **Press and hold** brings the app back. Three quick taps show a faint reminder.
 - Nothing lights up a hidden screen: not a question, a lost connection, or the end of the call.
 - **A thumbs-up to the front camera** turns the screen into a calculator, and a thumbs-up brings the call back. The calculator works, so someone who picks up the phone sees nothing odd. The thumb must be held for most of a second, and one long thumbs-up changes the screen once.
+- A grey thumb appears on the hide button once the camera is watching. Until then the sign does nothing. The hand model is fetched when the page opens, so it is usually there before a call starts.
 - The call goes on under the calculator. A small grey dot beside the number means the real screen is waiting for an answer.
 - **Press and hold the hide button** also puts the calculator up, and **press and hold the calculator's number** brings the call back. That way needs no camera: it works if the camera was refused, the room is dark, or the connection is too slow to fetch the hand model.
 - The hand model runs on the phone. The camera's picture is never sent, kept or shown.
