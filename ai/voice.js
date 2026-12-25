@@ -94,7 +94,7 @@ function uplift(text) {
 // Urdu needs eleven_v3 or eleven_v4: about half a credit a character, and about 2 seconds for a short line.
 // Two models, measured on the team's voice. v4 acts: an urgent line is spoken at 206 Hz and a calm one at 155. But it
 // blurs some words in every take: طبی was heard as تبھی, and مقام (place) as مکان (house). v3 says them clearly
-// and acts little. So v4 speaks only the lines with a feeling (moodOf), and v3 every other fact.
+// and acts little. So v4 speaks only the lines with a feeling that hold no such words, and v3 all others (CLEAR).
 // That is too slow to wait for in a call, so a reply is built from recordings (pieces, below).
 const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
 
@@ -124,14 +124,20 @@ const DIRECTION = {
   worried: '[worried]',
   warm: '[gentle, caring]',
   relieved: '[relieved]',
+  grave: '[concerned, serious]', // 115, from 142 without it
+  gentle: '[gentle, caring]',
 };
+// These are facts and questions, so every word must be clear: v3 says them, and still sounds concerned or kind.
+const CLEAR = new Set(['grave', 'gentle']);
 // What is asked of the service for these words, and the key its recording is kept under. reply: all that is said with them.
 function takeOf(words, moodOf, reply) {
-  const direction = DIRECTION[moodOf(words, reply)];
+  const mood = moodOf(words, reply);
+  const direction = DIRECTION[mood];
   if (!direction) return { key: ELEVENLABS_VOICE + words, text: words, model_id: PLAIN_MODEL };
   const text = `${direction} ${words}`;
-  const key = `${ELEVENLABS_VOICE} ${ACTING_MODEL} ${text}`;
-  return { key, text, model_id: ACTING_MODEL, voice_settings: { stability: 0.5 } };
+  const model = CLEAR.has(mood) ? PLAIN_MODEL : ACTING_MODEL;
+  const key = `${ELEVENLABS_VOICE} ${model} ${text}`;
+  return { key, text, model_id: model, voice_settings: { stability: 0.5 } };
 }
 
 const askElevenlabs = (take, soon = true) => inTurn(() => requestElevenlabs(take), soon);
@@ -234,6 +240,8 @@ const PROSODY = {
   worried: 'rate="+4%" pitch="+4%"',
   warm: 'rate="-3%" pitch="+2%"',
   relieved: 'rate="-2%" pitch="+4%"',
+  grave: 'rate="-3%" pitch="-5%"',
+  gentle: 'rate="-3%" pitch="+3%"',
 };
 // A set line may be more than one sentence, so the longest run with a feeling of its own is taken first.
 const acted = (text, moodOf) =>
