@@ -694,7 +694,9 @@ async function dispatchHelp() {
   publish();
 }
 
-// The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question.
+const PLACE_WAIT_MS = 6000; // the AI needs 3 to 5 seconds for a photo
+// The user's photo goes to the operator as it is. The AI looks at it only to choose the next picture question, and to mark
+// the place if nobody has.
 async function receivePhoto(call, jpeg, flag) {
   if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw new agent.Refused('Not a JPEG photo');
   // No flag at all: they showed no place. '' is a mistake, and Number('') is 0.
@@ -715,10 +717,8 @@ async function receivePhoto(call, jpeg, flag) {
   const { x, region } = call.photo;
   const flagged =
     x === undefined ? 'no place marked' : region && !region.manual ? 'place marked by the camera' : 'with a flag';
-  call.log.push({
-    who: 'user',
-    text: `photo: sent, ${flagged}${seen}`,
-  });
+  const entry = { who: 'user', text: `photo: sent, ${flagged}${seen}` };
+  call.log.push(entry);
   publish();
   const checks = (usedBy(call).photos += 1);
   (checks > MOST_PHOTO_CHECKS ? Promise.resolve([]) : lookAt(jpeg))
@@ -730,7 +730,22 @@ async function receivePhoto(call, jpeg, flag) {
       publish();
     })
     .catch((e) => console.error('photo not understood:', problem(e)));
-  if (say.length) await speak(call, say);
+  if (x !== undefined || checks > MOST_PHOTO_CHECKS) return void (say.length && (await speak(call, say)));
+
+  // Sent before the AI had found anything: someone in panic presses at once. The operator has the photo already. The AI
+  // looks at it now, and the voice waits a moment for that, so that it can say that a place is marked.
+  const { id } = call.photo;
+  const marking = findProblems(jpeg)
+    .then((found) => {
+      if (hasEnded(call) || !agent.markPhoto(call, id, found)) return;
+      entry.text = 'photo: sent, place marked by the camera';
+      publish();
+    })
+    .catch((e) => console.error('camera not understood:', problem(e)));
+  // Not waited for: the phone must not think that its photo was lost, and send it again.
+  Promise.race([marking, new Promise((done) => setTimeout(done, PLACE_WAIT_MS))])
+    .then(() => say.length && call.photo?.id === id && speak(call, agent.photoNews(call)))
+    .catch((e) => console.error('photo not told:', problem(e)));
 }
 
 function answerCall() {

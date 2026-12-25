@@ -523,10 +523,12 @@ const SEEMS = {
   vehicle: 'a crashed vehicle',
 };
 // Keep the full image unobstructed. Only the ring and flag remain after the guide plants them.
+// Drawn again when its place arrives: the AI may mark a photo seconds after it came.
 let shownPhoto;
 function renderPhoto({ photo }) {
-  if (photo?.id === shownPhoto) return;
-  shownPhoto = photo?.id;
+  const drawn = photo && `${photo.id} ${photo.x}`;
+  if (drawn === shownPhoto) return;
+  shownPhoto = drawn;
   $('photo').hidden = !photo;
   $('where').classList.toggle('withPhoto', !!photo);
   map.map.invalidateSize();
@@ -547,7 +549,7 @@ function renderPhoto({ photo }) {
     large.close();
   };
   image.onload = () => {
-    if (shownPhoto !== photo.id) return;
+    if (shownPhoto !== drawn) return;
     const aspect = image.naturalWidth / image.naturalHeight;
     frame.style.setProperty('--aspect', aspect);
     const flagged = photo.x !== undefined; // the caller need not show a place
@@ -618,7 +620,11 @@ function renderLog({ id, log, facts }) {
   if (id !== shownCall || log.length < $('log').childElementCount) $('log').replaceChildren();
   shownCall = id;
   const from = $('log').childElementCount;
-  [...$('log').children].forEach((line, i) => line.classList.toggle('unsaid', !!log[i].unsaid));
+  [...$('log').children].forEach((line, i) => {
+    line.classList.toggle('unsaid', !!log[i].unsaid);
+    // The only line whose words change: the photo's, once the AI has marked its place.
+    if (line.dataset.slot === 'photo') line.querySelector('span').textContent = readable(log[i].text);
+  });
   if (log.length === from) return;
   $('log').insertAdjacentHTML(
     'beforeend',

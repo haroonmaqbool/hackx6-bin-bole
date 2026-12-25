@@ -693,7 +693,32 @@ export function addPhoto(state, { id, x, y, marks, region, sees, match }) {
     // How sure the second model is, in percent, for the operator's screen. It is not how often it is right.
     if (Number.isInteger(match) && match > 0 && match < 100) state.photo.match = match;
   }
-  return onTheLine(state) ? [UPDATE, ...photoLines(state)] : [];
+  return photoNews(state);
+}
+
+// What to tell the operator about the photo, now that they are on the line.
+export const photoNews = (state) => (onTheLine(state) ? [UPDATE, ...photoLines(state)] : []);
+
+// The photo came without a place, because it was sent before the AI had answered. Its most serious box is marked on the
+// photo that is there now, as the camera's own guess: a place that somebody showed is never moved.
+const ROOM = 0.02; // around the box
+export function markPhoto(state, id, found) {
+  const { photo } = state;
+  const marks = cleanMarks(found);
+  if (photo?.id !== id || photo.x !== undefined || !marks.length) return false;
+  const { x, y, w, h } = marks[0];
+  const [left, top] = [Math.max(0, x - ROOM), Math.max(0, y - ROOM)];
+  Object.assign(photo, { x: x + w / 2, y: y + h / 2, marks });
+  photo.region = {
+    x: left,
+    y: top,
+    w: Math.min(1, x + w + ROOM) - left,
+    h: Math.min(1, y + h + ROOM) - top,
+    box: true,
+    side: photo.x < 0.5 ? 1 : -1,
+    manual: false,
+  };
+  return true;
 }
 
 // The photo in words: where to look and what it seems to show, or only that it is there.
