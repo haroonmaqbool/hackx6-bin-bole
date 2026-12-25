@@ -357,6 +357,12 @@ test('"are you sure?" is answered with the fact and who chose it, and a guess is
   s.log.push({ who: 'ai', text: SAY.source });
   assert.equal(ask(s), SOURCE.again);
   for (const line of [SAY.source, SOURCE.tapped]) assert.doesNotMatch(line, /اندازہ/);
+  // The same fact doubted twice ("what do you mean, a guess?"): still the fact, in other words.
+  s.log.push({ who: 'ai', text: `${sentence(s, 'floor')} ${SOURCE.tapped}` });
+  assert.equal(ask(s, { slot: 'floor', facts: ['floor'] }), `${sentence(s, 'floor')} ${SOURCE.again}`);
+  assert.equal(ask(s), SOURCE.again);
+  s.alarm = { at: 1 }; // now there is a guess in the call
+  assert.ok(!ask(s, { slot: 'floor', facts: ['floor'] }).includes(SOURCE.again));
 
   // Not known yet: only asked, never "they chose it".
   const asked = ask(callWith(fire), { slot: 'floor', ask: ['floor'] });

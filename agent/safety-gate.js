@@ -175,11 +175,14 @@ export const factsIn = (state, text) =>
   });
 
 // "How do you know?", "are you sure?": who chose it, and what in this call is a guess, if anything.
-function sourceReply(state) {
+// tapped: the reply names a fact they chose, so only that one is meant. Never the same words twice in a row.
+function sourceReply(state, tapped) {
   const guesses = guessLines(state);
-  const last = state.log.findLast((line) => line.who === 'ai');
-  if (!last?.text.includes(SAY.source)) return [SAY.source, ...guesses].join(' ');
-  return guesses.length ? [...guesses, SOURCE.rest].join(' ') : SOURCE.again; // not the same words twice in a row
+  const last = state.log.findLast((line) => line.who === 'ai')?.text ?? '';
+  const repeated = [SAY.source, SOURCE.tapped].some((line) => last.includes(line));
+  if (tapped) return repeated && !guesses.length ? SOURCE.again : SOURCE.tapped;
+  if (!repeated) return [SAY.source, ...guesses].join(' ');
+  return guesses.length ? [...guesses, SOURCE.rest].join(' ') : SOURCE.again;
 }
 
 // Build what is actually spoken from the AI's plan { talk, facts, ask, slot, recall }.
@@ -232,7 +235,7 @@ export function composeReply(state, plan, event = {}) {
   // What is only being asked now was chosen by nobody. The location says itself whether they confirmed it.
   const sure = fixed === SAY.source;
   const tapped = facts.length > 0 && !wanted.has('location');
-  if (sure) fixed = tapped ? SOURCE.tapped : facts.length || ask ? null : sourceReply(state);
+  if (sure) fixed = !tapped && (facts.length || ask) ? null : sourceReply(state, tapped);
 
   const isAi = clean(talk).includes('AI');
   if (event.intro && !isAi) talk = LINES.intro;
