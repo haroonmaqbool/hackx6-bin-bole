@@ -136,14 +136,19 @@ export const SAY = {
   real: 'جی نہیں، یہ مذاق نہیں ہے۔ ایک شخص نے ابھی اپنے فون سے مدد مانگی ہے۔ براہ کرم ان کی مدد کیجیے۔',
   cannot_speak:
     'وہ بول نہیں سکتے، اسی لیے میں ان کی طرف سے بات کر رہا ہوں۔ آپ جو پوچھیں گے، میں ان کے فون پر دکھا کر ان کا جواب آپ کو بتاؤں گا۔',
-  source:
-    'میں نے خود کچھ نہیں دیکھا۔ میں وہی بتا رہا ہوں جو انہوں نے ابھی اپنے فون پر خود چن کر بتایا ہے۔ جو بات فون کا اندازہ ہو، اسے میں اندازہ ہی کہتا ہوں۔',
+  source: 'میں نے خود کچھ نہیں دیکھا۔ میں وہ جواب بتا رہا ہوں جو انہوں نے خود اپنے فون پر چنے ہیں۔',
   listening: 'جی، میں سن رہا ہوں۔ آپ پوچھیے۔',
   holding: 'جی، میں لائن پر ہی ہوں۔',
   grateful: 'آپ کا بہت شکریہ۔ براہ کرم جلدی کیجیے۔',
   unknown: 'معذرت، یہ مجھے معلوم نہیں۔',
   cannot_ask: LINES.other,
   unclear: LINES.repeat,
+};
+// The other answers to "are you sure?", picked by code (sourceReply in safety-gate.js). None opens with a yes or a no.
+export const SOURCE = {
+  tapped: 'یہ انہوں نے خود اپنے فون پر چنا ہے۔', // after the fact they ask about
+  again: 'میں کوئی اندازہ نہیں لگا رہا۔ میں ان کے اپنے چنے ہوئے جواب بتا رہا ہوں۔', // asked a second time
+  rest: 'باقی جواب انہوں نے خود اپنے فون پر چنے ہیں۔', // a second time, after what is a guess
 };
 
 // Spoken as their own clip before a new fact, so each fact needs only one recording.

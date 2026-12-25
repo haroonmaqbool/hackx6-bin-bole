@@ -229,6 +229,12 @@ const phoneNotes = (state) => [
   ...(state.contact === 'here' ? [] : [state.contact === 'lost' ? LINES.phoneLost : LINES.quiet]),
 ];
 
+// What the operator may have been told that the phone only guessed: a sound like an alarm, the camera's mark in the photo.
+export const guessLines = (state) => [
+  ...(state.photo?.region && (state.photo.sees || !state.photo.region.manual) ? photoLines(state) : []),
+  ...(state.alarm ? [LINES.alarm] : []),
+];
+
 // What the agent says when the operator picks up.
 export const intro = (state) => [LINES.intro, ...openingFacts(state)];
 

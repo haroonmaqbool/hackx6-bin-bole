@@ -1,7 +1,19 @@
 // The gate: whatever the AI writes, only tapped facts and harmless small talk are spoken.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMERGENCIES, LINES, QUESTIONS, SAY, answer, composeReply, fits, passOn, tap } from '../agent/index.js';
+import {
+  EMERGENCIES,
+  LINES,
+  QUESTIONS,
+  SAY,
+  SOURCE,
+  answer,
+  composeReply,
+  fits,
+  passOn,
+  sentence,
+  tap,
+} from '../agent/index.js';
 import { quickSay } from '../ai/quick.js';
 import { callWith, fire } from './helpers.js';
 
@@ -331,6 +343,69 @@ test('"is this a prank?" is answered without the AI, so it never lands on the ph
     'یہ کون ہے؟',
   ])
     assert.notEqual(quick(text), 'real', text);
+});
+
+test('"are you sure?" is answered with the fact and who chose it, and a guess is named only when there is one', () => {
+  const ask = (s, more = {}) =>
+    composeReply(s, { slot: 'other', say: 'source', facts: [], ask: [], talk: '', heard: 'آپ کو یقین ہے؟', ...more })
+      .say;
+  const s = callWith({ ...fire, floor: '5' });
+  // The fact comes first: "sure it is the sixth?" must never sound like yes.
+  assert.equal(ask(s, { slot: 'floor', facts: ['floor'] }), `${sentence(s, 'floor')} ${SOURCE.tapped}`);
+  // No fact named: how the agent knows. Asked again, not the same words again.
+  assert.equal(ask(s), SAY.source);
+  s.log.push({ who: 'ai', text: SAY.source });
+  assert.equal(ask(s), SOURCE.again);
+  for (const line of [SAY.source, SOURCE.tapped]) assert.doesNotMatch(line, /اندازہ/);
+
+  // Not known yet: only asked, never "they chose it".
+  const asked = ask(callWith(fire), { slot: 'floor', ask: ['floor'] });
+  assert.ok(asked.includes('پوچھ رہا ہوں'), asked);
+  for (const line of [SAY.source, ...Object.values(SOURCE)]) assert.ok(!asked.includes(line), asked);
+  // The phone's own location was not chosen by them.
+  const having = (more, facts = fire) => Object.assign(callWith({ ...facts }), more);
+  const gps = having({ location: { lat: 31.5, lng: 74.3, confirmed: false } }, { ...fire, floor: '5' });
+  assert.equal(ask(gps, { slot: 'location', facts: ['location'] }), LINES.locationGps);
+  assert.ok(!ask(gps, { slot: 'floor', facts: ['floor', 'location'] }).includes(SOURCE.tapped));
+
+  // A guess in the call is told as one, and "I am not guessing" is then never said.
+  const alarm = having({ alarm: { at: 1 } });
+  assert.equal(ask(alarm), `${SAY.source} ${LINES.alarm}`);
+  alarm.log.push({ who: 'ai', text: SAY.source });
+  assert.equal(ask(alarm), `${LINES.alarm} ${SOURCE.rest}`);
+  const region = { x: 0.1, y: 0.1, w: 0.1, h: 0.1, manual: false };
+  assert.ok(ask(having({ photo: { id: 1, x: 0.1, y: 0.1, region } })).endsWith(LINES.photoGuess));
+  // A place the person marked themselves is no guess.
+  const shown = { id: 1, x: 0.1, y: 0.1, region: { ...region, manual: true } };
+  assert.equal(ask(having({ photo: shown })), SAY.source);
+});
+
+test('"did you see it yourself?" is never answered with "yes, I am an AI"', () => {
+  const reply = (heard, say = 'source') =>
+    composeReply(callWith(fire), { slot: 'are_you_ai', say, heard, facts: [], ask: [], talk: '' }).say;
+  for (const heard of ['کیا آپ نے خود دیکھا ہے؟', 'kya aap ne khud dekha hai?', 'کیا مطلب تم اندازہ کرتے ہو؟'])
+    assert.equal(reply(heard), SAY.source, heard);
+  // They do ask who is speaking: that answer stays.
+  for (const heard of ['آپ کون ہیں؟', 'aap AI hain?', 'kya aap robot hain?', 'آپ کا نام کیا ہے؟', 'کیا آپ اے آئی ہیں؟'])
+    assert.equal(reply(heard), LINES.ai, heard);
+  assert.equal(reply('کیا آپ انسان ہیں؟', 'none'), LINES.ai);
+});
+
+test('a leading question is known as one also when the listening service puts a full stop after its question mark', () => {
+  for (const end of ['؟۔', ' ؟۔', '?.', '؟ ۔'])
+    for (const say of ['grateful', 'listening', 'none'])
+      assert.equal(
+        composeReply(callWith(fire), {
+          slot: 'statement',
+          say,
+          heard: `ان کو دل کا دورہ پڑا ہے${end}`,
+          facts: [],
+          ask: [],
+          talk: '',
+        }).say,
+        LINES.other,
+        end,
+      );
 });
 
 test('nothing the operator did not ask reaches the phone', () => {

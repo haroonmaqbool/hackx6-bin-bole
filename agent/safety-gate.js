@@ -14,6 +14,7 @@ import {
   PHOTO_SHOWS,
   REPLIED,
   SAY,
+  SOURCE,
   NEWS,
   UPDATE,
   URGENT,
@@ -21,7 +22,7 @@ import {
   fits,
 } from './facts.js';
 import { mannerLines } from './manner.js';
-import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
+import { guessLines, known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const clean = (s) =>
   s
@@ -114,6 +115,7 @@ export const setLines = () => [
   ...new Set(Object.values(PHOTO_SHOWS)),
   ...Object.values(PHOTO_PLACE),
   ...Object.values(SAY),
+  ...Object.values(SOURCE),
   ...Object.values(FACT).flatMap(Object.values),
   ...Object.keys(ASKING).map((slot) => askingLine(slot)),
   REPLIED.yes,
@@ -154,7 +156,10 @@ export function checkTalk(talk) {
 }
 
 const MOST_ASKS = 3; // picture questions from one turn of the operator
-const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
+// The listening service may put a full stop after the question mark ("؟۔").
+const SEEKS_A_YES = /[?؟][\s۔.]*$|(^|\s)(na|naa|نا)[۔.]?$/i;
+const ASKS_WHO =
+  /کون|نام|اے ?آئی|روبوٹ|مشین|انسان|کمپیوٹر|\b(who|kaun|kon|konsa|naam|name|ai|robot|bot|machine|insaan|human|computer)\b/i;
 // The set lines that may follow such words: none can be heard as "yes, they did". The others open with "yes" or thanks.
 const ANSWERS_A_QUESTION = ['real', 'cannot_speak', 'source', 'summary', 'unknown'];
 
@@ -169,6 +174,14 @@ export const factsIn = (state, text) =>
     return line && text.includes(line.replace(/۔$/, ''));
   });
 
+// "How do you know?", "are you sure?": who chose it, and what in this call is a guess, if anything.
+function sourceReply(state) {
+  const guesses = guessLines(state);
+  const last = state.log.findLast((line) => line.who === 'ai');
+  if (!last?.text.includes(SAY.source)) return [SAY.source, ...guesses].join(' ');
+  return guesses.length ? [...guesses, SOURCE.rest].join(' ') : SOURCE.again; // not the same words twice in a row
+}
+
 // Build what is actually spoken from the AI's plan { talk, facts, ask, slot, recall }.
 // ask: one name or several. recall: numbers of answers the person already gave on a screen of words.
 // event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
@@ -177,6 +190,9 @@ export function composeReply(state, plan, event = {}) {
   // "Is this a prank?" is one too, and keeps its own answer.
   if (plan.slot === 'statement' && SEEKS_A_YES.test(plan.heard?.trim() ?? ''))
     plan = { ...plan, slot: 'other', say: ANSWERS_A_QUESTION.includes(plan.say) ? plan.say : 'none', talk: '' };
+  // "Did you see it yourself?" is about how it knows. "Yes, I am an AI" would sound like "yes, I saw it".
+  if (plan.slot === 'are_you_ai' && plan.say === 'source' && plan.heard && !ASKS_WHO.test(plan.heard))
+    plan = { ...plan, slot: 'other' };
   let talk = plan.talk?.trim() ?? '';
   const blocked = checkTalk(talk);
   if (blocked) talk = '';
@@ -189,7 +205,7 @@ export function composeReply(state, plan, event = {}) {
   const summary = !event.intro && plan.say === 'summary';
   // "Who are you?" has its own answer (LINES.ai), whatever line the AI picked beside it.
   const quiet = event.intro || plan.slot === 'are_you_ai' || (instruction && plan.say !== 'grateful');
-  const fixed = quiet ? null : (SAY[plan.say] ?? null);
+  let fixed = quiet ? null : (SAY[plan.say] ?? null);
 
   const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
   // What the operator asked about (or the user tapped) is said even if the AI left it out.
@@ -212,6 +228,11 @@ export function composeReply(state, plan, event = {}) {
           )
           .slice(0, MOST_ASKS);
   const ask = asks[0] ?? null;
+  // "Are you sure it is the fifth floor?": the fact, then who chose it, so a wrong floor is never agreed with.
+  // What is only being asked now was chosen by nobody. The location says itself whether they confirmed it.
+  const sure = fixed === SAY.source;
+  const tapped = facts.length > 0 && !wanted.has('location');
+  if (sure) fixed = tapped ? SOURCE.tapped : facts.length || ask ? null : sourceReply(state);
 
   const isAi = clean(talk).includes('AI');
   if (event.intro && !isAi) talk = LINES.intro;
@@ -238,5 +259,10 @@ export function composeReply(state, plan, event = {}) {
   if (!talk && !facts.length) talk = plan.slot === 'statement' ? LINES.thanks : refused ? NOT_KNOWN : LINES.other;
   if (talk && !/[۔؟!?.]$/.test(talk)) talk += '۔';
   // The answer comes before "I'm asking them", except in a greeting.
-  return { say: (ask ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '), ask, asks, blocked };
+  return {
+    say: (ask || (sure && tapped) ? [...facts, talk] : [talk, ...facts]).filter(Boolean).join(' '),
+    ask,
+    asks,
+    blocked,
+  };
 }
