@@ -325,3 +325,35 @@ test('the address Retell uses is secret, and strange messages there do not stop 
   line.close();
   assert.equal((await fetch(`${address}/config`)).status, 200);
 });
+
+// A hard fall (public/user/fall.js): the phone calls by itself when nobody touches it, and says only what it felt.
+test('a call the phone placed after a fall asks what happened, and the desk does not call it medical', async () => {
+  await clearDesk();
+  const phone = await newPhone();
+  await phone.post('/start', { emergency_type: 'medical', fall: 'auto', lat: 31.52, lng: 74.35 });
+  const seen = await phone.sees();
+  assert.equal(seen.pending, 'emergency_type');
+  assert.deepEqual([seen.fall.auto, seen.fall.tapped], [true, false]);
+  const desk = await call();
+  assert.equal(desk.incoming[0].type, 'fall');
+  assert.ok(desk.log.some(({ text }) => text.includes('placed the call itself after a hard fall')));
+  await phone.post('/tap', { slot: 'emergency_type', value: 'accident' });
+  assert.equal((await call()).incoming[0].type, 'accident');
+  assert.equal((await phone.sees()).fall.tapped, true);
+});
+
+test('a fall felt during a call is in the log once, and one felt just before is told with the call', async () => {
+  await clearDesk();
+  const phone = await newPhone();
+  await phone.post('/start', { emergency_type: 'fire', lat: 31.47, lng: 74.41, confirmed: true });
+  await phone.post('/fell');
+  await phone.post('/fell');
+  const felt = (await call()).log.filter(({ text }) => text.includes('felt a hard fall'));
+  assert.equal(felt.length, 1);
+  await clearDesk();
+  const other = await newPhone();
+  await other.post('/start', { emergency_type: 'medical', fall: true, lat: 31.47, lng: 74.41, confirmed: true });
+  const desk = await call();
+  assert.equal(desk.incoming[0].type, 'medical'); // they tapped it themselves
+  assert.ok(desk.log.some(({ text }) => text.includes('felt a hard fall')));
+});

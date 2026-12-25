@@ -26,6 +26,8 @@
   <div class="hello"><img src="/brand/reverse.svg" alt="Bin Bole" width="121" height="48"><h1><span lang="ur">کیا ہوا؟</span>What happened?</h1></div>
   <div class="signs" id="signs"></div>
   <div class="foot"><button id="language" lang="ur"></button><p class="ease" lang="ur">بولنے کی ضرورت نہیں، بس تصویر دبائیں</p></div>
+  <!-- An iPhone feels a fall only after a yes, and asks only after a tap (fall.js) -->
+  <button id="fallWatch" hidden><img src="/pictures/fall.png" alt=""><span lang="ur">گرنے پر خبردار کریں</span></button>
 </section>
 
 <!-- 2. Confirm what was understood, and where -->
@@ -87,6 +89,15 @@
 <!-- Help is on the way: are you still with us? One kind picture, and any touch answers it -->
 <button id="checkIn" hidden></button>
 
+<!-- The phone felt a hard fall: are they all right? Without an answer it calls by itself (fall.js) -->
+<div id="fallAlert" role="alertdialog" aria-labelledby="fallAsk" hidden>
+  <img class="pic" src="/pictures/fall.png" alt="">
+  <b id="fallAsk" lang="ur">کیا آپ گر گئے ہیں؟</b>
+  <p dir="rtl"><span id="fallCount"></span> <span lang="ur">سیکنڈ میں فون خود کال کرے گا</span></p>
+  <button class="yes" id="fallOk"><i data-icon="check"></i><span lang="ur">میں ٹھیک ہوں</span></button>
+  <button class="no" id="fallHelp"><i data-icon="call"></i><span lang="ur">مدد چاہیے</span></button>
+</div>
+
 <!-- Silent mode: hide the app behind a black screen; press and hold to come back -->
 <button id="hide"><i data-icon="moon"></i><span lang="ur">چھپائیں</span></button>
 <div id="cover" hidden><div id="coverHint"><i data-icon="tap"></i><span lang="ur">دبائے رکھیں</span></div></div>
@@ -110,6 +121,7 @@
 <script src="/user/steady.js"></script>
 <script src="/user/camera.js"></script>
 <script src="/user/alarm.js"></script>
+<script src="/user/fall.js"></script>
 <script src="/user/user.js"></script>
 <script src="/user/language.js"></script>
 <script>addEventListener('load', fetchPictures);</script>

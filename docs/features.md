@@ -23,6 +23,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
 | 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
 | 17  | [Smoke alarm](#17-smoke-alarm)                                               | `public/user/alarm.js`                                             |
+| 24  | [A hard fall](#24-a-hard-fall)                                               | `public/user/fall.js`                                              |
 
 ## 13. Camera
 
@@ -236,6 +237,26 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 **Limits:** nobody can cancel the call from the phone, not even someone who opened the app by accident. The operator decides, because a cancel button would also serve an attacker. The phone does not notice a wrong tap by itself: the person has to see it.
 
 **Change it:** the bar and the list are `public/user/my-answers.js`; the sentences are `CHANGED` in `agent/facts.js`; the waiting time is `SETTLE_MS` in `server.js`.
+
+## 24. A hard fall
+
+**What the user sees:** if the phone feels a hard fall while the app is open, a dark screen asks "did you fall?" with a picture, a count from 30, and two large buttons: "I'm fine" and "I need help". The phone buzzes every second. "I'm fine" closes it. "I need help" opens the four emergencies as usual. If nobody touches the phone for 30 seconds, it calls by itself.
+
+**What the operator hears:** on a call the phone placed itself: "This call was placed by their phone. It felt a jolt like a hard fall, and nobody touched the phone for thirty seconds. This is not confirmed." Never "a medical emergency": nobody tapped that. The desk shows **Hard fall, felt by the phone**, and so does the crew card. During a call the person started, or just before it: "Their phone felt a jolt like a hard fall. This is not confirmed." Told once.
+
+**Why:** someone who can't speak can't shout for help either, and someone who has fallen may not reach the phone at all. Phones from Apple and Google do the same for falls and crashes.
+
+**How it works:**
+
+- **The knock, then stillness** (`makeFallDetector` in `public/user/fall.js`): a hard knock (2.5 g), or a softer one (1.6 g) just after the phone was in the air, then 2 seconds of lying still. Walking, running, putting the phone down and catching it again are not falls (`test/fall.test.js`).
+- **What happened is asked, not assumed.** The phone's call runs as a medical one, so its news buttons fit someone who fell (breathing, conscious, bleeding), but that kind is never spoken, shown on the desk or offered as a question (`kindUnknown` in `agent/call.js`). The phone asks "what happened?" with the four emergencies; unanswered, it asks again and the silence counts. What they tap is told as news, not as a correction.
+- **Where:** the phone starts looking for GPS the moment it feels the fall, so the call has an unconfirmed place.
+- **iPhone:** a page feels motion only after the person says yes, and it may ask only after a tap. If no readings come, a small "warn me if I fall" button shows on the first screen. Other phones feel falls from the start.
+- In a call it never covers the screen: the operator leads, and a Danger call stays dark.
+
+**Limits:** only while the app is open and the screen is on: a web page can't watch in the background. A phone slammed on a table and left there feels the same as a fall, which is what the 30 seconds are for. The numbers are not yet tuned on a real phone: they are at the top of `fall.js`.
+
+**Change it:** the numbers are at the top of `public/user/fall.js`; the 30 seconds are `FALL_WAIT_MS` in `public/user/user.js` (and "thirty" in `LINES.fallAuto`); the sentences are `LINES.fall`, `LINES.fallAuto` and `LINES.kindUnknown` in `agent/facts.js`.
 
 ## How files are named
 

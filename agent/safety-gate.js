@@ -21,7 +21,7 @@ import {
   fits,
 } from './facts.js';
 import { mannerLines } from './manner.js';
-import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
+import { kindUnknown, known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
 const clean = (s) =>
   s
@@ -163,6 +163,7 @@ const asksAbout = (talk) => sentencesOf(talk).flatMap(piecesOf).map(askedIn).fil
 // Without the full stop: in the opening, facts are joined into one sentence (flow in call.js).
 export const factsIn = (state, text) =>
   [...Object.keys(state.facts), 'location'].filter((slot) => {
+    if (slot === 'emergency_type' && kindUnknown(state)) return false; // the phone's choice, not a tap
     const line = sentence(state, slot);
     return line && text.includes(line.replace(/۔$/, ''));
   });

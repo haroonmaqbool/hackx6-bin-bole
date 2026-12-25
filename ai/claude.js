@@ -1,7 +1,7 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, toSlot } from '../agent/index.js';
+import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, kindUnknown, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
@@ -97,7 +97,7 @@ const FOLLOW_UPS = jsonSchemaOutputFormat({
 const list = (lines) => lines.map((line) => `- ${line}`).join('\n') || '(nothing)';
 export async function followUps(state) {
   if (!claudeReady()) return { ask: [], own: [] };
-  const kind = state.facts.emergency_type;
+  const kind = kindUnknown(state) ? null : state.facts.emergency_type; // a call the phone placed: not known yet
   const open = Object.keys(QUESTIONS).filter(
     (slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot) && !state.skipped.includes(slot),
   );

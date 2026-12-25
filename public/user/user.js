@@ -120,6 +120,78 @@ function stopListening() {
   alarmEars = undefined;
 }
 
+// --- A hard fall -----------------------------------------------------------
+
+// The phone feels a hard fall (fall.js). Outside a call it asks whether they are all right, and calls by itself if
+// nobody answers: for someone who fell and can't reach the phone. In a call it only tells the operator, who leads.
+const FALL_WAIT_MS = 30000; // LINES.fallAuto in agent/facts.js says "thirty seconds"
+const FALL_FRESH_MS = 5 * 60000; // a call started this soon after "help" is told that the phone felt a fall
+let fellAt = -Infinity; // when they answered a fall with "help"
+let fallTimer;
+let foundForFall = false; // the GPS search began with the fall, so "I'm fine" ends it
+
+function onFall() {
+  if (inCall()) return call.fall || deliver('/fell');
+  if ($('fallAlert').hidden) askAfterFall();
+}
+
+function askAfterFall() {
+  foundForFall = watch === undefined;
+  findMe(); // the call may have to go without them: where they are now
+  const until = Date.now() + FALL_WAIT_MS;
+  $('fallAlert').hidden = false;
+  (function count() {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left <= 0) return callAfterFall();
+    $('fallCount').textContent = left;
+    buzz(300); // every second: for them, and for anyone near
+    fallTimer = setTimeout(count, 1000);
+  })();
+}
+
+function closeFallAlert() {
+  clearTimeout(fallTimer);
+  $('fallAlert').hidden = true;
+}
+
+// Nobody answered, so the phone calls. The operator hears only what it felt, and the person can say what happened
+// when they are able. It runs as a medical call so that the news buttons fit someone who fell (kindUnknown).
+function callAfterFall() {
+  closeFallAlert();
+  chosen = 'medical';
+  silentMode.set(false);
+  const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: !!pin.byHand };
+  deliver('/start', { emergency_type: chosen, fall: 'auto', ...place }).then(listen);
+  startListening(chosen);
+}
+
+$('fallOk').onclick = () => {
+  closeFallAlert();
+  if (foundForFall) stopFinding();
+};
+$('fallHelp').onclick = () => {
+  closeFallAlert();
+  fellAt = Date.now(); // the call they start now says that the phone felt a fall
+  show('pick');
+};
+
+// The phone feels a fall from the first screen on. An iPhone sends nothing until the person says yes after a tap,
+// so the button shows only when no readings come. Not by the browser alone: some that never ask have the function too.
+function watchFalls() {
+  watchForFalls(onFall);
+  if (!motionNeedsAsking() || !matchMedia('(pointer: coarse)').matches) return; // a laptop has nothing to feel
+  let feels = false;
+  const reading = ({ accelerationIncludingGravity: push }) => (feels ||= push?.x != null);
+  addEventListener('devicemotion', reading);
+  setTimeout(() => {
+    removeEventListener('devicemotion', reading);
+    $('fallWatch').hidden = feels;
+  }, 2000);
+  $('fallWatch').onclick = async () => {
+    if (await askForMotion()) $('fallWatch').hidden = true; // the readings now reach watchForFalls
+  };
+}
+
 // --- What the user taps ----------------------------------------------------
 
 function choose(kind) {
@@ -137,7 +209,8 @@ function confirmPin() {
   if (place) stopFinding();
   if (!editing) {
     // first: help must not wait for the microphone. Then a new connection: the old one may have died while the phone slept.
-    deliver('/start', { emergency_type: chosen, ...place }).then(listen);
+    const fell = Date.now() - fellAt < FALL_FRESH_MS && { fall: true };
+    deliver('/start', { emergency_type: chosen, ...place, ...fell }).then(listen);
     return startListening(chosen);
   }
   editing = false;
@@ -431,8 +504,10 @@ function renderCall() {
     $('live').dataset.placed = placed;
     requestAnimationFrame(liveMap.resize);
   }
-  put($('liveIcon'), drawing(kind));
-  put($('liveTitle'), titleOf(kind));
+  // A call the phone placed after a fall is not "medical" to them: nobody said what happened yet.
+  const fell = call.fall?.auto && !call.fall.tapped;
+  put($('liveIcon'), fell ? drawPicture('fall') : drawing(kind));
+  put($('liveTitle'), fell ? `<span lang="ur">${'گر گئے'}</span>Fall` : titleOf(kind));
   // While talking there is nothing to do, so no picture: the line says enough.
   put(
     $('todoIcons'),
@@ -481,7 +556,8 @@ function renderIdle(lastCall) {
 }
 
 function ask(slot, again) {
-  showQuestion($('overlay'), slot, questions[slot], {
+  // "What happened?" after the phone called by itself: the four emergencies, as on the first screen.
+  showQuestion($('overlay'), slot, slot === 'emergency_type' ? Object.keys(KINDS) : questions[slot], {
     onAnswer: (value) => tap(slot, value),
     onSkip: () => deliver('/skip', { slot }, { key: `answer ${slot}` }),
   });
@@ -636,6 +712,7 @@ async function start() {
     sign.onclick = () => choose(kind);
     $('signs').append(sign);
   }
+  watchFalls();
   listen();
 }
 // The server may be restarting as the page opens: try again, never a blank first screen.
