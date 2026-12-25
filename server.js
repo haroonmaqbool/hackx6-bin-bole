@@ -437,7 +437,9 @@ async function tellChange(call, key, { was, fixed, live }) {
   const approved = call.status === 'approved' ? (call.approvedOn?.[key] ?? null) : null;
   const late = approved !== null && approved !== now; // help was approved on something else
   // What they heard about the wrong emergency goes with it.
-  const gone = key === 'emergency_type' ? agent.notFitting(told, now) : {};
+  // So does "it is me who needs help", once someone is unconscious.
+  const clash = key === 'conscious' && agent.cannotBoth({ patient: told.patient, conscious: now });
+  const gone = key === 'emergency_type' ? agent.notFitting(told, now) : clash ? { patient: told.patient } : {};
   // Nothing heard yet: the old line is left out when its turn comes. Taken back before that: the desk's text had shown it.
   const heard = told[key] ?? approved ?? (now === null || Object.keys(gone).length ? was : null);
   if (heard === now || !live) {

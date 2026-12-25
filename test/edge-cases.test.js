@@ -294,6 +294,33 @@ describe('a wrong tap', together, () => {
       await page.close();
     }));
 
+  test('"unconscious" from someone who said "it is me": told once, with all they heard before, and "me" goes', () =>
+    withServer(
+      async (address) => {
+        const { caller, desk, state, hears, page } = await onTheDesk(address, { emergency_type: 'medical' });
+        await caller('/tap', { slot: 'patient', value: 'me' });
+        await caller('/tap', { slot: 'conscious', value: 'yes' });
+        await hears();
+        await desk('/decision', { approve: true });
+        await caller('/tap', { slot: 'conscious', value: 'no' }); // the news button: they may have fainted since
+        const heard = await hears(SETTLED);
+        assert.equal(heard.length, 1);
+        const [{ text, urgent, facts }] = heard;
+        assert.ok(urgent && text.includes(agent.FACT.conscious.no), text);
+        for (const old of [agent.FACT.conscious.yes, agent.FACT.patient.me])
+          assert.ok(text.includes(old.replace('۔', '')) && !text.includes(old + ' '), text);
+        assert.deepEqual(facts, { conscious: 'no' });
+        assert.deepEqual((await state()).facts, { emergency_type: 'medical', conscious: 'no' });
+
+        await caller('/tap', { slot: 'patient', value: 'me' }); // said again: told, and the bad sign stays
+        const [again] = await hears(SETTLED);
+        assert.ok(again.text.includes(agent.FACT.patient.me), again.text);
+        assert.deepEqual((await state()).facts, { emergency_type: 'medical', conscious: 'no' });
+        await page.close();
+      },
+      { GREETING_MS: '0' },
+    ));
+
   test('another emergency: the operator hears it once, with what they heard about the wrong one', () =>
     withServer(async (address) => {
       const { caller, state, hears, page } = await onTheDesk(address, { emergency_type: 'violence' });
