@@ -18,24 +18,27 @@ This is a prototype built for HackX 6. The call runs between two browsers, not o
 4. [Repository layout](#4-repository-layout)
 5. [The four layers](#5-the-four-layers)
 6. [The call: state and lifecycle](#6-the-call-state-and-lifecycle)
-7. [One operator turn](#7-one-operator-turn)
-8. [The safety gate](#8-the-safety-gate)
-9. [Facts, sentences and measurements](#9-facts-sentences-and-measurements)
-10. [How the browsers and the server talk](#10-how-the-browsers-and-the-server-talk)
-11. [The voice](#11-the-voice)
-12. [What runs on the phone](#12-what-runs-on-the-phone)
-13. [Several callers at once](#13-several-callers-at-once)
-14. [Access control and abuse limits](#14-access-control-and-abuse-limits)
-15. [Data and privacy](#15-data-and-privacy)
-16. [HTTP interface](#16-http-interface)
-17. [When something fails](#17-when-something-fails)
-18. [Configuration](#18-configuration)
-19. [Run it](#19-run-it)
-20. [Tests](#20-tests)
-21. [Deployment](#21-deployment)
-22. [Why it is built this way](#22-why-it-is-built-this-way)
-23. [Known limits](#23-known-limits)
-24. [More documentation](#24-more-documentation)
+7. [Inside the server](#7-inside-the-server)
+8. [Inside the pages](#8-inside-the-pages)
+9. [One operator turn](#9-one-operator-turn)
+10. [Other flows, step by step](#10-other-flows-step-by-step)
+11. [The safety gate](#11-the-safety-gate)
+12. [Facts, sentences and measurements](#12-facts-sentences-and-measurements)
+13. [How the browsers and the server talk](#13-how-the-browsers-and-the-server-talk)
+14. [The voice](#14-the-voice)
+15. [What runs on the phone](#15-what-runs-on-the-phone)
+16. [Several callers at once](#16-several-callers-at-once)
+17. [Access control and abuse limits](#17-access-control-and-abuse-limits)
+18. [Data and privacy](#18-data-and-privacy)
+19. [HTTP interface](#19-http-interface)
+20. [When something fails](#20-when-something-fails)
+21. [Configuration](#21-configuration)
+22. [Run it](#22-run-it)
+23. [Tests](#23-tests)
+24. [Deployment](#24-deployment)
+25. [Why it is built this way](#25-why-it-is-built-this-way)
+26. [Known limits](#26-known-limits)
+27. [More documentation](#27-more-documentation)
 
 ## 1. The promise the design is built around
 
@@ -90,6 +93,45 @@ The pieces:
 | Rules | `agent/` | What may be said, asked and decided. Pure functions over the call state. No AI, no network. |
 | Outside services | `ai/` | Speech, planning, vision. Whatever they return goes through `agent/`. |
 | Dashboards | `public/dashboard/` | Landing page, demo start, the Proof page, city overview. |
+
+### Where each part runs
+
+```mermaid
+flowchart TB
+    subgraph PhoneB["Caller's phone: a browser tab"]
+      P1["user.html and its scripts"]
+      P2["Models fetched once and run on the phone<br/>CLIP ViT-B/32, MediaPipe hand and face models"]
+    end
+    subgraph DeskB["Operator's laptop: a browser tab"]
+      D1["operator.html and its scripts"]
+      D2["Microsoft Speech SDK<br/>live speech-to-text"]
+    end
+    subgraph Host["Azure App Service: one Node process"]
+      H1["Static files, compressed once"]
+      H2["Routes and access checks"]
+      H3["Call state in memory"]
+      H4["Timers and the speaking queue"]
+      H5[".voice-cache: saved clips on disk"]
+    end
+    P1 <-- "HTTPS: POST and one SSE stream" --> H2
+    D1 <-- "HTTPS: POST and one SSE stream" --> H2
+    D2 -- "audio, with a 10-minute token" --> AZ["Azure Speech"]
+    H2 -- "issues the token" --> AZ
+    H4 --> AN["Anthropic: Claude plans"]
+    H4 --> GG["Google: Gemini plans, sees, speaks as last resort"]
+    H4 --> TTS["ElevenLabs, Azure or Uplift: the voice"]
+    H3 --> OSRM["OSRM: road route"]
+    H3 --> NOM["Nominatim: the area's name"]
+    H3 --> SB["Supabase: ended calls, accounts"]
+    P1 --> OSM["OpenStreetMap: map tiles"]
+    D1 --> OSM
+```
+
+Three things are worth noticing in that picture:
+
+- **Audio never passes through our server on the way in.** The operator's microphone goes from their browser straight to Azure Speech. The server only hands out a ten-minute token, so the key never reaches a browser.
+- **The caller's phone hears nothing and says nothing.** The person cannot speak and may not hear. Everything reaches them as pictures and text.
+- **Model keys live only on the server.** Pages never call Claude, Gemini or a voice service.
 
 ## 3. Technology
 
@@ -226,7 +268,129 @@ Timing that shapes a call:
 | A less urgent caller counts as urgent | after 5 minutes of waiting | `LONG_WAIT_MS` in `agent/urgency.js` |
 | The phone calls by itself after a fall | 30 s without a touch | `FALL_WAIT_MS` in `public/user/user.js` |
 
-## 7. One operator turn
+## 7. Inside the server
+
+`server.js` is one file of about 1,500 lines. It has four jobs: answer requests, hold the calls, own every timer, and speak.
+
+### The path of a request
+
+Every request takes the same path, in this order:
+
+```mermaid
+flowchart TD
+    A["Request"] --> B["Safety headers on every answer"]
+    B --> C{"A crew or family link<br/>with its own key?"}
+    C -- yes --> C1["Serve that one call's card"]
+    C -- no --> D["Who is asking?<br/>operator cookie, PIN role, phone cookie"]
+    D --> E{"Is the address in access.js?"}
+    E -- no --> E1["404"]
+    E -- yes --> F{"POST from another website?"}
+    F -- yes --> F1["403"]
+    F -- no --> G{"May this visitor open this level?"}
+    G -- no --> G1["A page: redirect to the PIN or sign-in<br/>A route: 401"]
+    G -- yes --> H{"A caller over the request limit?"}
+    H -- yes --> H1["429"]
+    H -- no --> I["A touch? Then the phone is here"]
+    I --> J["Route handler, on this phone's own call"]
+    J --> K["publish(): the whole state to every page"]
+    E -- "a file" --> L["Static file: ETag, 304, gzip once"]
+```
+
+- A route handler gets the parsed body and **the caller's own call**, found from the phone's cookie. A caller cannot name another call.
+- Handlers that the operator calls act on the call on the desk, and carry that call's id so a second press cannot hit the next call.
+- An error written for the sender (`Refused`) is returned as its message. Any other error is logged and answered with a general line, so nothing internal leaks.
+
+### What the server keeps in memory
+
+| Structure | Holds |
+| --- | --- |
+| `calls` | Every open call, by phone id. `state` is the one on the desk |
+| `clients` | Every open page's event stream, with the phone it belongs to, or none for a desk |
+| `voices` | Per call: what was said, what the operator really heard, urgent lines not yet begun |
+| `photos` | The photo of each call |
+| `waitTimers`, `stayTimers`, `replyTimers`, `settling` | The timers of each call |
+| `crewLive`, `crewKept`, `familyLive`, `familyKept` | Crew and family links by key, during and after the call |
+| `used` | Per call: requests this minute, place lookups, photos checked |
+| `history` | The last 100 ended calls, for the city overview |
+| `writtenAt`, `saidWith`, `knewAt` | Timings for the Proof page, kept off the call so they are neither saved nor sent to a phone |
+
+Most of them are keyed weakly by the call object, so everything about a call leaves memory when the call does.
+
+### Timers
+
+The server owns time; `agent/` only says what a timer should do when it fires.
+
+| Timer | Fires | Then |
+| --- | --- | --- |
+| Prepare | 30 s after a medical or accident call starts | It rings, answered or not |
+| Answer wait | 20 s after a picture question appears (60 s when scanning) | The question is skipped, and the operator is told if they were waiting |
+| Contact check | Every 3 s, for every call | A phone that stopped checking in becomes quiet, then lost; the operator hears it once |
+| Stay | 30 s after help is approved, then again | The phone asks "are you with us?"; two unanswered in a row are told to the operator |
+| Settle | 1.2 s after an answer is changed, doubling up to 5 s | The correction is spoken once, not for every back-and-forth |
+| Wait in line | 5 minutes | A less urgent caller counts as urgent |
+
+A timer never asks a phone that is lost or hidden behind another screen: it re-arms itself and waits.
+
+### The speaking pipeline
+
+Everything the operator hears goes through one function, `speak(call, lines, urgent, options)`:
+
+1. **Vary and join.** `agent.natural` puts the lines into words that fit the moment, as one reply, so the voice does not stop between sentences.
+2. **Record what it holds.** `agent.factsIn` reads the facts back out of the text. The log entry keeps them (`from`), which is what the desk shows as "From taps" and what the Proof page checks.
+3. **Make the audio.** `tts` returns the address of one clip, from the saved clips when the words were said before.
+4. **Keep the order.** Ordinary lines wait for the one before. An urgent line overtakes ordinary ones but never the greeting or another urgent line.
+5. **Check again.** If a fact in the line was corrected while the clip was being made, the line is marked unsaid and only what is still true is spoken.
+6. **Send.** A `say` event goes to every desk: `{ id, text, audio, first, last, urgent, reply, facts, corrects }`. The desk queues it by importance and posts `/told` when it starts to play.
+
+With the Retell voice, steps 3 to 6 are replaced: the text is returned as that turn's reply, or sent as an interruption.
+
+### Startup
+
+1. `.env` is read, the PIN and the Supabase keys are checked, and the list of voices is built from the keys that are set.
+2. Every route is compared with `access.js`. A route that is missing from the list stops the server here, not in a demo.
+3. The server listens. With the ElevenLabs voice, every set line is recorded once in the background.
+4. With Retell keys, a Cloudflare tunnel is opened (on a laptop) and the Retell agent is pointed at this server.
+
+## 8. Inside the pages
+
+The pages are plain scripts loaded in a fixed order. They are not modules: each page has one global scope, so a name can be declared once (`test/page-scripts.test.js` checks this).
+
+**How a page stays in step**
+
+1. `connect()` in `public/shared/shared.js` opens the event stream and reconnects when it drops. While it is down, the page is marked offline.
+2. Every `state` event carries the whole call. The page's `render` draws it. `put()` writes to the page only when the HTML really changed, so nothing flickers or replays.
+3. What the person does is posted with `deliver()`, which retries until the server has it.
+4. The page keeps almost no state of its own: the chosen emergency before the call starts, the pin being placed, and what is open on screen.
+
+**The caller's page** (`public/user/user.html`) loads these, in order:
+
+| Script | Job |
+| --- | --- |
+| `calm-taps.js` | Repeated taps on the same spot press nothing when the screen changed under the finger |
+| `map.js`, `icons.js`, `drawings.js`, `motion.js`, `shared.js`, `pictures.js` | Shared: the map, pictograms, road signs, timing, live updates, the picture library |
+| `operator-message.js` | The operator's own words, full screen, with their answer buttons |
+| `silent-mode.js` | The dark, silent phone and the hide button |
+| `picture-questions.js` | The full-screen picture questions |
+| `my-answers.js` | The bar with the last answer and "change it" |
+| `rescuer.js` | The guide character |
+| `sight.js`, `steady.js`, `camera.js` | The second opinion, the stabiliser, the camera |
+| `disguise.js` | The calculator and the thumbs-up |
+| `family-message.js` | The message for the family |
+| `alarm.js`, `fall.js` | The smoke-alarm listener and the fall detector |
+| `user.js` | The page itself: pick, confirm the place, follow the call |
+| `language.js` | Urdu or Punjabi for the words under the pictures. It watches the page and translates what is written, so no other script knows about it |
+
+**The operator's page** (`public/operator/operator.html`) loads the shared scripts, Microsoft's Speech SDK, `operator-audio.js` (the voice queue and hands-free listening) and `operator.js` (the conversation, the fact card, the map, the decision).
+
+**Design rules for the caller's page**
+
+- One question at a time, and it never changes under the finger.
+- Every picture has its word under it.
+- "Don't know" is always there.
+- No confirmation questions: a way back is always on screen instead.
+- Nothing is promised before it is true. The line on screen comes from `screenLine` in `agent/call.js`.
+
+## 9. One operator turn
 
 A turn has three steps: hear, understand, check and speak.
 
@@ -292,7 +456,164 @@ The planner returns a plan, not a reply:
 | `live` (default) | The model picks the facts and writes the small talk; code speaks the facts and checks the rest |
 | `fixed` | The model only sorts the question into a slot; every sentence is fixed |
 
-## 8. The safety gate
+## 10. Other flows, step by step
+
+### From the first tap to the opening
+
+```mermaid
+sequenceDiagram
+    participant U as Caller's phone
+    participant S as server.js
+    participant O as Operator's desk
+
+    U->>S: GET /config, sets the phone's cookie
+    U->>S: POST /start, emergency and place
+    Note over S: medical or accident: status preparing<br/>fire or danger: status ringing
+    S-->>U: SSE: the first picture questions
+    U->>S: POST /tap, answers
+    Note over S: all answered, a life-threatening answer, or 30 s
+    S-->>O: SSE: ringing, with the level of urgency
+    O->>S: POST /accept
+    Note over S: the opening is fixed sentences joined by code
+    S-->>O: say: greeting, what happened, where, what was tapped
+    O->>S: POST /told, as each line starts to play
+```
+
+The opening is sent as several clips. The first two say who is calling and what happened, and nothing may come before them. The last one gives the operator the turn, so anything tapped meanwhile is told before it.
+
+### A life-threatening tap
+
+```mermaid
+sequenceDiagram
+    participant U as Caller's phone
+    participant S as server.js
+    participant O as Operator's desk
+
+    U->>S: POST /tap, breathing: no
+    Note over S: checked against the allowed answers<br/>isUrgent: yes, no AI involved
+    S-->>O: say, urgent: "Please listen now. They are not breathing properly."
+    Note over O: the line playing is cut off<br/>and follows again if it is still true
+    S-->>U: SSE: the button shows it was sent
+```
+
+### A wrong tap, put right
+
+```mermaid
+sequenceDiagram
+    participant U as Caller's phone
+    participant S as server.js
+    participant O as Operator's desk
+
+    U->>S: POST /tap, conscious: yes
+    S-->>O: say: "The person is conscious."
+    O->>S: POST /told
+    U->>S: POST /tap, conscious: no, marked as a correction
+    Note over S: waits 1.2 s in case it changes again
+    S-->>O: say: "I am correcting what I said. The person is unconscious.<br/>Earlier it was told that the person is conscious. That is not right."
+```
+
+If the operator never heard the old answer, only the new one is said. If the person ends where they began, nothing is said.
+
+### A fall with nobody answering
+
+```mermaid
+sequenceDiagram
+    participant U as Caller's phone
+    participant S as server.js
+    participant O as Operator's desk
+
+    Note over U: fall.js feels a drop, a stop and stillness
+    Note over U: "Did you fall?" and a count from 30<br/>the phone starts looking for its place
+    Note over U: no touch for 30 s
+    U->>S: POST /start, fall: auto, with the place
+    Note over S: the call has no kind: kindUnknown
+    S-->>O: SSE: ringing, "Hard fall, felt by the phone"
+    O->>S: POST /accept
+    S-->>O: say: "This call was placed by their phone. It felt a jolt like a hard fall,<br/>and nobody touched it for thirty seconds. Not confirmed."
+    S-->>U: SSE: "What happened?" with the four signs
+    U->>S: POST /tap, accident
+    S-->>O: say: "There was an accident." as news, not as a correction
+```
+
+### A photo
+
+```mermaid
+sequenceDiagram
+    participant U as Caller's phone
+    participant S as server.js
+    participant G as Gemini
+    participant O as Operator's desk
+
+    loop while the camera is open, at most 30 looks a call
+        U->>S: POST /look, a small picture
+        S->>G: what looks wrong here?
+        G-->>S: boxes
+        S-->>U: the boxes
+    end
+    Note over U: CLIP on the phone looks at each box<br/>the guide plants her flag
+    U->>S: POST /photo, with the flag and the boxes
+    S-->>O: SSE: the photo beside the map
+    S-->>O: say: "They sent a photo. This is the camera's guess, not confirmed."
+    S->>G: which picture questions does it raise?
+    S-->>O: SSE: up to two suggested questions
+```
+
+### Approval, the ambulance and the end
+
+```mermaid
+sequenceDiagram
+    participant O as Operator's desk
+    participant S as server.js
+    participant R as OSRM
+    participant U as Caller's phone
+    participant D as Supabase
+
+    O->>S: POST /decision, approve
+    S->>R: a route between two places rounded to about 100 m
+    R-->>S: the road route
+    S-->>U: SSE: the ambulance on the map, minutes left
+    S-->>O: SSE: the same map
+    Note over S: every 30 s without a touch the phone asks "are you with us?"
+    O->>S: POST /resolve, help arrived
+    O->>S: POST /reset, end the call
+    S->>D: the ended call: kind, rough place, facts, log, operator
+    Note over S: the most urgent waiting caller rings next
+```
+
+### A turn on a Retell call
+
+```mermaid
+sequenceDiagram
+    participant O as Operator's browser
+    participant R as Retell
+    participant S as server.js
+
+    O->>R: audio, through Retell's Web SDK
+    R->>S: WebSocket: what the operator said
+    Note over S: the same handleQuestion, planner and gate
+    S-->>R: the checked words, as this turn's reply
+    R-->>O: speech
+    Note over S: a tap or urgent news is sent as an interruption
+```
+
+### Suggested questions
+
+Whenever something new is known and nobody is waiting for an answer, the server asks Claude for up to three next questions (`followUps` in `ai/claude.js`). Code checks each one (`planQuestions`, `cleanQuestion`, `cleanShow` in `agent/call.js`): one short Urdu question, pictures from the library only, labels of one or two words. `suggestions` then decides what the operator sees, and drops an idea when an answer it was based on is corrected. **The operator leads:** nothing appears on the phone after pickup unless the operator asked it or pressed it.
+
+### What the planner is given
+
+`turnContext` in `ai/prompts.js` builds the same picture of the call for every model:
+
+- the operator's words for this turn;
+- the conversation so far;
+- the confirmed facts, as their exact Urdu sentences;
+- the answers given to the operator's own questions, numbered so they can be recalled;
+- the status of the call, and the question still waiting on the phone;
+- the rules: name facts, never state them; what may be asked with pictures; the set lines it may pick.
+
+A call the phone placed after a fall is given with no kind at all, so the model cannot take "medical" for granted.
+
+## 11. The safety gate
 
 `agent/safety-gate.js` sits between every model and the operator.
 
@@ -307,7 +628,7 @@ The planner returns a plan, not a reply:
 
 `tools/invention-check.js` asks the real model leading questions and counts how often words of its own reach the operator.
 
-## 9. Facts, sentences and measurements
+## 12. Facts, sentences and measurements
 
 **Slots.** Everything the person can say is a slot with a closed list of answers (`QUESTIONS` in `agent/facts.js`): the kind of emergency, floor, number of people, who needs help, conscious, breathing, bleeding, injured, trapped, age group, the kind of fire, illness, accident or danger, whether the attacker is near, a weapon, a safe place. Some slots belong to one emergency only.
 
@@ -325,7 +646,7 @@ The planner returns a plan, not a reply:
 
 **The crew card** (`agent/handover.js`) is built by code from the taps alone. It lists what was confirmed, what could not be answered and what nobody asked, with measurements as warnings.
 
-## 10. How the browsers and the server talk
+## 13. How the browsers and the server talk
 
 - **Pages to server:** plain `POST` requests with JSON. No WebSocket and no WebRTC in the built-in call.
 - **Server to pages:** one Server-Sent Events stream per page (`GET /events`). Two event types: `state` (the whole call) and `say` (a line to speak, with its audio address).
@@ -333,7 +654,7 @@ The planner returns a plan, not a reply:
 - **Identity without sign-in.** `/config` gives each phone a random cookie. A browser that keeps no cookies sends the same id by hand. A phone sees and changes only its own call.
 - **A page can tell a restart from an ended call:** the server sends a new id at every start.
 
-## 11. The voice
+## 14. The voice
 
 `ai/voice.js` turns one Urdu reply into one audio clip.
 
@@ -346,7 +667,7 @@ The planner returns a plan, not a reply:
 
 **Retell as another carrier.** With Voice set to `retell`, Retell hears the operator, handles turn-taking and speaks. It never decides what is said: in its "custom LLM" mode it asks this server for every reply over a WebSocket (`/llm-websocket`), and the same agent and gate write it. Taps and urgent news are sent as interruptions. Details are in [docs/retell.md](docs/retell.md).
 
-## 12. What runs on the phone
+## 15. What runs on the phone
 
 Some things are measured on the phone itself. None of them is trusted as a fact.
 
@@ -364,7 +685,7 @@ A fall with nobody answering is the one case where a call starts without a tap. 
 
 **Danger calls** change the phone's behaviour everywhere: the screen goes dark, nothing vibrates, the microphone and the guide stay off, no notice lights the screen, and the operator is told not to call back (`staysSilent` in `agent/call.js`, `public/user/silent-mode.js`).
 
-## 13. Several callers at once
+## 16. Several callers at once
 
 There is one operator and one call on the desk at a time. Others wait, can already answer pictures, and ring in turn.
 
@@ -378,7 +699,7 @@ The order is fixed rules on what each person tapped (`agent/urgency.js`), with n
 
 Of two alike, the one who waited longer goes first. An unanswered question never makes a call less urgent, and nothing a sensor guesses changes the order. A new call never replaces the one ringing on the desk.
 
-## 14. Access control and abuse limits
+## 17. Access control and abuse limits
 
 **One list.** `access.js` names every address the server answers and who may open it. An address that is not listed does not exist, and the server refuses to start if a route is missing from the list.
 
@@ -396,7 +717,7 @@ Of two alike, the one who waited longer goes first. An unanswered question never
 - **Crew and family links** carry a long random key of their own and open one page for one call.
 - **Limits** in `server.js`: 60 open calls, 300 open pages, 300 requests a minute from one phone, 30 camera looks and 10 photo checks per call, 30 place lookups per call.
 
-## 15. Data and privacy
+## 18. Data and privacy
 
 | Data | Where it is kept | For how long |
 | --- | --- | --- |
@@ -412,7 +733,7 @@ The family's link never says what happened, and it does not exist in a danger ca
 
 This is fine for a demo with staged emergencies. It is not ready for real calls.
 
-## 16. HTTP interface
+## 19. HTTP interface
 
 Every route, with who may call it (from `access.js`).
 
@@ -469,7 +790,7 @@ Every route, with who may call it (from `access.js`).
 | `GET` / `POST /dashboard/operators`, `POST /dashboard/operators/remove` | Operator accounts |
 | `WS /llm-websocket/<call>` | Retell asks for each reply |
 
-## 17. When something fails
+## 20. When something fails
 
 | If this fails | Then |
 | --- | --- |
@@ -486,7 +807,7 @@ Every route, with who may call it (from `access.js`).
 | Supabase | The call still runs; saving is skipped |
 | The camera models | The camera works without boxes |
 
-## 18. Configuration
+## 21. Configuration
 
 On a laptop the settings are in `.env` (never committed; start from `.env.example`). On the host they are environment variables.
 
@@ -509,7 +830,7 @@ On a laptop the settings are in `.env` (never committed; start from `.env.exampl
 
 The full table with defaults is in [docs/setup-and-demo.md](docs/setup-and-demo.md#settings).
 
-## 19. Run it
+## 22. Run it
 
 The hosted demo is private: every call spends the team's voice and AI credits.
 
@@ -539,7 +860,7 @@ It puts HTTPS in front of the app with a certificate made fresh each time, and p
 
 **Tuning the sensors on a real phone:** `user.html?motion` shows what the motion sensor reads, and `user.html?hand` shows what the hand-sign camera sees.
 
-## 20. Tests
+## 23. Tests
 
 ```sh
 npm test          # node --test "test/*.test.js"
@@ -557,7 +878,7 @@ npm run format    # prettier
 | The phone | `picture-questions`, `pictures`, `calm-taps`, `comfort`, `guide`, `language`, `family`, `page-scripts` | Kind words never promise help early, every Urdu line has its Punjabi, two page scripts never clash on a name |
 | Order and voice | `urgency`, `voice`, `voice-service` | The most urgent goes first, and a busy voice service loses no line |
 
-## 21. Deployment
+## 24. Deployment
 
 - **Where:** Azure App Service, Linux, Node 22, plan Basic B1, one instance, Always on. Start command `npm start`.
 - **What goes up:** the committed files of `main` and the runtime packages, without `test/` and `docs/`.
@@ -568,7 +889,7 @@ npm run format    # prettier
 
 Steps, checks after a deploy and rollback are in [docs/deploy.md](docs/deploy.md).
 
-## 22. Why it is built this way
+## 25. Why it is built this way
 
 | We chose | Instead of | Because |
 | --- | --- | --- |
@@ -586,7 +907,7 @@ Steps, checks after a deploy and rollback are in [docs/deploy.md](docs/deploy.md
 | Sensors checked on the phone | Sending audio or motion to a server | The readings never leave the phone, and it works on a weak signal |
 | Plain Node, six dependencies | Next.js, Socket.io | Less to break in a short build |
 
-## 23. Known limits
+## 26. Known limits
 
 - **Not a phone call.** Two browsers stand in for the caller and the operator. No telecom link exists.
 - **One operator.** Several people can call, and they are taken one at a time.
@@ -597,11 +918,11 @@ Steps, checks after a deploy and rollback are in [docs/deploy.md](docs/deploy.md
 - **The camera cannot tell a real scene from a picture of one.**
 - **The urgency rules are ours**, not an official triage scale, and no dispatcher has checked them.
 - **The Punjabi caller screen** has not been checked by a native speaker.
-- **Privacy** is good enough for staged demos only: see [section 15](#15-data-and-privacy).
+- **Privacy** is good enough for staged demos only: see [section 18](#18-data-and-privacy).
 
 The full list is in [docs/project-status.md](docs/project-status.md).
 
-## 24. More documentation
+## 27. More documentation
 
 | Document | What is in it |
 | --- | --- |
