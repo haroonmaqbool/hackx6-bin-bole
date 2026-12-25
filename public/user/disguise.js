@@ -181,6 +181,13 @@ function makeDisguise() {
     holding = setTimeout(() => set(false), HOLD_MS);
   };
   $('sum').onpointerup = $('sum').onpointercancel = $('sum').onpointerleave = endHold;
+  // And the way in that needs no camera: press and hold the hide button. A short tap is the black screen, as before.
+  $('hide').onpointerdown = () => {
+    endHold();
+    holding = setTimeout(() => set(true), HOLD_MS);
+  };
+  $('hide').onpointerup = $('hide').onpointercancel = $('hide').onpointerleave = endHold;
+  $('hide').oncontextmenu = (event) => event.preventDefault();
   $('disguise').oncontextmenu = (event) => event.preventDefault(); // a long press must not open a menu
 
   if (tuning) watch();

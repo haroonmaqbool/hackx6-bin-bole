@@ -17,6 +17,7 @@ const silentMode = {
   },
 
   hide() {
+    if (this.disguised) return; // the tap that ends a long press on the hide button: the calculator is already up
     this.hidden = true;
     this.apply();
     showHint();
