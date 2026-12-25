@@ -810,6 +810,10 @@ dialog.wideMap {
   }
   #figures > div {
     padding: 12px 14px;
+    min-width: 0;
+  }
+  .city #figures .number {
+    font-size: min(9vw, 36px);
   }
   #sessions .heading {
     flex-wrap: wrap;

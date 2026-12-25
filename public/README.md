@@ -18,6 +18,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 | `user.html`, `user.js`, `user.css` | The page: pick, confirm the place, follow the call |
 | `picture-questions.js` | The full-screen picture questions |
 | `silent-mode.js`, `silent-mode.css` | The dark, silent phone for someone hiding |
+| `every-screen.css` | The sizes for short, narrow and sideways phones and for tablets. Loaded last |
 | `camera.js`, `camera.css` | The camera: tap to place the flag, take the photo, send it |
 | `alarm.js` | Listens for a smoke alarm during the call |
 
@@ -27,6 +28,7 @@ Shows the call and sends what people tap or say. **Decides nothing.** Plain scri
 |---|---|
 | `operator.html`, `operator.js`, `operator.css` | The page: conversation, facts, map, approval |
 | `operator-audio.js` | The agent's voice, and hands-free listening |
+| `small-screens.css` | The desk and the crew card on a phone or in a narrow window |
 
 **shared/**
 

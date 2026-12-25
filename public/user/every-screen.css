@@ -1,0 +1,518 @@
+/* The phone page on every screen: short phones, very narrow ones, phones held sideways, and tablets.
+   Sizes and places only, no colours: loaded last, so it also places what silent-mode.css adds. */
+
+/* Nastaliq letters hang far below their line, so a word at the bottom of a button needs room of its own. */
+.grid button,
+.told-all button {
+  padding: 6px 4px 0.5em;
+}
+.grid small {
+  font-size: clamp(16px, 2.7dvh, 20px);
+  padding-bottom: 0.25em;
+}
+#overlay .pair .pictured .pic {
+  inset: 8px 8px 60px;
+  height: calc(100% - 68px);
+}
+#overlay .pair .pictured small {
+  bottom: 16px;
+}
+#overlay .pair button:not(.pictured) small {
+  margin-top: -0.2em;
+}
+.bar button {
+  padding: 4px 2px 8px;
+  gap: 0;
+}
+#overlay .asked:has(+ :is(.grid, .crowd)) [lang='ur'] {
+  line-height: 2;
+}
+
+/* Four people are two pairs, with the plus beside them and not on a line of its own. */
+.crowd:not(.two) button:last-child {
+  position: relative;
+}
+.crowd:not(.two) button:last-child b {
+  position: absolute;
+  right: 7%;
+}
+/* The bar covers the top of the operator's message too, however many answers it has. */
+.withMine #operatorMessage:has(.answers button):not([hidden]) {
+  padding-top: 88px;
+}
+@media (max-height: 800px) {
+  .withMine #live .now .icons {
+    display: none;
+  }
+}
+
+/* Short: a phone with the browser's bars showing. What the bar at the top already says gives the room. */
+@media (max-height: 720px) {
+  #overlay .asked [lang='ur'] {
+    font-size: clamp(22px, min(8.4vw, 4.8dvh), 32px);
+  }
+  .withMine #overlay .asked:has(+ :is(.grid, .crowd)) .icon {
+    display: none;
+  }
+  .phone #overlay {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  #overlay .unsure {
+    min-height: 54px;
+  }
+  #updates .pic {
+    height: 36px;
+    width: 48px;
+  }
+  #overlay .pair button:not(.pictured) .icon {
+    font-size: 62px;
+  }
+  #overlay .pair button:not(.pictured) small {
+    margin-top: -0.4em;
+    padding-bottom: 0.4em;
+  }
+  .withMine #operatorMessage:has(.answers button):not([hidden]) {
+    padding-top: 74px;
+  }
+  .withMine #operatorMessage > .icon {
+    display: none;
+  }
+}
+/* A storey must be tall enough for a thumb: two in a row, with the ground floor below them all. */
+@media (max-height: 720px) {
+  .tower {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    grid-template-rows: 14px;
+  }
+  .tower::before {
+    grid-column: 1 / -1;
+    height: auto;
+  }
+  .tower button:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 580px) {
+  .phone #openCamera {
+    height: 48px;
+    margin-bottom: 0;
+  }
+  .phone #live {
+    gap: 6px;
+  }
+  .withMine #live .band {
+    display: none;
+  }
+  .withMine #said [lang='ur'] {
+    -webkit-line-clamp: 1;
+  }
+  .bar button {
+    height: 72px;
+  }
+  .withMine #live[data-placed='true'] .leaflet-container {
+    min-height: 40px;
+  }
+  /* The operator's words come first: their picture is smaller and the answers stand closer together. */
+  #operatorMessage {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  #operatorMessage .pictures .pic {
+    height: 56px;
+  }
+  #operatorMessage p[lang='ur'],
+  #operatorMessage:has(.answers) p[lang='ur'] {
+    font-size: 22px;
+    line-height: 1.9;
+  }
+  #operatorMessage .answers button:not(.unsure) {
+    min-height: 72px;
+    font-size: 34px;
+    align-content: center;
+  }
+  #operatorMessage .answers button:not(.pictured, .unsure) small {
+    margin-top: -0.4em;
+    padding-bottom: 0.4em;
+  }
+  .phone #ended #farewell {
+    height: 32dvh;
+  }
+  /* In the dark the hide button is at the bottom too: the map gives it the room. */
+  .silent section {
+    height: calc(100% - 58px);
+  }
+  .silent #overlay,
+  .silent #operatorMessage {
+    bottom: 58px;
+  }
+  .silent #hide {
+    height: 48px;
+  }
+  .withMine.silent #live[data-placed='true'] .leaflet-container {
+    display: none;
+  }
+  #operatorMessage .answers.many:has(> :nth-child(6)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Very narrow: a small or folded phone. The word of the last answer comes before the size of the buttons. */
+@media (max-width: 350px) {
+  .phone #mine {
+    gap: 6px;
+  }
+  #mine #mineLast {
+    gap: 4px;
+    padding: 0 5px;
+  }
+  #mine .change {
+    width: 58px;
+  }
+  #mine #mineAll {
+    width: 54px;
+  }
+  .bar small,
+  .grid small {
+    font-size: 15px;
+  }
+  #talking {
+    padding-inline: 12px;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+}
+
+/* Sideways: what is asked on one side, the answers on the other, each as tall as the phone. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .phone,
+  #operatorMessage {
+    max-width: none;
+  }
+  .phone #mine {
+    inset: 8px auto auto 8px;
+    width: calc(40% - 12px);
+    height: 56px;
+  }
+  .phone #overlay {
+    padding: 8px;
+  }
+  /* The last answer keeps its picture; there is no room for its word too. */
+  #mine #mineLast .word {
+    display: none;
+  }
+  #mine #mineLast {
+    justify-content: space-between;
+  }
+  .phone #overlay[style*='flex'] {
+    display: grid !important;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 2fr) minmax(0, 3fr);
+  }
+  #overlay .asked,
+  #overlay .asked:has(+ div) {
+    grid-area: 1 / 1;
+    overflow: hidden;
+  }
+  .withMine #overlay .asked {
+    padding-top: 60px;
+  }
+  #overlay .asked + div {
+    grid-area: 1 / 2 / 3 / 3;
+    min-height: 0;
+  }
+  #overlay .unsure {
+    grid-area: 2 / 1;
+  }
+  #overlay .pair button {
+    height: 100%;
+  }
+  .withMine #overlay .asked > .pic {
+    height: 27dvh;
+    padding: 6px;
+  }
+  #overlay .grid,
+  .told-all {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #overlay .grid:has(> :last-child:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid button:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .grid button:last-child:nth-child(5) {
+    grid-column: span 2;
+  }
+
+  .phone #live:not([hidden]),
+  .phone #confirm:not([hidden]) {
+    display: grid;
+    padding: 8px;
+    gap: 6px 10px;
+    grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .phone .band,
+  .withMine #live .band {
+    display: flex;
+    grid-area: 1 / 1;
+    min-height: 48px;
+  }
+  .withMine #live .band {
+    margin-top: 62px;
+  }
+  .phone .leaflet-container,
+  #live[data-placed='true'] .leaflet-container {
+    grid-area: 2 / 1 / 5 / 2;
+    max-height: none;
+    min-height: 0;
+  }
+  #live[data-placed='true'] .now,
+  #live .now {
+    grid-area: 1 / 2 / 3 / 3;
+    min-height: 0;
+    padding: 0 8px;
+  }
+  #live #openCamera {
+    grid-area: 3 / 2;
+    height: 46px;
+  }
+  #live .bar {
+    grid-area: 4 / 2;
+  }
+  #confirm .pair {
+    grid-area: 1 / 2 / 5 / 3;
+  }
+  #confirm .pair button {
+    height: 100%;
+  }
+
+  .phone #confirm .band .drawing {
+    width: 44px;
+  }
+  .phone #confirm .band .title [lang='ur'] {
+    font-size: 21px;
+  }
+  .phone section#ended:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-content: center;
+    align-items: center;
+    justify-items: center;
+    gap: 6px 16px;
+  }
+  .phone #ended #farewell {
+    grid-row: 1 / span 3;
+    height: 84dvh;
+  }
+  .phone #ended > :not(#farewell) {
+    grid-column: 2;
+    margin-block: 0;
+  }
+
+  /* In the dark the hide button stands under the question, so the answers keep their height. */
+  .phone.silent section,
+  .phone.silent #overlay {
+    height: 100%;
+    bottom: 0;
+  }
+  .phone.silent #hide {
+    inset: auto auto 8px 8px;
+    width: calc(40% - 12px);
+    height: 48px;
+  }
+  .phone.silent #overlay .unsure,
+  .phone.silent #live .leaflet-container,
+  .phone.silent #confirm .leaflet-container,
+  .phone.silent #operatorMessage .words {
+    margin-bottom: 54px;
+  }
+  .silent #overlay .told-all ~ *,
+  .phone.silent #pick {
+    padding-bottom: 54px;
+  }
+  .withMine.silent #live[data-placed='true'] .leaflet-container {
+    display: block;
+  }
+  .phone.silent #operatorMessage {
+    bottom: 0;
+    pointer-events: none;
+  }
+  .phone.silent #operatorMessage button {
+    pointer-events: auto;
+  }
+
+  .hello {
+    padding: 6px 18px 0;
+  }
+  .hello [lang='ur'] {
+    font-size: 24px;
+    line-height: 1.6;
+  }
+  .signs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sign [lang='ur'] {
+    font-size: clamp(24px, min(5vw, 9dvh), 44px) !important;
+  }
+  .sign .drawing {
+    width: min(14vw, 26dvh);
+  }
+  .ease {
+    padding: 0 12px 4px;
+    font-size: 15px;
+  }
+
+  #operatorMessage:has(.answers) {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+    padding: 8px !important;
+  }
+  .withMine #operatorMessage:has(.answers):not([hidden]) {
+    padding-top: 72px !important;
+  }
+  #operatorMessage:has(.answers)[hidden] {
+    display: none;
+  }
+  #operatorMessage:has(.answers) > .icon {
+    display: none;
+  }
+  #operatorMessage:has(.answers) .pictures {
+    grid-area: 1 / 1;
+  }
+  #operatorMessage:has(.answers) .pictures .pic {
+    height: 17dvh;
+  }
+  #operatorMessage:has(.answers) .words {
+    grid-area: 2 / 1;
+    max-height: none;
+  }
+  #operatorMessage:has(.answers) p[lang='ur'] {
+    font-size: 21px;
+  }
+  #operatorMessage .answers {
+    grid-area: 1 / 2 / 3 / 3;
+    height: 100%;
+    margin-top: 0;
+    min-height: 0;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .withMine #operatorMessage .answers {
+    margin-top: -64px;
+    height: calc(100% + 64px);
+  }
+  #operatorMessage .answers button,
+  #operatorMessage .answers.many button:not(.unsure) {
+    min-height: 0;
+  }
+  #operatorMessage .answers.many:has(> :nth-child(6)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #operatorMessage .answers.many button.pictured .pic {
+    height: 15dvh;
+  }
+}
+
+/* A tablet: the whole screen when it is upright, a wider column when it lies on its side. */
+@media (min-width: 600px) and (min-height: 700px) {
+  .phone,
+  #operatorMessage {
+    max-width: 600px;
+  }
+}
+@media (min-width: 600px) and (min-height: 700px) and (orientation: portrait) {
+  .phone,
+  #operatorMessage {
+    max-width: 1024px;
+  }
+  .phone #overlay,
+  .phone #operatorMessage#operatorMessage,
+  .phone section:not(#pick) {
+    padding-inline: max(24px, 6vw);
+  }
+  #overlay {
+    gap: 20px;
+  }
+  .grid,
+  .crowd,
+  .pair {
+    gap: 18px;
+  }
+  .grid small,
+  .bar small,
+  #overlay .pair button small,
+  .who + small,
+  #openCamera small,
+  .told-all .word {
+    font-size: 28px;
+  }
+  #overlay .asked [lang='ur'] {
+    font-size: 48px;
+  }
+  #operatorMessage#operatorMessage p[lang='ur'] {
+    font-size: 40px;
+  }
+  .phone #operatorMessage .words {
+    max-height: none;
+  }
+  .phone #operatorMessage .answers button:not(.unsure) {
+    min-height: 150px;
+  }
+  .phone #operatorMessage .answers button small {
+    font-size: 28px;
+  }
+  #overlay .unsure {
+    min-height: 84px;
+  }
+  #overlay .unsure [lang='ur'] {
+    font-size: 28px;
+  }
+  #overlay .pair button {
+    height: 240px;
+  }
+  .tower {
+    width: min(100%, 520px);
+  }
+  .bar button {
+    height: 140px;
+  }
+  #updates .pic {
+    height: 66px;
+    width: 86px;
+  }
+  #screen {
+    font-size: 40px;
+  }
+  #said {
+    font-size: 26px;
+  }
+  #openCamera {
+    height: 80px;
+  }
+  .phone #mine {
+    inset-inline: max(24px, 6vw);
+  }
+  #mine .word {
+    font-size: 26px;
+  }
+  .sign .drawing {
+    width: 200px;
+  }
+  .sign [lang='ur'],
+  .sign[data-kind='medical'] [lang='ur'] {
+    font-size: min(72px, 9vw);
+  }
+  .sign small {
+    font-size: 26px;
+  }
+  .phone .sign {
+    padding: 0 60px 0 48px;
+  }
+  .hello h1,
+  .ease {
+    font-size: 24px;
+  }
+}

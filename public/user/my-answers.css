@@ -60,9 +60,13 @@ body:has(#camera:not([hidden])) #mine {
   width: 68px;
 }
 #mine :is(.change, #mineAll) [lang='ur'] {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.7;
+  line-height: 1.6;
+  padding-bottom: 6px; /* the letters hang below their line */
+}
+#mine :is(.change, #mineAll) .icon {
+  font-size: 17px;
 }
 #mine #mineBack {
   flex: 1;

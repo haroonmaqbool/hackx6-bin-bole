@@ -38,8 +38,10 @@
 .silent #said,
 .silent #talking,
 .silent #eta,
+.silent #openCamera,
 .silent #fixPin {
   background: var(--card);
+  color: var(--dim);
 }
 .silent .bar .struck::after {
   box-shadow: 0 0 0 3px var(--card);
@@ -118,7 +120,9 @@
 .silent section {
   height: calc(100% - 66px);
 }
-.silent #overlay {
+/* The operator's message leaves the hide button free too: someone may come in while it is open. */
+.silent #overlay,
+.silent #operatorMessage {
   bottom: 66px;
 }
 .silent #hide {
