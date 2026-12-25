@@ -13,6 +13,7 @@ import {
   QUESTIONS,
   REPLIED,
   Refused,
+  NEWS,
   UPDATE,
   URGENT,
   factLine,
@@ -515,6 +516,9 @@ function changeKind(state, was) {
 
 // The user tapped a picture. Returns what to say and whether it interrupts.
 // value null takes an answer back: they don't know after all.
+const told = new WeakMap(); // how many facts this call has volunteered
+const opener = (state) => (told.set(state, (told.get(state) ?? -1) + 1), NEWS[told.get(state) % NEWS.length]);
+
 export function tap(state, slot, value) {
   const allowed = slot === 'emergency_type' ? EMERGENCIES : Object.hasOwn(QUESTIONS, slot) && QUESTIONS[slot];
   const known = Object.hasOwn(state.facts, slot);
@@ -541,11 +545,11 @@ export function tap(state, slot, value) {
   if (!onTheLine(state) || (!changed && !wasAsked)) return { say: [], urgent: false };
   const line = factLine(slot, value);
   return {
-    say: wasAsked || !urgent ? [line] : [URGENT, line],
+    say: wasAsked || late || corrects ? [line] : [urgent ? URGENT : opener(state), line],
     urgent,
     reply: wasAsked || late || !!corrects,
     corrects,
-  }; // a tapped fact is said plainly: an opener before every one sounded like a machine
+  }; // a fact they tapped on their own gets an opener, a different one each time
 }
 
 // Close enough over a city, where the ground is nearly flat.

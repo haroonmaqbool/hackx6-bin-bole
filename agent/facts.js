@@ -146,6 +146,8 @@ export const SAY = {
 
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
 export const UPDATE = 'ایک اور بات۔';
+// Openers for a fact the person tapped on their own, taken in turn so the same one is not heard twice in a row.
+export const NEWS = ['ابھی پتہ چلا ہے۔', 'انہوں نے ابھی بتایا ہے۔', UPDATE];
 export const URGENT = 'براہ کرم فوراً سنیے۔';
 // An answer the person changed after the operator heard it, in one line that is never split: two opposite facts,
 // and they believe neither. What is true comes first, then what it replaces. now, was: sentences.
