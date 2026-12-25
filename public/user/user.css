@@ -607,6 +607,40 @@ html:has(.phone) {
 #tellFamily.opened {
   background: var(--good);
 }
+/* "Send my place too": a tick in a row of its own under the two buttons. Empty until they tap it. */
+.send {
+  flex-wrap: wrap;
+}
+#familyPlace {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  direction: rtl;
+  min-height: 48px;
+  padding: 4px 12px;
+  background: #fff;
+  color: var(--ink);
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 700;
+}
+#familyPlace .box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  color: transparent;
+  font-size: 16px;
+}
+#familyPlace[aria-pressed='true'] .box {
+  border-color: var(--go);
+  background: var(--go);
+  color: #fff;
+}
 #tellFamily:not([hidden]) + #openCamera {
   flex: none;
   width: 84px;

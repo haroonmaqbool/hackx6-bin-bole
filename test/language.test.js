@@ -17,7 +17,7 @@ function shownToTheCaller() {
     'user/camera.js',
     'shared/operator-message.js',
   ]
-    .map((path) => read(`public/${path}`).replace(/const FAMILY_TEXT = `[^`]*`/, '')) // for the family, not the caller
+    .map((path) => read(`public/${path}`)) // not family-message.js: that is for the family, not the caller
     .concat(read('agent/call.js').match(/export function screenLine[\s\S]*?\n}/)[0])
     .concat(read('agent/call.js').match(/const COMPANY = \[[\s\S]*?\n\];/)[0]) // the kind lines while help is coming
     .join('\n')

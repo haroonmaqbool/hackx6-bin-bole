@@ -195,7 +195,7 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 ## 22. Tell my family
 
-**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened".
+**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened". Under it is a box to tick, "send my place too", which is empty at the start of every call.
 
 **What the family sees:** a page with one road on it, from "approved" through "on the way" to "arrived", the ambulance where it is now, about how many minutes are left, and "send a message, don't call".
 
@@ -204,11 +204,12 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 **How it works:**
 
 - The link has a long random key of its own. It opens this one page and nothing else, and goes on working after the call, until the server restarts.
-- It never says what happened, where, or what was answered: a chat message is easily passed on.
+- It never says what happened or what was answered: a chat message is easily passed on.
+- **It says where only when the person ticks "send my place too".** The message then has one more line, a map link to the exact place their phone gave. The box is empty by default and for every new call, because the message can be passed on and their place is theirs to give. The box is only there when the phone knows the place. The family's page never shows the place, ticked or not.
 - **Never in danger from a person.** The attacker may be family. If a call turns into that after the link was sent, the page only says that help is not confirmed. The same when "danger" was changed to something else: the attacker may have changed it.
 - "Arrived" is only ever the operator's word (**Resolved**), not the simulated ambulance's.
 - We never see whom they choose: the phone's share menu does the sending. A browser without one, or an address without https, opens WhatsApp instead.
-- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `FAMILY_TEXT` and `public/user/family.html`.
+- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `public/user/family-message.js` and `public/user/family.html`.
 
 **Limits:** the person must press it themselves, so it does not help someone unconscious. While they are in the chat app a phone may pause our page, and the operator may then hear that the phone is disconnected until they come back.
 

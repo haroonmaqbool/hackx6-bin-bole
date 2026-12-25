@@ -1,6 +1,8 @@
 // The family link: only how far help is, only after a human approved it, and never in danger from a person.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import vm from 'node:vm';
 import { familyCard, mayTellFamily, tap } from '../agent/index.js';
 import { callWith } from './helpers.js';
 
@@ -42,4 +44,20 @@ test('only the operator can say that help arrived', () => {
   assert.equal(familyCard(call, 1e9).step, 'coming');
   assert.deepEqual(familyCard(call, 1e9, 'resolved'), { step: 'arrived' });
   assert.deepEqual(familyCard(call, 1e9, 'ended'), { step: 'ended' });
+});
+
+// The message itself is written on the phone. The page's script is not a module, so it is run the way a browser runs it.
+const script = readFileSync(new URL('../public/user/family-message.js', import.meta.url), 'utf8');
+const { familyMessage } = vm.runInNewContext(`${script}; ({ familyMessage })`);
+
+test('the message says where only when the person ticked it', () => {
+  const plain = familyMessage(null);
+  assert.doesNotMatch(plain, /maps|\d/); // no link to a map and not one number: no place
+  assert.equal(plain, familyMessage(false)); // not ticked, though the call has a place
+  assert.match(plain, /^ڈیمو ہے.*\n.*ممکن نہیں۔ مدد کہاں تک پہنچی، یہاں دیکھیں:$/); // two lines, the link follows
+
+  const withPlace = familyMessage({ lat: 31.470412, lng: 74.409325, accuracy: 12, confirmed: true });
+  assert.match(withPlace, /\nمیری جگہ: https:\/\/www\.google\.com\/maps\?q=31\.470412,74\.409325\n/);
+  assert.match(withPlace, /یہاں دیکھیں:$/); // the link to how far help is still comes last
+  assert.match(withPlace, /^ڈیمو ہے/); // and it still says first that this is a demo
 });

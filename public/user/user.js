@@ -510,12 +510,13 @@ function renderCamera() {
 
 // Someone who can't speak can't phone home either. Once help is approved, their phone's own share menu sends the family
 // a link that shows how far help is (agent/family.js decides when). We never see whom they choose.
-// ponytail: the first line keeps a demo from frightening a real family. Take it out only with real dispatch.
-const FAMILY_TEXT = `ڈیمو ہے، اصل ایمرجنسی نہیں (Demo, not a real emergency)
-میں نے مدد مانگی ہے اور مدد منظور ہو گئی ہے۔ ابھی فون پر بات ممکن نہیں۔ مدد کہاں تک پہنچی، یہاں دیکھیں:`;
-function renderFamily({ family }) {
+// The words are in family-message.js. Their place is in them only when they tick it, and a new call starts unticked.
+let placeFor = null; // the call whose place they ticked to send too
+function renderFamily({ family, id, location: place }) {
   const button = $('tellFamily');
   button.hidden = !family;
+  $('familyPlace').hidden = !family || !place;
+  $('familyPlace').setAttribute('aria-pressed', placeFor === id);
   if (!family) return;
   button.classList.toggle('opened', family.opened);
   button.setAttribute('aria-label', family.opened ? 'your family opened the message, send again' : 'tell my family');
@@ -523,16 +524,22 @@ function renderFamily({ family }) {
   const seen = family.opened ? `<span class="told">${icon('check')}</span>` : '';
   put(button, `<span class="picture">${drawPicture('family')}${seen}</span><span lang="ur">${words}</span>`);
 }
+$('familyPlace').onclick = () => {
+  buzz(40);
+  placeFor = placeFor === call.id ? null : call.id;
+  renderFamily(call);
+};
 $('tellFamily').onclick = async () => {
   if (!call.family) return;
   buzz(80);
   const url = new URL(call.family.link, location.origin).href;
+  const text = familyMessage(placeFor === call.id && call.location);
   try {
-    await navigator.share({ text: FAMILY_TEXT, url });
+    await navigator.share({ text, url });
   } catch (e) {
     if (e.name === 'AbortError') return; // they closed the menu: nothing was sent, and the button is still there
     // No share menu here, such as on an address without https: WhatsApp is opened instead.
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${FAMILY_TEXT}\n${url}`)}`);
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`);
   }
 };
 
