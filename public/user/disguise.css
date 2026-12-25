@@ -67,10 +67,24 @@
   grid-column: span 2;
 }
 
-/* On the hide button, once the camera is watching for the sign: grey, like the rest of the dark screen. */
-#hide.watching::after {
+/* Press and hold the hide button for the calculator: the phone must not take that for a scroll or a selection. */
+#hide {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* On the hide button, once the camera is watching for the sign: grey, like the rest of the dark screen.
+   Before that, small: what it is waiting for, or why the sign can't be used on this phone. */
+#hide.watching::after,
+#hide[data-hand]:not([data-hand=''])::after {
   content: '👍';
   font-size: 22px;
   filter: grayscale(1);
   opacity: 0.8;
+}
+#hide[data-hand]:not([data-hand=''])::after {
+  content: '👍 ' attr(data-hand);
+  font-size: 12px;
+  font-weight: 400;
 }

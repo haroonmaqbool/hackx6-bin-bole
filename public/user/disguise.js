@@ -127,13 +127,17 @@ function makeHandWatch(onThumb, onLook = () => {}) {
     on = true;
     const mine = ++run;
     try {
+      // A phone gives the camera only to a page on https. Said out loud: it fails without a word otherwise.
+      if (!navigator.mediaDevices) return onLook({ problem: 'needs https' });
       if (!load()) return onLook({ problem: 'slow line' });
+      onLook({ wait: 'camera' });
       const camera = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: 320, height: 240 },
       });
       if (mine !== run) return camera.getTracks().forEach((track) => track.stop());
       stream = video.srcObject = camera;
       await video.play();
+      onLook({ wait: 'hand model' });
       const hands = await model;
       if (mine !== run) return;
       const held = makeThumbWatcher();
@@ -152,7 +156,7 @@ function makeHandWatch(onThumb, onLook = () => {}) {
     } catch (e) {
       if (mine !== run) return;
       giveBack(); // it stays "on", so the same call does not ask for the camera again and again
-      onLook({ problem: `${e.name}: ${e.message}` });
+      onLook({ problem: e.name === 'NotAllowedError' ? 'camera not allowed' : `${e.name}: ${e.message}` });
     }
   }
 
@@ -178,7 +182,10 @@ function makeDisguise() {
   const hand = makeHandWatch(
     () => set(!silentMode.disguised),
     (look) => {
-      $('hide').classList.toggle('watching', !look.problem);
+      $('hide').classList.toggle('watching', !look.problem && !look.wait);
+      // Until then, what it waits for, or why the sign can't be used on this phone.
+      // ponytail: in the browser's own words. For real users: a picture.
+      $('hide').dataset.hand = look.problem ?? (look.wait ? `… ${look.wait}` : '');
       readout(look);
     },
   );
@@ -192,6 +199,7 @@ function makeDisguise() {
     if ((hiding || silentMode.disguised || tuning) && !document.hidden) return hand.start();
     hand.stop();
     $('hide').classList.remove('watching');
+    $('hide').dataset.hand = '';
   }
   function set(disguised) {
     silentMode.disguise(disguised);
@@ -242,7 +250,7 @@ function showHand() {
   let thumbs = 0;
   let best = 0;
   return (look) => {
-    if (look.problem) return (box.textContent = `hand: ${look.problem}`);
+    if (look.problem || look.wait) return (box.textContent = `hand: ${look.problem ?? `waiting for the ${look.wait}`}`);
     looks += 1;
     if (look.sign === THUMB) best = Math.max(best, look.score);
     if (held(look)) thumbs += 1;

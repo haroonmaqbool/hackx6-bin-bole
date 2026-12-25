@@ -9,7 +9,7 @@ import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
 import { buttonsFor, looksAsked, mentions, quickSay, quickSlot } from './ai/quick.js';
-import { findProblems, lookAt } from './ai/photo.js';
+import { liveRest, lookAtSent, lookLive } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { placeName, roadRoute } from './road-route.js';
 import { retellReady, setupRetell, attachRetell } from './retell.js';
@@ -118,6 +118,16 @@ const summary = ({ facts, log, ...rest }) => rest;
 const crewKeys = new WeakMap(); // by call: its key
 const crewLive = new Map(); // by key: the call, while it goes on
 const crewKept = new Map(); // by key: the card of a call that closed
+// The operator ends a call to take the next one, often while the crew is still on the road. So when help was approved,
+// the crew's link keeps the photo this long after the call. When help arrived it goes at once.
+const CREW_PHOTO_MS = Number(process.env.CREW_PHOTO_MS) || 30 * 60e3;
+const crewPhotos = new Map(); // by key: { id, jpeg, timer }, in memory only
+function dropCrewPhoto(key) {
+  clearTimeout(crewPhotos.get(key)?.timer);
+  crewPhotos.delete(key);
+  const card = crewKept.get(key);
+  if (card) card.photo = card.photoMark = null;
+}
 function crewKeyOf(call) {
   if (!crewKeys.has(call)) {
     crewKeys.set(call, randomUUID());
@@ -127,13 +137,21 @@ function crewKeyOf(call) {
 }
 const crewCardOf = (key) =>
   crewLive.has(key) ? agent.handover(crewLive.get(key), Date.now()) : (crewKept.get(key) ?? null);
-function keepCrewCard(call) {
+function keepCrewCard(call, outcome) {
   const key = crewKeys.get(call);
   if (!key) return;
   crewLive.delete(key);
-  crewKept.set(key, { ...agent.handover(call, Date.now()), photo: null, closed: true }); // the photo goes with the call
+  crewKept.set(key, { ...agent.handover(call, Date.now()), closed: true });
+  if (call.photo && call.status === 'approved' && outcome !== 'resolved') {
+    const timer = setTimeout(dropCrewPhoto, CREW_PHOTO_MS, key).unref();
+    crewPhotos.set(key, { id: call.photo.id, jpeg: photos.get(call), timer });
+  } else dropCrewPhoto(key);
   // ponytail: the last 200 closed cards, in memory only; a restart forgets them. Save with the call if crews need longer.
-  if (crewKept.size > 200) crewKept.delete(crewKept.keys().next().value);
+  if (crewKept.size > 200) {
+    const [oldest] = crewKept.keys();
+    dropCrewPhoto(oldest);
+    crewKept.delete(oldest);
+  }
 }
 // Family links work the same way, with a key of their own, and show only how far help is (agent/family.js).
 const familyKeys = new WeakMap(); // by call: its key
@@ -771,20 +789,33 @@ async function handleQuestion(input) {
 }
 
 // The live camera asks what the AI sees. The picture is looked at and forgotten: not kept, not shown to anyone.
-const MOST_LOOKS = 30; // per call, to protect the free quota
-const looks = new WeakMap();
+// The answer is { looked, marks, id } or, when the AI could not look, { looked: false, wait }: ask again after so many
+// ms. Finding nothing and not looking are different things, and the phone must know which it was.
+const MOST_LOOKS = 30; // per call, to protect the quota
+const BUSY_MS = 1500; // another phone's picture is being looked at
+const TROUBLE_MS = 5000; // after an error
+const looks = new WeakMap(); // by call: { used, seen }, seen: what was found in the last few pictures
+const looksOf = (call) => {
+  if (!looks.has(call)) looks.set(call, { used: 0, seen: [] });
+  return looks.get(call);
+};
 let looking = false;
 async function lookForProblems(call, jpeg) {
   if (jpeg.toString('hex', 0, 3) !== 'ffd8ff') throw new agent.Refused('Not a JPEG photo');
-  const used = looks.get(call) ?? 0;
-  if (looking || used >= MOST_LOOKS || !agent.mayPhotograph(call)) return [];
-  looks.set(call, used + 1);
+  const mine = looksOf(call);
+  const notNow = (wait) => ({ looked: false, marks: [], wait });
+  if (mine.used >= MOST_LOOKS || !agent.mayPhotograph(call)) return notNow(60e3);
+  if (looking) return notNow(BUSY_MS);
+  if (liveRest()) return notNow(liveRest());
+  mine.used += 1;
   looking = true;
   try {
-    return await findProblems(jpeg);
+    const found = { id: randomUUID(), ...(await lookLive(jpeg)) };
+    mine.seen = [...mine.seen, found].slice(-3);
+    return { looked: true, id: found.id, marks: found.marks };
   } catch (e) {
     console.error('camera not understood:', problem(e));
-    return []; // the camera works without the AI
+    return notNow(Math.max(TROUBLE_MS, liveRest())); // the camera works without the AI
   } finally {
     looking = false;
   }
@@ -838,28 +869,25 @@ async function receivePhoto(call, jpeg, flag) {
   const entry = { who: 'user', text: `photo: sent, ${flagged}${seen}` };
   call.log.push(entry);
   publish();
-  const checks = (usedBy(call).photos += 1);
-  (checks > MOST_PHOTO_CHECKS ? Promise.resolve([]) : lookAt(jpeg))
-    .then((slots) => {
+  // look: this very picture was looked at by the live camera, so the AI is not asked again.
+  const known = looksOf(call).seen.find(({ id }) => id === flag.get('look'));
+  const mayLook = !known && (usedBy(call).photos += 1) <= MOST_PHOTO_CHECKS;
+  const finding = known || !mayLook ? Promise.resolve(known ?? { marks: [], ask: [] }) : lookAtSent(jpeg);
+  const { id } = call.photo;
+  const marking = finding
+    .then(({ marks, ask }) => {
       if (hasEnded(call)) return;
       const asking = call.pending;
-      agent.askAboutPhoto(call, slots);
+      agent.askAboutPhoto(call, ask);
       if (call.pending !== asking) armWaitTimer(call);
+      if (agent.markPhoto(call, id, marks)) entry.text = 'photo: sent, place marked by the camera';
       publish();
     })
     .catch((e) => console.error('photo not understood:', problem(e)));
-  if (x !== undefined || checks > MOST_PHOTO_CHECKS) return void (say.length && (await speak(call, say)));
+  if (x !== undefined || !mayLook) return void (say.length && (await speak(call, say)));
 
   // Sent before the AI had found anything: someone in panic presses at once. The operator has the photo already. The AI
   // looks at it now, and the voice waits a moment for that, so that it can say that a place is marked.
-  const { id } = call.photo;
-  const marking = findProblems(jpeg)
-    .then((found) => {
-      if (hasEnded(call) || !agent.markPhoto(call, id, found)) return;
-      entry.text = 'photo: sent, place marked by the camera';
-      publish();
-    })
-    .catch((e) => console.error('camera not understood:', problem(e)));
   // Not waited for: the phone must not think that its photo was lost, and send it again.
   Promise.race([marking, new Promise((done) => setTimeout(done, PLACE_WAIT_MS))])
     .then(() => say.length && call.photo?.id === id && speak(call, agent.photoNews(call)))
@@ -1157,7 +1185,7 @@ const routes = {
 function closeCall(id, outcome) {
   if (id && id !== state.id) return;
   if (state.answeredAt) lastProof = { ...proofOf(state), over: true };
-  keepCrewCard(state);
+  keepCrewCard(state, outcome);
   closeFamilyLink(state, outcome);
   archive(state, outcome);
   clearTimeout(waitTimers.get(state));
@@ -1319,9 +1347,10 @@ const server = createServer(async (req, res) => {
         const card = familyStatus(key, phoneOf(req));
         return card ? json(200, card) : json(404, { error: 'This link no longer works.' });
       }
-      const photo = crewLive.get(key)?.photo;
+      const live = crewLive.get(key);
+      const photo = live?.photo ? { id: live.photo.id, jpeg: photos.get(live) } : crewPhotos.get(key);
       if (photo && pathname === `/photo/${photo.id}.jpg`)
-        return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(photos.get(crewLive.get(key)));
+        return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(photo.jpeg);
     }
     const operator = auth.operatorOf(req.headers.cookie);
     const role = operator ? 'host' : pin.roleOf(req.headers.cookie);

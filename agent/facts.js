@@ -80,6 +80,7 @@ export const LINES = {
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
   asked: 'ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
+  photoHere: 'انہوں نے ایک تصویر بھی بھیجی ہے، وہ آپ کی اسکرین پر ہے۔', // then where to look, and what it looks like
   photoAuto: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ کیمرے نے اس میں ایک جگہ پر نشان لگایا ہے۔',
   photoGuess: 'یہ کیمرے کا اندازہ ہے، تصدیق نہیں ہوئی۔',
   // The phone is disconnected, so nothing can be on its screen yet. The question waits (server.js).

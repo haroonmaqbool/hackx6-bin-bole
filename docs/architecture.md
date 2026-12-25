@@ -135,37 +135,37 @@ sequenceDiagram
 
 ## Server routes
 
-| Route                      | From       | Does                                                                                                 |
-| -------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
-| `GET /events`              | both pages | Live updates (state, and lines to speak)                                                             |
-| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call                    |
-| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered                 |
-| `POST /accept`             | operator   | Picks up; the agent opens the call                                                                   |
-| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                                       |
-| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                              |
-| `POST /told`               | operator   | The desk began to say a line: only what was heard needs correcting later                             |
-| `POST /noted`              | operator   | The operator told the crew what changed after help was approved                                      |
-| `POST /skip`               | user       | "Don't know" to the picture question on screen                                                       |
-| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                                        |
-| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                                            |
-| `POST /read`               | user       | The user has seen the operator's message. Sends the lines, so a newer one is not counted as seen     |
-| `POST /reply`              | user       | The user's answer to the operator's own question. Sends the question, so it cannot count for another |
-| `GET /speech-token`        | operator   | A ten-minute pass for Azure's live listening. The key stays on the server                            |
-| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress                                                                    |
-| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                                       |
-| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                                           |
-| `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start              |
-| `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                                          |
-| `POST /decision`           | operator   | Approve or reject help                                                                               |
-| `POST /here`               | user       | The phone is still there: sent every 4 s, so a frozen connection is noticed within about 15 s        |
-| `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie            |
-| `GET /logout`              | operator   | Signs out                                                                                            |
-| `POST /mode`               | operator   | `live` or `fixed`                                                                                    |
-| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)                           |
-| `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next             |
-| `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                                      |
-| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back                            |
-| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                                            |
+| Route                      | From       | Does                                                                                                   |
+| -------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /events`              | both pages | Live updates (state, and lines to speak)                                                               |
+| `GET /config`              | both pages | Allowed emergencies, picture answers, voices, modes, and the Retell agent to call                      |
+| `POST /start`              | user       | Starts a call: emergency type and GPS. It rings once the first pictures are answered                   |
+| `POST /accept`             | operator   | Picks up; the agent opens the call                                                                     |
+| `POST /location`           | user       | GPS found after the call started, or a confirmed/corrected pin                                         |
+| `POST /tap`                | user       | A confirmed fact (validated against the allowed values)                                                |
+| `POST /told`               | operator   | The desk began to say a line: only what was heard needs correcting later                               |
+| `POST /noted`              | operator   | The operator told the crew what changed after help was approved                                        |
+| `POST /skip`               | user       | "Don't know" to the picture question on screen                                                         |
+| `POST /look`               | user       | A small camera picture; answers with the AI's boxes. Not kept                                          |
+| `POST /photo?x=&y=&marks=` | user       | A photo, with the flag's place and the boxes, from 0 to 1                                              |
+| `POST /read`               | user       | The user has seen the operator's message. Sends the lines, so a newer one is not counted as seen       |
+| `POST /reply`              | user       | The user's answer to the operator's own question. Sends the question, so it cannot count for another   |
+| `GET /speech-token`        | operator   | A ten-minute pass for Azure's live listening. The key stays on the server                              |
+| `GET /photo/<id>.jpg`      | both pages | The photo of the call in progress; with a crew link's key also up to 30 minutes after an approved call |
+| `POST /flag`               | dashboard  | Marks another person on the map, or moves or removes that mark                                         |
+| `GET /dashboard/activity`  | dashboard  | Recent calls for the city view: rough place, no transcript                                             |
+| `POST /talk`               | operator   | One turn of the operator's speech as audio: the backup when live listening cannot start                |
+| `POST /ask`                | operator   | The operator's words as text: heard live by Azure, or typed                                            |
+| `POST /decision`           | operator   | Approve or reject help                                                                                 |
+| `POST /here`               | user       | The phone is still there: sent every 4 s, so a frozen connection is noticed within about 15 s          |
+| `POST /login`              | operator   | Email and password, or an invite link's token and a new password; sets the sign-in cookie              |
+| `GET /logout`              | operator   | Signs out                                                                                              |
+| `POST /mode`               | operator   | `live` or `fixed`                                                                                      |
+| `POST /voice`              | operator   | `retell` / `uplift` / `azure` / `elevenlabs` / `gemini` (those with a key)                             |
+| `POST /reset`              | operator   | Ends the call on the desk (End call, New call). The caller who waited longest comes next               |
+| `GET /audio/<id>.mp3`      | operator   | A reply's audio                                                                                        |
+| `WS /llm-websocket/<call>` | Retell     | One Retell call: each operator turn comes in, the checked reply goes back                              |
+| `GET /retell-sdk.mjs`      | operator   | Retell's browser SDK, from `node_modules`                                                              |
 
 ## Why this design
 

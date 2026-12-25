@@ -99,7 +99,7 @@ test('what both models see in the marked box is told as a guess, with its place,
     return { state, say: addPhoto(state, { ...photo, x: x + 0.1, region: at(x), sees }) };
   };
   const { state, say } = sent(0.05, 'person');
-  assert.deepEqual(say, [UPDATE, PHOTO_PLACE.left, PHOTO_SHOWS.person, LINES.photoGuess]);
+  assert.deepEqual(say, [UPDATE, LINES.photoHere, PHOTO_PLACE.left, PHOTO_SHOWS.person, LINES.photoGuess]);
   assert.deepEqual(state.facts, medical);
   assert.ok(sent(0.35, 'fire').say.includes(PHOTO_PLACE.middle));
   assert.ok(sent(0.65, 'vehicle').say.includes(PHOTO_PLACE.right));
