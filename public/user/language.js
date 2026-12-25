@@ -174,7 +174,8 @@ const inPunjabi = (urdu) =>
     const button = document.getElementById('language');
     const set = (on) => {
       punjabi = on;
-      button.textContent = on ? 'اردو' : 'پنجابی'; // the one it changes to, in its own name
+      // Both names, the one in use filled in. Showing only the other one read as "this is the one in use".
+      button.innerHTML = `<span class="${on ? '' : 'on'}">اردو</span><span class="${on ? 'on' : ''}">پنجابی</span>`;
       button.ariaLabel = on ? 'change to Urdu' : 'change to Punjabi';
       showAll(document.body);
     };

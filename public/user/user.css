@@ -117,6 +117,22 @@ html:has(.phone) {
   color: #fff;
   font-size: 16px;
 }
+/* Both languages side by side: the one in use is filled in */
+.phone #language {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+}
+.phone #language span {
+  padding: 6px 10px;
+  border-radius: 10px;
+  opacity: 0.7;
+}
+.phone #language .on {
+  background: #fff;
+  color: var(--ink);
+  opacity: 1;
+}
 .ease {
   flex: 1;
   margin: 0;
