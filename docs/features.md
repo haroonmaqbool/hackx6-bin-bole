@@ -23,6 +23,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
 | 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
 | 17  | [Smoke alarm](#17-smoke-alarm)                                               | `public/user/alarm.js`                                             |
+| 25  | [A hard fall](#25-a-hard-fall)                                               | `public/user/fall.js`                                              |
 
 ## 13. Camera
 
@@ -253,6 +254,28 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 **Limits:** it checks the facts that code recognises in a sentence. Lines without one are counted at the bottom, not judged. It shows one call, and a restart forgets it.
 
 **Change it:** the matching is `agent/proof.js`, the page `public/dashboard/proof.js` and `proof.css`.
+
+## 25. A hard fall
+
+**What the user sees:** if the phone feels a hard fall while the app is open, a dark screen asks "did you fall?" with a picture, a count from 30, and two large buttons: "I'm fine" and "I need help". The phone buzzes every second. "I'm fine" closes it. "I need help" opens the four emergencies as usual. If nobody touches the phone for 30 seconds, it calls by itself.
+
+**What the operator hears:** on a call the phone placed itself: "This call was placed by their phone. It felt a jolt like a hard fall, and nobody touched the phone for thirty seconds. This is not confirmed." Never "a medical emergency": nobody tapped that. The desk shows **Hard fall, felt by the phone**, and so does the crew card. During a call the person started, or just before it: "Their phone felt a jolt like a hard fall. This is not confirmed." Told once.
+
+**Why:** someone who can't speak can't shout for help either, and someone who has fallen may not reach the phone at all. Phones from Apple and Google do the same for falls and crashes.
+
+**How it works:**
+
+- **The knock, then stillness** (`makeFallDetector` in `public/user/fall.js`): a hard knock (2.5 g), or a softer stop (1.3 g) just after the phone went down fast for 0.15 seconds, then about 2 seconds of lying still. Moving the phone quickly from the head down to the chest and holding it there is felt the same way, which is how to show it without dropping a phone. Walking, running, putting the phone down and catching it again are not falls (`test/fall.test.js`).
+- **What happened is asked, not assumed.** The phone's call runs as a medical one, so its news buttons fit someone who fell (breathing, conscious, bleeding), but that kind is never spoken, shown on the desk or offered as a question (`kindUnknown` in `agent/call.js`). The phone asks "what happened?" with the four emergencies; unanswered, it asks again and the silence counts. What they tap is told as news, not as a correction.
+- **Where:** the phone starts looking for GPS the moment it feels the fall, so the call has an unconfirmed place.
+- **iPhone:** a page feels motion only after the person says yes, and it may ask only after a tap. So the first tap anywhere asks, and if they said no, a small "warn me if I fall" button stays on the first screen. Other phones feel falls from the start.
+- The screen is kept awake during the count: a screen that sleeps would stop the count, and the call with it.
+- If they had already tapped an emergency and were confirming the place, that call goes after the count, and it says the phone felt a fall.
+- In a call it never covers the screen: the operator leads. A note at the top says for five seconds that the phone felt a jolt and the operator has been told. A Danger call stays dark, with no note.
+
+**Limits:** only while the app is open and the screen is on: a web page can't watch in the background. A phone slammed on a table and left there feels the same as a fall, which is what the 30 seconds are for. Before the fall the screen sleeps as usual, and then nothing is felt. The phone asks to share the place as the page opens, because after a fall nobody may be able to say yes; if they said no, the call goes without it. An iPhone can't buzz from a web page, so its count is silent. The numbers are not yet tuned on a real phone: they are at the top of `fall.js`, and `user.html?motion` shows what the phone feels while you tune them.
+
+**Change it:** the numbers are at the top of `public/user/fall.js`; the 30 seconds are `FALL_WAIT_MS` in `public/user/user.js` (and "thirty" in `LINES.fallAuto`); the sentences are `LINES.fall`, `LINES.fallAuto` and `LINES.kindUnknown` in `agent/facts.js`.
 
 ## How files are named
 

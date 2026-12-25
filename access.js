@@ -35,6 +35,7 @@ export const ROUTES = {
   'POST /alive': 'caller',
   'POST /here': 'caller',
   'POST /heard': 'caller',
+  'POST /fell': 'caller',
   'POST /photo': 'caller',
   'POST /look': 'caller',
 

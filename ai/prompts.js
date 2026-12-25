@@ -1,5 +1,5 @@
 // Every instruction given to the AI.
-import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits } from '../agent/index.js';
+import { COLOURS, PHRASES, PICTURES, QUESTIONS, confirmed, fits, kindUnknown } from '../agent/index.js';
 
 // Every picture the AI may choose. Written out: from the schema alone it picks badly.
 const LIBRARY = `The library: ${PICTURES.join(', ')}. Plain colours, for anything but a car: ${COLOURS.join(' ')}`;
@@ -155,7 +155,7 @@ export function turnContext(state, event) {
   const waiting = state.asks.length
     ? `You are still waiting for the person to answer about: ${state.asks.join(', ')}.`
     : '';
-  const kind = state.facts.emergency_type;
+  const kind = kindUnknown(state) ? null : state.facts.emergency_type; // a call the phone placed: not known yet
   const open = Object.keys(QUESTIONS).filter((slot) => fits(slot, kind) && !Object.hasOwn(state.facts, slot));
   const answered = state.answers.map((a, i) => `${i + 1}. ${a.question} -> ${a.answer}`).join('\n');
   const showing = state.message?.answers && !state.message.read ? state.message.lines.at(-1) : null;

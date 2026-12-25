@@ -231,7 +231,7 @@ function namePlace(call) {
 const incoming = () =>
   inOrder().map((call) => ({
     id: call.id,
-    type: call.facts.emergency_type,
+    type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
     status: call.status,
     waited: Date.now() - call.startedAt,
     location: call.location,
@@ -252,7 +252,7 @@ const viewFor = (phone) =>
         crewLink: state.id ? `/crew/${crewKeyOf(state)}` : null,
         waiting: waiting().map((call) => ({
           id: call.id,
-          type: call.facts.emergency_type,
+          type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
           level: agent.urgencyOf(call, Date.now()).level,
         })),
         incoming: incoming(),
@@ -282,7 +282,8 @@ function logSaid(entry, facts) {
 const proofNow = () => (state.answeredAt || !lastProof ? proofOf(state) : lastProof);
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
-  for (const call of calls.values()) for (const line of call.log) if (!writtenAt.has(line)) writtenAt.set(line, Date.now());
+  for (const call of calls.values())
+    for (const line of call.log) if (!writtenAt.has(line)) writtenAt.set(line, Date.now());
   if (state.answeredAt && state.location) knew(state, 'where');
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
@@ -908,7 +909,8 @@ const LONGEST_WORDS = 2000; // letters in one typed question: it is shown on the
 
 // Each route gets the body, then the call of the phone that sent it. The operator's routes use the call on the desk.
 const routes = {
-  'POST /start': ({ emergency_type, scanning, ...location }, _, phone) => {
+  // fall: the phone felt a hard fall just before (true), or nobody touched it after one and it calls by itself ('auto').
+  'POST /start': ({ emergency_type, scanning, fall, ...location }, _, phone) => {
     if (!agent.EMERGENCIES.includes(emergency_type)) throw new agent.Refused('Unknown emergency');
     if (calls.has(phone)) return publish(); // pressed twice: the call it has goes on
     makeRoom();
@@ -917,6 +919,7 @@ const routes = {
     agent.seen(call, Date.now()); // a phone that is gone before its first check-in is noticed too
     call.scanning = scanning === true; // set before the first question, so it gets the longer time
     agent.tap(call, 'emergency_type', emergency_type); // validates the value
+    if (fall === 'auto' || fall === true) call.fall = { at: Date.now(), auto: fall === 'auto', tapped: false };
     try {
       agent.setLocation(call, location);
     } catch {} // no usable location must never stop the call
@@ -926,7 +929,11 @@ const routes = {
     if (state.status === 'idle') state = call;
     setTimeout(publish, agent.PREPARE_MS); // ring by then, answered or not
     armWaitTimer(call);
-    call.log.push({ who: 'user', text: `emergency: ${emergency_type}${call.location ? ', location shared' : ''}` });
+    const where = call.location ? ', location shared' : '';
+    if (call.fall?.auto)
+      call.log.push({ who: 'user', text: `phone: placed the call itself after a hard fall${where}` });
+    else call.log.push({ who: 'user', text: `emergency: ${emergency_type}${where}` });
+    if (call.fall && !call.fall.auto) call.log.push({ who: 'user', text: 'phone: felt a hard fall (not confirmed)' });
     // The phone confirms the place on its map before it calls, and sends both together.
     if (call.location?.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
     publish();
@@ -981,13 +988,13 @@ const routes = {
   // fixed: changed on the screen for that, so the old answer was wrong. value null: they don't know after all.
   'POST /tap': async ({ slot, value, fixed }, call) => {
     const before = agent.valueOf(call, slot);
-    const { say, urgent, reply, corrects } = agent.tap(call, slot, value);
+    const { say, urgent, reply, corrects, fresh } = agent.tap(call, slot, value);
     if (corrects || isSettling(call, slot)) {
       armWaitTimer(call);
       return answerChanged(call, slot, before, fixed === true);
     }
     // The same button pressed again and again is one piece of news, so it is one line in the call.
-    if (before !== value) call.log.push({ who: 'user', text: `${slot}: ${value}` });
+    if (before !== value || fresh) call.log.push({ who: 'user', text: `${slot}: ${value}` });
     armWaitTimer(call); // clears the timer once the pending question is answered
     if (!say.length) return publish();
     // A tap is a fixed sentence, so it is spoken at once: the AI has nothing to add to it.
@@ -1020,6 +1027,15 @@ const routes = {
     if (!call.alarm || call.alarm.told) return;
     call.alarm.told = true;
     call.log.push({ who: 'user', text: 'phone: hears an alarm (not confirmed)' });
+    publish();
+    if (say.length) await speak(call, say);
+  },
+  // The phone felt a hard knock and then stillness during the call (public/user/fall.js). Told as felt, never as a fall.
+  'POST /fell': async (_, call) => {
+    if (call.fall) return; // once: the opening or an earlier line told it already
+    const say = agent.felt(call, Date.now());
+    if (!call.fall) return; // no call
+    call.log.push({ who: 'user', text: 'phone: felt a hard fall (not confirmed)' });
     publish();
     if (say.length) await speak(call, say);
   },

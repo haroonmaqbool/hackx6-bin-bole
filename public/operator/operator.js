@@ -5,6 +5,7 @@ const KINDS = {
   medical: 'Medical emergency',
   accident: 'Accident',
   violence: 'Danger from a person',
+  fall: 'Hard fall, felt by the phone', // the phone placed the call and nobody has said what happened (kindUnknown)
 };
 const STATUS = {
   idle: 'No call',
@@ -444,10 +445,14 @@ function locationCell({ location }) {
 
 function renderIncident(call) {
   const kind = call.facts.emergency_type;
+  const fell = call.fall?.auto && !call.fall.tapped; // the call runs as medical, but nobody tapped that
   if (kind) $('incident').dataset.kind = kind;
   else delete $('incident').dataset.kind;
-  put($('kindIcon'), kind ? drawing(kind) : icon('shield'), { y: 6 });
-  put($('kind'), (KINDS[kind] ?? 'No incident') + wasBefore(call, 'emergency_type'), { y: 6, delay: 60 });
+  put($('kindIcon'), fell ? icon('phone') : kind ? drawing(kind) : icon('shield'), { y: 6 });
+  put($('kind'), (KINDS[fell ? 'fall' : kind] ?? 'No incident') + wasBefore(call, 'emergency_type'), {
+    y: 6,
+    delay: 60,
+  });
   $('doNotCall').hidden = !call.silent;
   $('firstDanger').hidden = !call.wasDanger || kind === 'violence';
   // What is known or being asked gets a cell. The rest is one quiet line, so the facts stand out.

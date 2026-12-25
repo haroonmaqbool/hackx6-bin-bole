@@ -95,6 +95,12 @@ export const LINES = {
   phoneLost: 'ان کے فون سے رابطہ ٹوٹ گیا ہے۔',
   phoneBack: 'ان کے فون سے رابطہ بحال ہو گیا ہے۔',
   alarm: 'ان کے فون کو الارم جیسی آواز سنائی دے رہی ہے۔ اس کی تصدیق نہیں ہوئی۔',
+  // The phone felt a hard knock and then lay still (public/user/fall.js). Like the alarm: what it felt, not a fall.
+  fall: 'ان کے فون نے زور سے گرنے جیسا جھٹکا محسوس کیا ہے۔ اس کی تصدیق نہیں ہوئی۔',
+  // Nobody touched the phone after that, so it placed the call itself. "Thirty" is FALL_WAIT_MS in fall.js.
+  fallAuto:
+    'یہ کال ان کے فون نے خود کی ہے۔ فون نے زور سے گرنے جیسا جھٹکا محسوس کیا، اور تیس سیکنڈ تک کسی نے فون کو نہیں چھوا۔ اس کی تصدیق نہیں ہوئی۔',
+  kindUnknown: 'انہوں نے ابھی نہیں بتایا کہ کیا ہوا ہے۔', // in a call the phone placed, until they tap what happened
   scanning: 'وہ اب آنکھ جھپک کر یا اسکرین کو ایک بار چھو کر جواب دے رہے ہیں۔ جواب میں زیادہ وقت لگ سکتا ہے۔',
 };
 // What the marked place in the photo looks like, when two models both see it. A guess, never a fact, so each
