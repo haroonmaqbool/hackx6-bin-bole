@@ -155,6 +155,8 @@ export function checkTalk(talk) {
 
 const MOST_ASKS = 3; // picture questions from one turn of the operator
 const SEEKS_A_YES = /[?؟]$|(^|\s)(na|naa|نا)[۔.]?$/i;
+// The set lines that may follow such words: none can be heard as "yes, they did". The others open with "yes" or thanks.
+const ANSWERS_A_QUESTION = ['real', 'cannot_speak', 'source', 'summary', 'unknown'];
 
 // The slots the talk says are being asked ("I'm asking them whether…").
 const asksAbout = (talk) => sentencesOf(talk).flatMap(piecesOf).map(askedIn).filter(Boolean);
@@ -172,8 +174,9 @@ export const factsIn = (state, text) =>
 // event: { intro } when the operator picks up, { slot } when the user just tapped that slot.
 export function composeReply(state, plan, event = {}) {
   // "They had a heart attack, right?" is a question, whatever the AI sorted it into: thanks would sound like a yes.
+  // "Is this a prank?" is one too, and keeps its own answer.
   if (plan.slot === 'statement' && SEEKS_A_YES.test(plan.heard?.trim() ?? ''))
-    plan = { ...plan, slot: 'other', say: 'none', talk: '' }; // and no thanks or "I am listening" either
+    plan = { ...plan, slot: 'other', say: ANSWERS_A_QUESTION.includes(plan.say) ? plan.say : 'none', talk: '' };
   let talk = plan.talk?.trim() ?? '';
   const blocked = checkTalk(talk);
   if (blocked) talk = '';

@@ -109,6 +109,24 @@ const CHAT = [
     'holding',
     /^(ek|aik|ایک)? ?(minute|minat|second|lamha|منٹ|سیکنڈ|لمحہ)? ?(hold|ruk|ruko|rukein|rukiye|line par rahein|line pe rahein|call cut na karein|ہولڈ|رکو|رکیں|رکیے|لائن پر رہیں|کال نہ کاٹیں) ?(karo|karein|kijiye|کرو|کریں|کیجیے)?$/,
   ],
+  // "Can you hear me?", "are you on the line?": the gate lets no "yes, I am here" follow a question the AI sorted,
+  // because it may be a leading one. Here the whole sentence is known, so it is safe.
+  [
+    'statement',
+    'listening',
+    /^((hello|helo|ہیلو) )?(can you hear me|(kya |کیا )?((aap|ap|tum|آپ|تم)( ko| کو)? )?((mujhe|meri awaaz|meri baat|مجھے|میری آواز|میری بات) (sun (rahe|sakte|pa rahe) (hain|ho)|سن (رہے|سکتے|پا رہے) (ہیں|ہو))|(meri awaaz|میری آواز) (aa rahi hai|آ رہی ہے)))$/,
+  ],
+  [
+    'statement',
+    'holding',
+    /^((hello|helo|ہیلو) )?(are you (still )?(there|on the line)|(kya |کیا )?(aap|ap|tum|آپ|تم) (abhi bhi |ابھی بھی )?(line (par|pe)|لائن (پر|پہ)) (hi |ہی )?(hain|ho|ہیں|ہو))$/,
+  ],
+  // "Is this a prank?" must be answered even when the AI is slow or off: their words would go to the caller's phone.
+  [
+    'statement',
+    'real',
+    /^((hello|helo|ہیلو) )?((is )?this (is )?(a )?(prank|joke|fake)( call)?|(kya |کیا )?(yeh|ye|یہ) (koi |کوئی )?(mazaq|mazak|mazaaq|mazaak|prank|fake|jhooti|jhuti|مذاق|مزاق|جھوٹی|جعلی)( call| کال)?( to nahi| to nahin| تو نہیں)?( hai| ہے)?( kya| کیا)?|(kya |کیا )?(aap|ap|tum|آپ|تم) (mazaq|mazak|mazaaq|mazaak|prank|مذاق|مزاق)( to nahi| to nahin| تو نہیں)? (kar rahe (hain|ho)|کر رہے (ہیں|ہو))( kya| کیا)?)$/,
+  ],
   ['statement', 'grateful', /^(bohat |bahut |بہت )?(shukriya|thank you|thanks|شکریہ)( (ji|جی))?$/],
 ];
 export function quickSay(text) {

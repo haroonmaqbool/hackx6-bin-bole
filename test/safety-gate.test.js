@@ -261,6 +261,78 @@ test('talk to the agent itself gets a set line, and "tell me everything" gets ev
   assert.equal(composeReply(s, quickSay('kon AI?')).say, LINES.ai);
 });
 
+test('an operator who doubts the call or asks to hear it again is answered, also when the words end in a question mark', () => {
+  const s = callWith({ emergency_type: 'medical', conscious: 'no' });
+  const reply = (say, heard) =>
+    composeReply(s, { slot: 'statement', say, heard, facts: [], ask: [], talk: 'جی ہاں، بالکل۔' }).say;
+  for (const [say, ...questions] of [
+    ['real', 'kya yeh mazaq hai?', 'کیا یہ مذاق ہے؟', 'is this a prank call?'],
+    ['cannot_speak', 'مریض خود کیوں نہیں بول رہا؟', 'woh khud baat kyun nahi kar rahe?'],
+    ['source', 'آپ کو یہ کیسے پتا ہے؟', 'kya aap ne khud dekha hai?'],
+    ['unknown', 'ambulance kab pohnchegi?'],
+  ])
+    for (const heard of questions) assert.equal(reply(say, heard), SAY[say], heard);
+  assert.equal(
+    reply('summary', 'کیا آپ مجھے سب کچھ دوبارہ بتا سکتے ہیں؟'),
+    'یہاں طبی ایمرجنسی ہے۔ ان کا مقام ابھی معلوم نہیں ہے۔ متاثرہ شخص بے ہوش ہے۔',
+  );
+  // A line that starts with "yes" or gives thanks is still never the answer to a leading question.
+  for (const say of ['holding', 'listening', 'grateful', 'nonsense'])
+    assert.equal(reply(say, 'ان کو دل کا دورہ پڑا ہے نا؟'), LINES.other, say);
+});
+
+test('"can you hear me?" and "are you on the line?" are answered, but only when nothing else is asked', () => {
+  const quick = (text) => quickSay(text)?.say ?? null;
+  for (const text of [
+    'کیا آپ مجھے سن سکتے ہیں؟',
+    'کیا آپ کو میری آواز آ رہی ہے؟',
+    'kya aap mujhe sun rahe hain?',
+    'Hello, kya meri awaaz aa rahi hai?',
+    'can you hear me?',
+  ])
+    assert.equal(quick(text), 'listening', text);
+  for (const text of ['کیا آپ لائن پر ہیں؟', 'kya aap line par hain?', 'aap abhi bhi line pe hain?'])
+    assert.equal(quick(text), 'holding', text);
+  // About the person, or more than the line: never answered with "yes, I am listening".
+  for (const text of [
+    'woh sun nahi sakte na?',
+    'کیا وہ مجھے سن سکتے ہیں؟',
+    'kya mareez line par hain?',
+    'مجھے لگتا ہے ان کو دل کا دورہ پڑا ہے نا؟',
+    'kya aap mujhe sun rahe hain aur woh saans le rahe hain?',
+  ])
+    assert.equal(quick(text), null, text);
+});
+
+test('"is this a prank?" is answered without the AI, so it never lands on the phone when the AI is slow or off', () => {
+  const quick = (text) => quickSay(text)?.say ?? null;
+  for (const text of [
+    'kya yeh mazaq hai?',
+    'yeh mazaq to nahi?',
+    'yeh koi mazaak hai kya',
+    'aap mazaq kar rahe hain?',
+    'kya ye fake call hai?',
+    'is this a prank call?',
+    'کیا یہ مذاق ہے؟',
+    'کیا یہ مزاق ہے؟', // as the listening service writes it
+    'یہ کوئی مذاق تو نہیں ہے؟',
+    'کیا آپ مذاق کر رہے ہیں؟',
+    'یہ جھوٹی کال تو نہیں؟',
+  ])
+    assert.equal(quick(text), 'real', text);
+  assert.equal(composeReply(callWith(fire), quickSay('kya yeh mazaq hai?')).say, SAY.real);
+  // About the people there, or with something else in it: not this question.
+  for (const text of [
+    'kya hamla karne wala mazaq kar raha hai?',
+    'کیا وہ مذاق کر رہے ہیں؟',
+    'kya yeh mazaq hai ya wahan aag lagi hai?',
+    'mazaq mat karo, kaunsi manzil?',
+    'kya yeh gas hai?',
+    'یہ کون ہے؟',
+  ])
+    assert.notEqual(quick(text), 'real', text);
+});
+
 test('nothing the operator did not ask reaches the phone', () => {
   const s = callWith({ ...fire, floor: '3' });
   // "tell me everything again": the facts, and no question, whatever the AI listed beside it
