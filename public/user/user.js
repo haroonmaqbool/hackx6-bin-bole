@@ -365,14 +365,20 @@ function renderFix() {
   );
 }
 
+const NOT_SEEN = { looked: false, marks: [], wait: 3000 };
 const disguise = makeDisguise();
 const sight = makeSight();
 const camera = makeCamera({
   // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
   find: (jpeg) =>
-    fetch('/look', { method: 'POST', headers: asPhone({ 'content-type': 'image/jpeg' }), body: jpeg })
-      .then((response) => (response.ok ? response.json() : []))
-      .catch(() => []),
+    fetch('/look', {
+      method: 'POST',
+      headers: asPhone({ 'content-type': 'image/jpeg' }),
+      body: jpeg,
+      signal: AbortSignal.timeout?.(10000), // a connection that hangs must not stop the camera from looking again
+    })
+      .then((response) => (response.ok ? response.json() : NOT_SEEN))
+      .catch(() => NOT_SEEN),
   confirm: sight.confirm,
   // Later, not now: it may close in the middle of drawing the call.
   onToggle: () =>
@@ -380,9 +386,10 @@ const camera = makeCamera({
       renderQuestions();
       checkIn(); // the server stops the clock of the questions held back
     }),
-  send(jpeg, { x, y, marks, region, sees, match }) {
+  send(jpeg, { x, y, marks, region, sees, match, look }) {
     buzz(80);
     const place = new URLSearchParams({ ...(x !== undefined && { x, y }), marks: JSON.stringify(marks) });
+    if (look) place.set('look', look);
     if (region) place.set('region', JSON.stringify(region));
     if (sees) place.set('sees', sees);
     if (sees) place.set('match', Math.min(99, Math.round(match * 100))); // never 100%: it is still a guess

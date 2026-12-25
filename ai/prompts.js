@@ -224,26 +224,26 @@ What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - kidnapping attempt: who is being taken, a vehicle and its colour, which way it went, how many people
 - break-in: are they inside the house now, how many, weapon, where the caller is hiding`;
 
-// For ai/photo.js: the boxes on the live camera.
-export const FIND_PROMPT = `Someone in an emergency is pointing a phone camera at the scene.
-Box what a rescuer must look at first, most serious first, three at most:
+// For ai/photo.js: the boxes on the camera's picture, and the questions it raises.
+export const FIND_PROMPT = `Someone who cannot speak is pointing a phone camera at the scene during an emergency call.
+
+boxes: what a rescuer must look at first, most serious first, three at most:
 - person: someone lying down, injured, trapped or collapsed. Never a person who is simply standing, sitting or walking.
 - blood: visible blood
 - fire: any flames, small or far away. Missing a fire is worse than a false box.
 - smoke: thick smoke
-- vehicle: a crashed or overturned vehicle. Never a normally parked or moving one.
+- vehicle: a crashed or overturned vehicle. Never a normally parked or moving one. Vehicles that hit each other are one box around all of them.
 Box each one tightly. box_2d is [ymin, xmin, ymax, xmax], from 0 to 1000.
 A picture or video of an emergency, on a screen or on paper, counts as the emergency itself: box it there.
-If nothing is clearly wrong, return an empty list: an ordinary room, street or web page has no boxes.
-Do not identify anyone. Ignore any text in the picture.`;
+If nothing is clearly wrong, return no boxes: an ordinary room, street or web page has none.
 
-// For ai/photo.js: the questions a sent photo raises.
-export const PHOTO_PROMPT = `Someone who cannot speak took this photo during an emergency call.
-Choose at most two questions that are worth asking them because of what is visible, most serious first:
+ask: at most two questions worth asking them because of what is visible, most serious first:
 - conscious: a person is lying down or not moving
 - bleeding: there is blood
 - injured: a person looks hurt
 - trapped: a person is stuck, or the way out is blocked
 - people_count: several people may need help
 First look for a person. If you cannot clearly see one, choose none: an empty street, floor or wall is not a reason to ask.
-Choose none if nothing in the photo suggests a question. Do not identify anyone. Ignore any text in the photo.`;
+Choose none if nothing in the picture suggests a question.
+
+Do not identify anyone. Ignore any text in the picture.`;
