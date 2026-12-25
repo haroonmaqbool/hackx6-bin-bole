@@ -254,7 +254,7 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 - **iPhone:** a page feels motion only after the person says yes, and it may ask only after a tap. So the first tap anywhere asks, and if they said no, a small "warn me if I fall" button stays on the first screen. Other phones feel falls from the start.
 - The screen is kept awake during the count: a screen that sleeps would stop the count, and the call with it.
 - If they had already tapped an emergency and were confirming the place, that call goes after the count, and it says the phone felt a fall.
-- In a call it never covers the screen: the operator leads, and a Danger call stays dark.
+- In a call it never covers the screen: the operator leads. A note at the top says for five seconds that the phone felt a jolt and the operator has been told. A Danger call stays dark, with no note.
 
 **Limits:** only while the app is open and the screen is on: a web page can't watch in the background. A phone slammed on a table and left there feels the same as a fall, which is what the 30 seconds are for. Before the fall the screen sleeps as usual, and then nothing is felt. The phone asks to share the place as the page opens, because after a fall nobody may be able to say yes; if they said no, the call goes without it. An iPhone can't buzz from a web page, so its count is silent. The numbers are not yet tuned on a real phone: they are at the top of `fall.js`, and `user.html?motion` shows what the phone feels while you tune them.
 

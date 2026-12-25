@@ -1052,6 +1052,36 @@ html:has(.phone) {
   filter: brightness(0.62) saturate(0.7);
 }
 
+/* A fall felt during a call: a note at the top for a few seconds. It never takes a tap from the answers under it. */
+#fallTold {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+  pointer-events: none;
+}
+#fallTold[hidden] {
+  display: none;
+}
+#fallTold img {
+  width: 56px;
+  flex: none;
+}
+#fallTold p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.8;
+}
+
 /* The phone felt a hard fall (fall.js): one question, a count, and two big answers. Above everything, the call too. */
 #fallAlert {
   position: fixed;

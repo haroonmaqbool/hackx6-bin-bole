@@ -132,8 +132,16 @@ let foundForFall = false; // the GPS search began with the fall, so "I'm fine" e
 let fallAwake; // a promise of the screen's lock: a screen that sleeps stops the count, and the call with it
 
 function onFall() {
-  if (inCall()) return call.fall || deliver('/fell');
-  if ($('fallAlert').hidden) askAfterFall();
+  if (!inCall()) return $('fallAlert').hidden && askAfterFall();
+  if (!call.fall) deliver('/fell').then(showFallTold);
+}
+
+// In a call the fall changes nothing on the screen, so a short note says that it was felt and passed on.
+// Not in a Danger call: nothing lights up for someone who is hiding.
+function showFallTold() {
+  if (document.body.classList.contains('silent')) return;
+  $('fallTold').hidden = false;
+  setTimeout(() => ($('fallTold').hidden = true), 5000);
 }
 
 function askAfterFall() {
