@@ -331,7 +331,7 @@ function renderEta({ help }) {
   const count = () => {
     const minutes = Math.ceil((arrivesAt - Date.now()) / 60000);
     const text = minutes > 0 ? `مدد ${minutes} منٹ دور ہے` : 'مدد پہنچنے والی ہے';
-    if ($('eta').lastElementChild.textContent !== text) $('eta').lastElementChild.textContent = text;
+    put($('eta').lastElementChild, text);
   };
   count();
   etaTimer = setInterval(count, 1000);
