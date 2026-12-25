@@ -930,6 +930,23 @@
 #incoming b {
   font-weight: 800;
 }
+#incoming .level {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink-3);
+}
+#incoming .critical {
+  border-color: var(--stop);
+  background: var(--stop);
+  color: #fff;
+}
+#incoming .urgent {
+  border-color: var(--stop);
+  color: var(--stop);
+}
 #incoming span {
   flex: 1;
   min-width: 14ch;

@@ -243,3 +243,46 @@ test('odd input is refused, never a crash', async () => {
     assert.equal((await ask(locked, 'POST', path, { cookie, body })).status, 400, `${path} ${body}`);
   assert.equal((await ask(locked, 'POST', '/pin', { body: '{"pin":{"toString":1}}' })).status, 401);
 });
+
+test('a family link shows how far help is, opens nothing else, and tells the caller that it was opened', async () => {
+  const phone = `${cookies.phone}; phone=${randomUUID()}`;
+  const see = async (query, cookie) => {
+    const live = await ask(locked, 'GET', `/events${query}`, { cookie });
+    const reader = live.body.getReader();
+    let text = '';
+    while (!text.includes('\n\n')) text += new TextDecoder().decode((await reader.read()).value);
+    await reader.cancel();
+    return JSON.parse(text.match(/data: (.*)/)[1]);
+  };
+  const caller = () => see('?role=user', phone);
+  const desk = (path, body = {}) => ask(locked, 'POST', path, { cookie: cookies.host, body: JSON.stringify(body) });
+  // The tests before this one leave their calls on the desk.
+  for (let i = 0; i < 70 && (await see('', cookies.host)).status !== 'idle'; i++) await desk('/reset');
+  await ask(locked, 'POST', '/start', { cookie: phone, body: '{"emergency_type":"fire"}' });
+  await desk('/accept');
+  assert.equal((await caller()).family, null); // not before a human approved help
+  await desk('/decision', { approve: true });
+  const { family } = await caller();
+  assert.equal(family.opened, false);
+  assert.equal((await see('', cookies.host)).family, undefined); // the desk is not given the link
+  const key = family.link.slice('/family/'.length);
+  const status = (cookie) => ask(locked, 'GET', `/family-status?key=${key}`, { cookie });
+
+  await status(phone); // the caller trying their own link is not family
+  assert.equal((await ask(locked, 'GET', family.link)).status, 200); // a chat app fetching a preview is not family either
+  assert.equal((await caller()).family.opened, false);
+  assert.deepEqual(await (await status()).json(), { step: 'approved' }); // someone with the link and nothing else
+  assert.equal((await caller()).family.opened, true);
+
+  for (const path of ['/handover', '/family-status'])
+    // a family key is no crew key, and a made-up one is nothing
+    assert.equal(
+      (await ask(locked, 'GET', `${path}?key=${path === '/handover' ? key : randomUUID()}`)).status,
+      404,
+      path,
+    );
+  for (const path of ['/events', '/config', '/dashboard/activity'])
+    assert.equal((await ask(locked, 'GET', `${path}?key=${key}`)).status, 401, path);
+  await desk('/resolve', { id: (await see('', cookies.host)).id });
+  assert.deepEqual(await (await status()).json(), { step: 'arrived' }); // and it stays so after the call
+});

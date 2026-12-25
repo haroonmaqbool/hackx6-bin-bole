@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101d3a">
+<title>Bin Bole: مدد کہاں تک پہنچی</title>
+<meta property="og:title" content="مدد کہاں تک پہنچی">
+<meta property="og:description" content="See how far help is. Demo, not a real emergency.">
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+<link rel="preload" href="/brand/NotoNastaliqUrdu.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/shared/shared.css">
+<link rel="stylesheet" href="/shared/motion.css">
+<link rel="stylesheet" href="/user/family.css">
+</head>
+<body class="family" data-step="loading">
+<header><img src="/brand/reverse.svg" alt="Bin Bole" width="91" height="36"><p><b lang="ur">یہ صرف ڈیمو ہے</b><span lang="en">Demo, no real ambulance</span></p></header>
+<main>
+  <h1 id="now" role="status"><span lang="ur"></span><small lang="en"></small></h1>
+  <!-- One road, from the approval to the arrival. The ambulance stands where help is now. -->
+  <ol id="road" hidden>
+    <li><span class="stop"><i data-icon="check"></i></span><b><span lang="ur">مدد منظور</span><small lang="en">Approved</small></b></li>
+    <li><span class="stop"><i data-icon="check"></i></span><b><span lang="ur">راستے میں</span><small lang="en">On the way</small></b></li>
+    <li><span class="stop"><i data-icon="check"></i></span><b><span lang="ur">پہنچ گئی</span><small lang="en">Arrived</small></b></li>
+    <li id="van" aria-hidden="true"><i data-icon="ambulance"></i></li>
+  </ol>
+  <p id="advice"><span lang="ur"></span><small lang="en"></small></p>
+</main>
+<footer><span lang="ur">کیا ہوا، یہ یہاں نہیں لکھا جاتا</span><span lang="en">What happened is not shown here, to protect their privacy.</span></footer>
+<div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur">رابطہ نہیں ہے</span></div>
+<script src="/shared/icons.js"></script>
+<script src="/shared/motion.js"></script>
+<script src="/shared/shared.js"></script>
+<script src="/user/family.js"></script>
+</body>
+</html>
