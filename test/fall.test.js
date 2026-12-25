@@ -52,6 +52,12 @@ test('it is felt after about two seconds of stillness, and only once however lon
   assert.ok(at >= landed + 1900 && at <= landed + 2200, `felt at ${at - landed} ms after landing`);
 });
 
+test('a phone moved quickly from the head down to the chest and held there is a fall: how it is shown', () => {
+  const down = readings(200, () => 0.3); // the hand goes down fast
+  const stopped = readings(120, () => 1.8); // and stops at the chest
+  assert.equal(feel(inHand(1000), down, stopped, inHand(4000)).length, 1);
+});
+
 test('walking, running and holding the phone are not falls', () => {
   assert.deepEqual(feel(inHand(5000), walking(30000), inHand(2000)), []);
   assert.deepEqual(feel(running(30000)), []);
@@ -63,6 +69,7 @@ test('a phone dropped and picked up again at once is not a fall', () => {
 
 test('putting the phone down on a table is not a fall', () => {
   assert.deepEqual(feel(inHand(1000), knock(1.4), lying(5000)), []);
+  assert.deepEqual(feel(inHand(1000), knock(2.2), lying(5000)), []); // put down firmly
 });
 
 test('a short jolt in the hand is not a drop, so a soft knock after it is not a fall', () => {
