@@ -169,6 +169,50 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 **Change it:** the wording is `SAY` and `LINES` in `agent/facts.js`; when each is used is the `say` list in `ROLE` (`ai/prompts.js`).
 
+## 21. Who is answered first
+
+**What the operator sees:** everyone who is calling, the most urgent first. Each has a level and the reason for it: "Critical, Not breathing normally". When a call ends, the most urgent one rings next. Until a call is picked up the operator may choose anyone.
+
+**Why:** the oldest call is not always the one that can't wait.
+
+**How it works:** fixed rules on what each person tapped, with no AI, so the same answers always give the same order.
+
+| Level       | When                                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Critical    | Not breathing normally or drowning (these two first); not conscious, heavy bleeding, trapped in a fire or a collapsed building, attacker near, or a gun or knife |
+| Urgent      | Everything else, also when questions were not answered                                                                                                           |
+| Less urgent | Only when the answers say so: awake, breathing and not bleeding; nobody hurt or trapped; or in a safe place with the attacker gone                               |
+
+- Of two alike, the one who waited longer goes first. After five minutes a less urgent call counts as urgent, so nobody is passed over for ever. A long wait never goes before a critical call.
+- An unanswered question never makes a call less urgent: the person may be unable to answer.
+- What the camera or the microphone guesses changes nothing.
+- A new call never replaces the one ringing on the desk, so Accept always answers the call it was pressed for.
+
+**Limits:** the rules are ours, not an official triage scale, and no dispatcher has checked them yet.
+
+**Change it:** `CRITICAL`, `CALM` and `LONG_WAIT_MS` in `agent/urgency.js`.
+
+## 22. Tell my family
+
+**What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened".
+
+**What the family sees:** a page with one road on it, from "approved" through "on the way" to "arrived", the ambulance where it is now, about how many minutes are left, and "send a message, don't call".
+
+**Why:** someone who can't speak can't phone home either, and can't know whether anyone at home knows.
+
+**How it works:**
+
+- The link has a long random key of its own. It opens this one page and nothing else, and goes on working after the call, until the server restarts.
+- It never says what happened, where, or what was answered: a chat message is easily passed on.
+- **Never in danger from a person.** The attacker may be family. If a call turns into that after the link was sent, the page only says that help is not confirmed.
+- "Arrived" is only ever the operator's word (**Resolved**), not the simulated ambulance's.
+- We never see whom they choose: the phone's share menu does the sending. A browser without one, or an address without https, opens WhatsApp instead.
+- The message and the page say that this is a demo, so that a real family is not frightened. The line is in `FAMILY_TEXT` and `public/user/family.html`.
+
+**Limits:** the person must press it themselves, so it does not help someone unconscious. While they are in the chat app a phone may pause our page, and the operator may then hear that the phone is disconnected until they come back.
+
+**Change it:** who may send it and what it shows is `agent/family.js`; the button is `renderFamily` in `public/user/user.js`; the page is `public/user/family.html`.
+
 ## How files are named
 
 - **The name says what is inside**, in lowercase with hyphens: `safety-gate.js`, `picture-questions.js`.

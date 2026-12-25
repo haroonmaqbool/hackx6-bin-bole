@@ -44,7 +44,7 @@ The call is a real conversation, not a script: what is said depends on what the 
 - **A loud room.** Azure may pick up other people's speech as the operator's. Use headphones, and set the sensitivity slider so the AI does not hear itself.
 - **The map needs internet.** Tiles come from OpenStreetMap's public server. Without them the pin and coordinates still work on a blank map.
 - **The ambulance is simulated.** It follows real roads for a minute and a half, from a made-up start point.
-- **One operator.** Several people can call at once, but they wait in one line for one operator, oldest first: the operator can't pick a more urgent one. Calls in progress are kept in memory; ended calls are saved to Supabase.
+- **One operator.** Several people can call at once, but there is one operator, who takes them one at a time. The line is ordered by urgency ([how](features.md#21-who-is-answered-first)) and the operator can pick anyone until a call is picked up; a call in progress can't be put on hold. Calls in progress are kept in memory; ended calls are saved to Supabase.
 - **Privacy.** The operator's speech goes to Microsoft (Azure), their words to Anthropic, camera pictures to Google and the sentences to speak to ElevenLabs. Google's free tier may use requests to improve its products. On a Retell call the operator's voice and the spoken sentences also go through Retell. Ended calls are saved to Supabase: the emergency, a place rounded to about 1 km, the confirmed facts, the call's log and the operator's email. Fine for a demo with fake emergencies, not for real calls.
 
 ## Next steps

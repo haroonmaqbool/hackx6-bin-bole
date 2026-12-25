@@ -10,6 +10,7 @@ const PAGES = {
   'public/operator/login.html': 'anyone',
   'public/user/user.html': 'caller',
   'public/demo.html': 'caller', // the phone and the desk side by side: its desk half asks for the PIN or a sign-in
+  'public/user/family.html': 'caller', // the family opens it by its link (below)
   'public/operator/operator.html': 'staff',
   'public/operator/crew.html': 'staff',
   'public/dashboard/admin.html': 'account', // every call
@@ -62,7 +63,8 @@ export const ROUTES = {
 export function levelOf(method, pathname, { file = null, asUser = false } = {}) {
   if (file) {
     if (method !== 'GET' && method !== 'HEAD') return null;
-    if (pathname.startsWith('/crew/')) return 'anyone'; // an empty page: server.js checks the link's key for its one call
+    // Empty pages: server.js checks the link's key for its one call.
+    if (pathname.startsWith('/crew/') || pathname.startsWith('/family/')) return 'anyone';
     return file.endsWith('.html') ? (PAGES[file] ?? 'account') : 'anyone'; // scripts, styles and pictures hold no call
   }
   if (method === 'GET' && /^\/join\/[\w-]{1,32}$/.test(pathname)) return 'anyone'; // the code in it is the key

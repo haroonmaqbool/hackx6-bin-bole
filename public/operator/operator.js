@@ -435,17 +435,20 @@ $('suggest').onclick = async ({ target, detail: clicks }) => {
   hint(error ?? '');
 };
 
-// Callers behind this one. The one who waited longest rings when this call ends.
+// Callers behind this one, the most urgent first: that one rings when this call ends.
 function renderWaiting({ waiting }) {
   const kinds = waiting.map(({ type }) => KINDS[type]).join(', ');
-  put($('waiting'), waiting.length ? `${waiting.length} waiting: ${kinds}` : '', { y: 3 });
+  const critical = waiting.filter(({ level }) => level === 'critical').length;
+  const count = `${waiting.length} waiting${critical ? `, ${critical} critical` : ''}`;
+  put($('waiting'), waiting.length ? `${count}: ${kinds}` : '', { y: 3 });
 }
 
-// Everyone who is calling, with where they are: the operator chooses whom to take. Only until a call is
+// Everyone who is calling, the most urgent first, with where they are and why they are urgent: the operator chooses whom to take. Only until a call is
 // picked up (canPick, checked by the server too), so nobody is left in the middle of a call.
 const waitedFor = (ms) => (ms < 60000 ? 'just now' : `${Math.floor(ms / 60000)} min`);
 const whereIs = ({ place, location }) =>
   place ?? (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'No location yet');
+const LEVELS = { critical: 'Critical', urgent: 'Urgent', less: 'Less urgent' }; // agent/urgency.js decides
 const pick = (id) => post('/pick', { id });
 const otherPins = L.layerGroup();
 function renderIncoming({ id, incoming = [], canPick }) {
@@ -456,8 +459,9 @@ function renderIncoming({ id, incoming = [], canPick }) {
       .map(
         (call) =>
           `<li><button data-id="${call.id}"${call.id === id ? ' aria-current="true"' : ''}${canPick ? '' : ' disabled'}>` +
+          `<i class="level ${call.level}">${LEVELS[call.level]}</i>` +
           `<b>${KINDS[call.type]}</b><span>${escapeHtml(whereIs(call))}</span>` +
-          call.urgent.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
+          call.why.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
           `<small>${call.id === id ? 'On your desk' : `Waiting ${waitedFor(call.waited)}`}</small></button></li>`,
       )
       .join('') + (rows.length && !canPick ? '<li class="note">End this call to take another.</li>' : ''),

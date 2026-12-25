@@ -28,10 +28,11 @@ process.on('unhandledRejection', (e) => console.error('unhandled:', problem(e ??
 
 // Every call that has not ended, by the phone it came from, oldest first.
 const calls = new Map();
-// The one on the operator's desk. The others wait, and the oldest comes next.
+// The one on the operator's desk. The others wait, and the most urgent comes next (agent/urgency.js).
 // ponytail: one desk for one operator. More operators need a desk each.
 let state = agent.newState();
-const waiting = () => [...calls.values()].filter((call) => call !== state);
+const inOrder = () => agent.byNeed([...calls.values()], Date.now());
+const waiting = () => inOrder().filter((call) => call !== state);
 // A phone without a call gets an empty one that nobody keeps, so its taps cannot reach anyone else's.
 const callOf = (phone) => calls.get(phone) ?? agent.newState();
 const hasEnded = (call) => ![...calls.values()].includes(call);
@@ -71,6 +72,7 @@ function makeRoom() {
   const [phone, call] = left;
   if (call.contact === 'lost') archive(call); // someone was there once; a flood of empty calls is not kept
   keepCrewCard(call); // its crew link closes with it
+  closeFamilyLink(call);
   clearTimeout(waitTimers.get(call));
   clearTimeout(replyTimers.get(call)?.timer);
   calls.delete(phone);
@@ -131,6 +133,36 @@ function keepCrewCard(call) {
   // ponytail: the last 200 closed cards, in memory only; a restart forgets them. Save with the call if crews need longer.
   if (crewKept.size > 200) crewKept.delete(crewKept.keys().next().value);
 }
+// Family links work the same way, with a key of their own, and show only how far help is (agent/family.js).
+const familyKeys = new WeakMap(); // by call: its key
+const familyLive = new Map(); // by key: the call, while it goes on
+const familyKept = new Map(); // by key: how it ended
+const familyOpened = new WeakSet(); // calls whose link was opened, so the caller knows that the message was seen
+function familyLinkOf(call) {
+  if (!call.id || !agent.mayTellFamily(call)) return null;
+  if (!familyKeys.has(call)) {
+    familyKeys.set(call, randomUUID());
+    familyLive.set(familyKeys.get(call), call);
+  }
+  return `/family/${familyKeys.get(call)}`;
+}
+function familyStatus(key, phone) {
+  const call = familyLive.get(key);
+  if (!call) return familyKept.get(key) ?? null;
+  // Only the page itself asks this, not a chat app making a preview. The caller trying the link is not family.
+  if (!familyOpened.has(call) && calls.get(phone) !== call) {
+    familyOpened.add(call);
+    publish();
+  }
+  return agent.familyCard(call, Date.now());
+}
+function closeFamilyLink(call, outcome = 'ended') {
+  const key = familyKeys.get(call);
+  if (!key) return;
+  familyLive.delete(key);
+  familyKept.set(key, agent.familyCard(call, Date.now(), outcome));
+  if (familyKept.size > 200) familyKept.delete(familyKept.keys().next().value); // in memory only, like the crew cards
+}
 // Every call is kept, however it ends: End call, Resolve, or the server stopping with the call still going (stop).
 function archive(call, outcome) {
   if (!call.id) return;
@@ -188,20 +220,23 @@ function namePlace(call) {
     publish();
   });
 }
-// Everyone who is calling, for the operator to choose from: what happened, where, how long ago, what is urgent.
+// Everyone who is calling, the most urgent first, for the operator to choose from: what happened, where, how long ago,
+// how urgent and why. A new call never takes the desk from the one ringing: Accept must answer the call it was pressed for.
 const incoming = () =>
-  [...calls.values()].map((call) => ({
+  inOrder().map((call) => ({
     id: call.id,
     type: call.facts.emergency_type,
     status: call.status,
     waited: Date.now() - call.startedAt,
     location: call.location,
     place: places.get(call)?.name ?? null,
-    urgent: agent
-      .handover(call, Date.now())
-      .confirmed.filter((fact) => fact.urgent)
-      .map(({ label, value }) => `${label}: ${value}`),
+    level: agent.urgencyOf(call, Date.now()).level,
+    why: agent.urgencyOf(call, Date.now()).why,
   }));
+const familyFor = (call) => {
+  const link = familyLinkOf(call);
+  return link && { link, opened: familyOpened.has(call) };
+};
 // A phone sees its own call and nothing about the others. The operator also sees who is waiting,
 // and may choose among them until a call is picked up (canPick).
 const viewFor = (phone) =>
@@ -209,12 +244,16 @@ const viewFor = (phone) =>
     ? {
         ...view(state),
         crewLink: state.id ? `/crew/${crewKeyOf(state)}` : null,
-        waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })),
+        waiting: waiting().map((call) => ({
+          id: call.id,
+          type: call.facts.emergency_type,
+          level: agent.urgencyOf(call, Date.now()).level,
+        })),
         incoming: incoming(),
         canPick: !state.answeredAt,
         suggestions: agent.suggestions(state),
       }
-    : view(callOf(phone));
+    : { ...view(callOf(phone)), family: familyFor(callOf(phone)) };
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
@@ -851,7 +890,7 @@ const routes = {
     if (MODES.includes(m)) mode = m;
     return { mode };
   },
-  // The call on the desk ends and the caller who waited longest comes next.
+  // The call on the desk ends and the most urgent caller comes next.
   // id: the call the operator meant, so a second press cannot end the next one.
   'POST /reset': ({ id }) => closeCall(id),
   // Help arrived.
@@ -866,11 +905,12 @@ const routes = {
 function closeCall(id, outcome) {
   if (id && id !== state.id) return;
   keepCrewCard(state);
+  closeFamilyLink(state, outcome);
   archive(state, outcome);
   clearTimeout(waitTimers.get(state));
   clearTimeout(replyTimers.get(state)?.timer);
   for (const [phone, call] of calls) if (call === state) calls.delete(phone);
-  state = calls.values().next().value ?? agent.newState();
+  state = inOrder()[0] ?? agent.newState();
   publish();
 }
 
@@ -950,6 +990,7 @@ const PAGES = {
 function findFile(pathname) {
   if (Object.hasOwn(PAGES, pathname)) return `public/${PAGES[pathname]}`;
   if (/^\/crew\/[\w-]{36}$/.test(pathname)) return 'public/operator/crew.html'; // the page holds nothing: the key is checked by /handover
+  if (/^\/family\/[\w-]{36}$/.test(pathname)) return 'public/user/family.html'; // the same: /family-status checks it
   if (/^\/(user|operator|shared|brand|dashboard)\/[\w-]+\.(html|js|css|svg|ttf|webp)$/.test(pathname))
     return `public${pathname}`;
   if (/^\/pictures\/(\w+\.png|index\.json)$/.test(pathname)) return `public${pathname}`;
@@ -1011,13 +1052,17 @@ const server = createServer(async (req, res) => {
   if (!URL.canParse(req.url, 'http://x')) return json(400, { error: 'bad address' }); // such as "//"
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   try {
-    // A crew link's key stands in for signing in, for that one call's card and photo only.
+    // A crew link's key stands in for signing in, for that one call's card and photo only. A family link's: how far help is.
     if (searchParams.has('key') && req.method === 'GET') {
       const key = searchParams.get('key');
       res.setHeader('Cache-Control', 'no-store');
       if (pathname === '/handover') {
         const card = crewCardOf(key);
         return card ? json(200, card) : json(404, { error: 'This crew link is not valid.' });
+      }
+      if (pathname === '/family-status') {
+        const card = familyStatus(key, phoneOf(req));
+        return card ? json(200, card) : json(404, { error: 'This link no longer works.' });
       }
       const photo = crewLive.get(key)?.photo;
       if (photo && pathname === `/photo/${photo.id}.jpg`)
