@@ -8,7 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { buttonsFor, looksAsked, quickSay, quickSlot } from './ai/quick.js';
+import { buttonsFor, looksAsked, mentions, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { placeName, roadRoute } from './road-route.js';
@@ -90,6 +90,7 @@ let retellAgent = null; // filled in once the tunnel and agent are ready
 const MODES = ['live', 'fixed'];
 let mode = 'live';
 const clients = new Map(); // each open page: the phone it is, or null for the operator's side
+const proofPages = new Set(); // open pages of The Proof (agent/proof.js): they only read, and are no desk
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
 // Calls that have ended, newest first, with their facts and log. The city view's list gets the summary only;
@@ -259,8 +260,31 @@ const viewFor = (phone) =>
         suggestions: agent.suggestions(state),
       }
     : { ...view(callOf(phone)), family: familyFor(callOf(phone)) };
+// The Proof: when each line was written, what a spoken one held, and when the operator knew what and where. Kept off
+// the call, so it is neither saved nor sent to the caller's phone.
+const writtenAt = new WeakMap(); // by line of the log
+const saidWith = new WeakMap(); // by line of the log: its facts (factsNow)
+const knewAt = new WeakMap(); // by call: { what, where }
+let lastProof = null; // of the call that ended last, until another is picked up
+function knew(call, about) {
+  if (!knewAt.has(call)) knewAt.set(call, {});
+  knewAt.get(call)[about] ??= Date.now();
+}
+function proofOf(call) {
+  const log = call.log.map((line) => ({ ...line, at: writtenAt.get(line), said: saidWith.get(line) }));
+  return agent.proof({ ...call, log }, knewAt.get(call));
+}
+function logSaid(entry, facts) {
+  state.log.push(entry);
+  writtenAt.set(entry, Date.now()); // now: the next update waits until its clip is made
+  saidWith.set(entry, facts);
+}
+const proofNow = () => (state.answeredAt || !lastProof ? proofOf(state) : lastProof);
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
+  for (const call of calls.values())
+    for (const line of call.log) if (!writtenAt.has(line)) writtenAt.set(line, Date.now());
+  if (state.answeredAt && state.location) knew(state, 'where');
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
   if (state.status === 'ringing' && voice === 'elevenlabs')
@@ -274,6 +298,7 @@ const publish = () => {
     namePlace(call);
   }
   for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
+  for (const page of proofPages) sendTo(page, 'proof', proofNow());
 };
 
 // The clips of a call are made at the same time but reach the desk in the order they were said: a slow old line must
@@ -331,8 +356,10 @@ async function speak(
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
     for (const text of lines) {
       const from = agent.factsIn(state, text);
-      state.log.push({ who: 'ai', text, from });
-      Object.assign(said.told, factsNow(call, from, text, about));
+      const facts = factsNow(call, from, text, about);
+      logSaid({ who: 'ai', text, from }, facts);
+      Object.assign(said.told, facts);
+      if ('emergency_type' in facts) knew(call, 'what');
     }
     const text = lines.join(' ');
     if (retell.turn && !urgent) retell.turn.push(text);
@@ -353,7 +380,7 @@ async function speak(
       const from = agent.factsIn(state, text);
       const facts = factsNow(call, from, text, about);
       const entry = { who: 'ai', text, from };
-      state.log.push(entry);
+      logSaid(entry, facts);
       const audio = await tts(text, voice, agent.moodOf);
       await before;
       if (said.cuts !== cuts) {
@@ -583,6 +610,14 @@ async function live(event, fallback) {
       return { ...r, unclear: true };
     }
     call.unclear = false;
+    // A ready question that is not for this emergency ("is the car on fire?" in an accident, "are you outside?"
+    // in a fire) is not refused: the operator's own words go to the phone, below as yes/no if those can answer it.
+    if (agent.QUESTIONS[r.slot] && !agent.fits(r.slot, state.facts.emergency_type) && r.heard) r.slot = 'custom';
+    // "How many are trapped?" is not "is anyone trapped?": a yes/no question would lose the number.
+    if (agent.QUESTIONS[r.slot]?.[0] === 'yes' && buttonsFor(r.heard ?? '') === 'number')
+      [r.ask, r.slot] = [r.ask.filter((slot) => slot !== r.slot), 'custom'];
+    // Facts the operator heard before are told again only if their words name them (composeReply).
+    r.mentioned = r.facts.filter((slot) => mentions(slot, r.heard ?? ''));
     // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
     // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
     // second again. Queue the second screen if operators do ask two such things at once.
@@ -899,6 +934,8 @@ const routes = {
       call.log.push({ who: 'user', text: `phone: placed the call itself after a hard fall${where}` });
     else call.log.push({ who: 'user', text: `emergency: ${emergency_type}${where}` });
     if (call.fall && !call.fall.auto) call.log.push({ who: 'user', text: 'phone: felt a hard fall (not confirmed)' });
+    // The phone confirms the place on its map before it calls, and sends both together.
+    if (call.location?.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
     publish();
   },
   // The operator chooses whom to take. Only until a call is picked up: nobody is left in the middle of one.
@@ -1050,9 +1087,14 @@ const routes = {
   // The desk began to say this line: only what was heard needs correcting later.
   'POST /told': ({ id }) => {
     const said = voices.get(state);
-    Object.assign(said?.told ?? {}, said?.facts.get(id));
+    const facts = said?.facts.get(id);
+    Object.assign(said?.told ?? {}, facts);
     said?.unheard.delete(id);
     said?.unbegun.delete(id);
+    if (facts && 'emergency_type' in facts) {
+      knew(state, 'what');
+      for (const page of proofPages) sendTo(page, 'proof', proofNow());
+    }
   },
   // The operator has seen that something changed after they approved help.
   'POST /noted': ({ key, id }) => {
@@ -1114,6 +1156,7 @@ const routes = {
 };
 function closeCall(id, outcome) {
   if (id && id !== state.id) return;
+  if (state.answeredAt) lastProof = { ...proofOf(state), over: true };
   keepCrewCard(state);
   closeFamilyLink(state, outcome);
   archive(state, outcome);
@@ -1190,6 +1233,7 @@ const PAGES = {
   '/home': 'dashboard/home.html',
   '/launch.html': 'dashboard/launch.html',
   '/login.html': 'operator/login.html',
+  '/proof': 'dashboard/proof.html',
   // The landing page and the city view lead to the same two pages: one design for the caller and the operator.
   '/dashboard': 'demo.html',
   '/dashboard/': 'demo.html',
@@ -1350,6 +1394,12 @@ const server = createServer(async (req, res) => {
       return found ? json(200, found) : json(404, { error: 'This call is no longer kept.' });
     }
     if (pathname === '/events') {
+      if (searchParams.get('role') === 'proof') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        proofPages.add(res);
+        req.on('close', () => proofPages.delete(res));
+        return sendTo(res, 'proof', proofNow());
+      }
       const mine = searchParams.get('role') === 'user' ? phoneOf(req) : null;
       if (mine !== null && clients.size >= MOST_PAGES) return json(503, { error: 'Too many phones at once.' });
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });

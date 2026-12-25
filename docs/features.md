@@ -23,7 +23,7 @@ New here? Read [One call, start to finish](#one-call-start-to-finish) first, the
 | 15  | [The operator's instructions](#15-the-operators-instructions)                | `agent/call.js`, `public/shared/operator-message.js`               |
 | 16  | [Noise is not speech](#16-noise-is-not-speech)                               | `ai/prompts.js`                                                    |
 | 17  | [Smoke alarm](#17-smoke-alarm)                                               | `public/user/alarm.js`                                             |
-| 24  | [A hard fall](#24-a-hard-fall)                                               | `public/user/fall.js`                                              |
+| 25  | [A hard fall](#25-a-hard-fall)                                               | `public/user/fall.js`                                              |
 
 ## 13. Camera
 
@@ -238,7 +238,24 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 **Change it:** the bar and the list are `public/user/my-answers.js`; the sentences are `CHANGED` in `agent/facts.js`; the waiting time is `SETTLE_MS` in `server.js`.
 
-## 24. A hard fall
+## 24. The Proof
+
+**What the room sees:** `/proof`, a page of its own for the projector. Each fact the AI spoke is shown beside the tap it came from, with its picture and time. What the safety check stopped is red, with the reason. On the left is the time until the operator was told what happened and had the place.
+
+**Why:** "the AI does not invent facts" is easy to say. Here anyone can check it for the call they just heard. Later it is the view for a supervisor who has to look into a call. It is not for the operator, who has the facts on the desk already.
+
+**How it works:**
+
+- Nothing to press. It follows the call on the desk, and keeps the last one on the screen until another is picked up.
+- The demo PIN or an operator's sign-in opens it. It only reads, and gets only what it shows: no coordinates, photo or crew link.
+- For each fact, code looks for that same answer in the call's own log (`agent/proof.js`). One without a tap is shown as "No tap found" and the heading changes. A place from the phone's GPS is called that, not a tap.
+- **The clock** starts when the phone's call reaches the server. It stops when the desk begins to play the sentence that names the emergency (`POST /told`) and has the place.
+
+**Limits:** it checks the facts that code recognises in a sentence. Lines without one are counted at the bottom, not judged. It shows one call, and a restart forgets it.
+
+**Change it:** the matching is `agent/proof.js`, the page `public/dashboard/proof.js` and `proof.css`.
+
+## 25. A hard fall
 
 **What the user sees:** if the phone feels a hard fall while the app is open, a dark screen asks "did you fall?" with a picture, a count from 30, and two large buttons: "I'm fine" and "I need help". The phone buzzes every second. "I'm fine" closes it. "I need help" opens the four emergencies as usual. If nobody touches the phone for 30 seconds, it calls by itself.
 

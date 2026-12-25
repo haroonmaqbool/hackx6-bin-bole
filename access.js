@@ -13,6 +13,7 @@ const PAGES = {
   'public/user/family.html': 'caller', // the family opens it by its link (below)
   'public/operator/operator.html': 'staff',
   'public/operator/crew.html': 'staff',
+  'public/dashboard/proof.html': 'staff', // the call on the desk
   'public/dashboard/admin.html': 'account', // every call
 };
 export const ROUTES = {

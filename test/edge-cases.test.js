@@ -594,10 +594,13 @@ test('drowning is not called a road accident', () =>
   ));
 
 test('a route that ends far from the caller is no route', async (t) => {
-  const answer = (...ends) =>
+  // One fake fetch at a time: a second one on top of the first leaves the first in place after the test.
+  const answer = (...ends) => (
+    t.mock.restoreAll(),
     t.mock.method(globalThis, 'fetch', async () =>
       Response.json({ routes: [{ distance: 0, geometry: { coordinates: ends } }] }),
-    );
+    )
+  );
   answer([66.5, 25], [66.5, 25]);
   assert.equal(await roadRoute({ lat: 24.01, lng: 66 }, { lat: 24, lng: 66 }), null);
   answer([74.39, 31.48], [74.4103, 31.4702]);
@@ -637,4 +640,48 @@ test('what was tapped without a signal arrives when it is back: only the newest,
   signal = true;
   await sleep(60);
   assert.equal(arrived.length, 2);
+});
+
+describe('a question the AI filed under another emergency', together, () => {
+  const plan = { heard: 'are you inside the house right now?', slot: 'safe_place', say: 'none', talk: '', ask: [] };
+  test('"are you inside the house?" in a fire reaches the phone as yes or no, without the old facts again', () =>
+    withServer(
+      async (address) => {
+        const { desk, state, hears, page } = await onTheDesk(address);
+        await hears(SETTLED); // the greeting, which says the fire and the map
+        await desk('/ask', { text: plan.heard });
+        const { message } = await state();
+        assert.deepEqual([message.lines.at(-1), message.answers], [plan.heard, 'yes_no']);
+        const said = (await hears(300)).map(({ text }) => text).join(' ');
+        assert.equal(said, agent.LINES.asked);
+        await page.close();
+      },
+      { GEMINI_API_KEY: 'test', FAKE_PLAN: JSON.stringify({ ...plan, facts: ['emergency_type', 'location'] }) },
+    ));
+
+  test('"how many are trapped?" gets number buttons, not the yes/no picture question', () =>
+    withServer(
+      async (address) => {
+        const { desk, state, hears, page } = await onTheDesk(address);
+        await hears(SETTLED);
+        await desk('/ask', { text: 'kitne log phanse hue hain?' });
+        const { message, pending } = await state();
+        assert.deepEqual(
+          [message.lines.at(-1), message.answers, pending],
+          ['kitne log phanse hue hain?', 'number', null],
+        );
+        await page.close();
+      },
+      {
+        GEMINI_API_KEY: 'test',
+        FAKE_PLAN: JSON.stringify({
+          heard: 'kitne log phanse hue hain?',
+          slot: 'trapped',
+          say: 'none',
+          facts: [],
+          talk: '',
+          ask: ['trapped'],
+        }),
+      },
+    ));
 });

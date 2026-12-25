@@ -250,6 +250,12 @@ const phoneNotes = (state) => [
   ...(state.contact === 'here' ? [] : [state.contact === 'lost' ? LINES.phoneLost : LINES.quiet]),
 ];
 
+// What the operator may have been told that the phone only guessed: a sound like an alarm, the camera's mark in the photo.
+export const guessLines = (state) => [
+  ...(state.photo?.region && (state.photo.sees || !state.photo.region.manual) ? photoLines(state) : []),
+  ...(state.alarm ? [LINES.alarm] : []),
+];
+
 // What the agent says when the operator picks up.
 export const intro = (state) => [LINES.intro, ...openingFacts(state)];
 
@@ -505,7 +511,10 @@ export function messageLine({ message, contact }) {
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
-  if (slot === 'are_you_ai') return { say: [LINES.ai] };
+  if (slot === 'are_you_ai') {
+    const toldBefore = state.log.some(({ who, text }) => who === 'ai' && text.includes(LINES.ai));
+    return { say: [toldBefore ? LINES.aiAgain : LINES.ai] };
+  }
   if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };
