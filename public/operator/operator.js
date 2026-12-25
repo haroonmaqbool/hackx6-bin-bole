@@ -483,8 +483,14 @@ function markBox({ kind, x, y, w, h }) {
 }
 
 // What the caller is looking at. An instruction shows whether they have read it.
-function renderTheirScreen({ status, screen, message, changing }) {
+function renderTheirScreen({ status, screen, message, changing, stillThere }) {
   $('theySee').hidden = status === 'idle';
+  // "Are you with us?" covers everything else on their phone (stayOn in agent/call.js), an instruction too.
+  if (stillThere) {
+    put($('theirScreen'), drawPicture(stillThere.picture) + escapeHtml(screen), { y: 4 });
+    $('messageRead').textContent = 'Asking if they are still there';
+    return $('theySee').classList.add('unread');
+  }
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
