@@ -827,6 +827,14 @@
 #hint {
   font-variant-numeric: tabular-nums;
 }
+/* Something the operator pressed did not arrive. */
+#hint.failed {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accident);
+  color: var(--ink);
+  font-weight: 800;
+}
 /* On the small photo the boxes speak for themselves. Their names show when it is enlarged. */
 #photo .mark b {
   display: none;
