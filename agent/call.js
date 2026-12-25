@@ -253,7 +253,6 @@ export function situationParts(state) {
     locationLine(state),
     ...photoLines(state),
     ...phoneNotes(state),
-    LINES.plea,
   ];
 }
 export const situation = (state) => situationParts(state).join(' ');
