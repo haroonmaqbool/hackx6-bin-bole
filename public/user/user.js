@@ -129,6 +129,7 @@ const FALL_FRESH_MS = 5 * 60000; // a call started this soon after "help" is tol
 let fellAt = -Infinity; // when they answered a fall with "help"
 let fallTimer;
 let foundForFall = false; // the GPS search began with the fall, so "I'm fine" ends it
+let fallAwake; // a promise of the screen's lock: a screen that sleeps stops the count, and the call with it
 
 function onFall() {
   if (inCall()) return call.fall || deliver('/fell');
@@ -140,6 +141,7 @@ function askAfterFall() {
   findMe(); // the call may have to go without them: where they are now
   const until = Date.now() + FALL_WAIT_MS;
   $('fallAlert').hidden = false;
+  fallAwake = navigator.wakeLock?.request('screen').catch(() => null);
   (function count() {
     const left = Math.ceil((until - Date.now()) / 1000);
     if (left <= 0) return callAfterFall();
@@ -151,6 +153,7 @@ function askAfterFall() {
 
 function closeFallAlert() {
   clearTimeout(fallTimer);
+  fallAwake?.then((lock) => lock?.release());
   $('fallAlert').hidden = true;
 }
 
@@ -158,6 +161,10 @@ function closeFallAlert() {
 // when they are able. It runs as a medical call so that the news buttons fit someone who fell (kindUnknown).
 function callAfterFall() {
   closeFallAlert();
+  if (!$('confirm').hidden) {
+    fellAt = Date.now(); // they had already tapped what happened: that call goes, and says the phone felt a fall
+    return confirmPin();
+  }
   chosen = 'medical';
   silentMode.set(false);
   const place = pin && { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy, confirmed: !!pin.byHand };
@@ -179,7 +186,12 @@ $('fallHelp').onclick = () => {
 // so the button shows only when no readings come. Not by the browser alone: some that never ask have the function too.
 function watchFalls() {
   watchForFalls(onFall);
+  if (new URLSearchParams(location.search).has('motion')) showMotion();
   if (!motionNeedsAsking() || !matchMedia('(pointer: coarse)').matches) return; // a laptop has nothing to feel
+  const allow = async () => {
+    if (await askForMotion()) $('fallWatch').hidden = true; // the readings now reach watchForFalls
+  };
+  addEventListener('click', allow, { once: true }); // the first tap anywhere asks; the button stays for a "no"
   let feels = false;
   const reading = ({ accelerationIncludingGravity: push }) => (feels ||= push?.x != null);
   addEventListener('devicemotion', reading);
@@ -187,9 +199,34 @@ function watchFalls() {
     removeEventListener('devicemotion', reading);
     $('fallWatch').hidden = feels;
   }, 2000);
-  $('fallWatch').onclick = async () => {
-    if (await askForMotion()) $('fallWatch').hidden = true; // the readings now reach watchForFalls
-  };
+  $('fallWatch').onclick = allow;
+}
+
+// user.html?motion shows what the phone feels, to tune the numbers in fall.js on a real phone. Tap it to start over.
+function showMotion() {
+  const box = document.body.appendChild(document.createElement('pre'));
+  box.style.cssText =
+    'position:fixed;left:0;right:0;bottom:0;z-index:30;white-space:pre-wrap;margin:0;padding:8px;font:13px monospace;color:#0f0;background:#000d';
+  let count, low, high, air, airSince, now;
+  const reset = () => ([count, low, high, air, airSince, now] = [0, Infinity, -Infinity, 0, null, 0]);
+  reset();
+  box.onclick = reset;
+  addEventListener('devicemotion', ({ accelerationIncludingGravity: p }) => {
+    if (p?.x == null) return;
+    const t = performance.now();
+    now = Math.hypot(p.x, p.y, p.z) / 9.81;
+    [count, low, high] = [count + 1, Math.min(low, now), Math.max(high, now)];
+    if (now < FREE_FALL_G) air = Math.max(air, t - (airSince ??= t));
+    else airSince = null;
+  });
+  let falls = 0;
+  watchForFalls(() => falls++); // its own detector, counting what onFall is told
+  setInterval(() => {
+    box.textContent = [
+      `secure ${isSecureContext}  readings ${count}  now ${now.toFixed(2)} g  falls felt ${falls}`,
+      `lowest ${low.toFixed(2)} g  highest ${high.toFixed(2)} g  longest in the air ${Math.round(air)} ms`,
+    ].join('\n');
+  }, 250);
 }
 
 // --- What the user taps ----------------------------------------------------

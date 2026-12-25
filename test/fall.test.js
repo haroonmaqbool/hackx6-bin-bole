@@ -77,17 +77,21 @@ test('a second knock while it settles starts the wait again', () => {
 
 test('the page hears the phone move, and says nothing without readings', () => {
   const listeners = {};
+  let clock = 0;
   const browser = {
+    performance: { now: () => clock },
     addEventListener: (name, fn) => (listeners[name] = fn),
     removeEventListener: (name, fn) => listeners[name] === fn && delete listeners[name],
   };
   const { watchForFalls } = load(browser);
   let falls = 0;
   const stop = watchForFalls(() => falls++);
-  const push = (g, t) =>
-    listeners.devicemotion({ accelerationIncludingGravity: { x: 0, y: 0, z: g * 9.81 }, timeStamp: t });
-  listeners.devicemotion({ accelerationIncludingGravity: null, timeStamp: 0 }); // a laptop: no readings at all
-  listeners.devicemotion({ accelerationIncludingGravity: { x: null, y: null, z: null }, timeStamp: 0 });
+  const push = (g, t) => {
+    clock = t;
+    listeners.devicemotion({ accelerationIncludingGravity: { x: 0, y: 0, z: g * 9.81 } });
+  };
+  listeners.devicemotion({ accelerationIncludingGravity: null }); // a laptop: no readings at all
+  listeners.devicemotion({ accelerationIncludingGravity: { x: null, y: null, z: null } });
   [...inHand(500), ...air(300), ...knock(2), ...lying(4000)].forEach((g, i) => push(g, i * STEP));
   assert.equal(falls, 1);
   stop();

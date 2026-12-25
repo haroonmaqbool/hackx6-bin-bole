@@ -7,8 +7,8 @@
 const FREE_FALL_G = 0.4; // below this the phone is in the air
 const FREE_FALL_MS = 80; // that long in the air is a drop of at least 3 cm, not a jolt in the hand
 const KNOCK_G = 2.5; // a hard knock on its own. Walking peaks near 1.5, running near 3, but a runner goes on moving
-const KNOCK_AFTER_DROP_G = 1.6; // after a drop a soft landing counts too: a bed, a cushion, a body
-const DROP_TO_KNOCK_MS = 400; // the landing comes this soon after the phone leaves the hand
+const KNOCK_AFTER_DROP_G = 1.3; // after a drop a soft landing counts too: a bed, a cushion, a body
+const DROP_TO_KNOCK_MS = 500; // the landing comes this soon after the phone leaves the hand
 const KNOCK_SETTLE_MS = 800; // the bounce and the clatter after the knock are not counted
 const LIE_STILL_MS = 2000; // then it must lie still this long
 const LIE_STILL_SPREAD_G = 0.3; // still: lying on the floor, or in the pocket of someone breathing. Picked up is more
@@ -48,9 +48,10 @@ function makeFallDetector() {
 // Never fails: a laptop, an old browser or a refused permission sends no readings, and nothing happens.
 function watchForFalls(onFall) {
   const felt = makeFallDetector();
-  const reading = ({ accelerationIncludingGravity: push, timeStamp }) => {
+  const reading = ({ accelerationIncludingGravity: push }) => {
     if (push?.x == null) return;
-    if (felt({ t: timeStamp, g: Math.hypot(push.x, push.y, push.z) / 9.81 })) onFall();
+    // The page's own clock: not every phone stamps its readings.
+    if (felt({ t: performance.now(), g: Math.hypot(push.x, push.y, push.z) / 9.81 })) onFall();
   };
   addEventListener('devicemotion', reading);
   return () => removeEventListener('devicemotion', reading);
