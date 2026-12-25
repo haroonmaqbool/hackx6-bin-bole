@@ -61,7 +61,7 @@
 #camera.nothing .say.toShow,
 #camera:not([data-mode='still'], .nothing) .say.toTap,
 #camera:is([data-mode='starting'], [data-mode='file']) .say.toTap,
-#camera.flagged .say {
+#camera.flagged:not(.adrift) .say {
   display: none;
 }
 #cameraClose {
@@ -108,6 +108,28 @@
   place-items: center;
   font-size: 50px;
   color: #fff;
+}
+/* The photo sends itself when the button is full: SEND_AFTER_MS in camera.js. */
+#cameraSend {
+  position: relative;
+  overflow: hidden;
+}
+#cameraSend .icon {
+  position: relative;
+  z-index: 1;
+}
+#camera.sending #cameraSend::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0005;
+  transform-origin: left;
+  animation: sendingSoon 3000ms linear both;
+}
+@keyframes sendingSoon {
+  from {
+    transform: scaleX(0);
+  }
 }
 #camera .file {
   inset: 84px 14px 18px;
