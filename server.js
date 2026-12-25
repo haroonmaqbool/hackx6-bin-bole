@@ -212,6 +212,7 @@ const viewFor = (phone) =>
         waiting: waiting().map(({ id, facts }) => ({ id, type: facts.emergency_type })),
         incoming: incoming(),
         canPick: !state.answeredAt,
+        suggestions: agent.suggestions(state),
       }
     : view(callOf(phone));
 // Every change passes through here, so this is where a prepared call starts to ring.
@@ -414,7 +415,6 @@ async function live(event, fallback) {
     if (r.slot === 'custom' && agent.SAY[r.say] && r.say !== 'grateful') r.slot = 'other';
     // The operator repeated the question the person is still looking at: it stays as it is.
     const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
-    if (stillWaiting) delete state.message.from; // if the AI had asked it, the operator is waiting for it too now
     const show = agent.cleanShow(r.show, r.slot === 'custom');
     // The AI drew no usable answers for an open question: yes and no under it would mean nothing.
     if (r.slot === 'custom' && !stillWaiting && show.answers === 'yes_no') {
@@ -443,23 +443,22 @@ async function live(event, fallback) {
   }
 }
 
-// Whenever the person's screen is free and something new is known, Claude chooses what to ask them next:
-// ready picture questions, and questions of its own for exactly this situation (agent.wantsPlan decides when).
-// Nobody waits for this. Until it answers, and if it never does, the call goes on with its set questions.
+// Whenever something new is known, Claude thinks of what the operator could ask next: ready picture questions, and
+// questions of its own for exactly this situation (agent.wantsPlan decides when). They are buttons on the operator's
+// screen and reach the phone only when pressed. Nobody waits for this, and the call goes on without it.
 const planning = new WeakSet();
 function planFollowUps(call) {
   if (planning.has(call) || !agent.wantsPlan(call)) return;
   planning.add(call);
   call.plannedWith = agent.learned(call);
+  const knew = { ...call.facts };
   followUps(call)
     .then(({ ask, own }) => {
       if (hasEnded(call)) return;
-      const asking = call.pending;
-      agent.planQuestions(call, ask, own);
-      if (call.pending !== asking) armWaitTimer(call);
+      agent.planQuestions(call, ask, own, knew);
       publish();
     })
-    .catch((e) => console.error('follow-ups not planned:', problem(e)))
+    .catch((e) => console.error('no suggestions:', problem(e)))
     .finally(() => planning.delete(call));
 }
 
@@ -798,6 +797,13 @@ const routes = {
     if (text.length > LONGEST_WORDS) throw new agent.Refused('Too long. Ask one thing at a time.');
     return handleQuestion({ text: text.trim(), spoken: spoken === true });
   },
+  // The operator pressed a question the AI suggested. It goes to the phone as their own, without another look by the AI.
+  'POST /suggestion': ({ id, slot, question }) => {
+    if (!agent.onTheLine(state) || id !== state.id) return;
+    state.log.push({ who: 'operator', text: agent.takeSuggestion(state, { slot, question }) });
+    armWaitTimer(state);
+    publish();
+  },
   // id: the call the operator was looking at, so a late press cannot decide the next one.
   'POST /decision': ({ approve, id }) => {
     if (typeof approve !== 'boolean') throw new agent.Refused('Approve or reject?');
@@ -835,7 +841,7 @@ const routes = {
         : (message.options[value]?.label ?? (message.answers === 'number' ? ['1', '2', '3', '4+'][value] : value));
     call.log.push({ who: 'user', text: `answer to "${message.lines.at(-1)}": ${tapped}` });
     publish();
-    if (say.length) await speak(call, say, false, { reply: message.from !== 'ai' }); // nobody waits for the AI's own
+    if (say.length) await speak(call, say, false, isReply);
   },
   'POST /voice': ({ provider }) => {
     if (VOICES.includes(provider)) voice = provider;

@@ -5,7 +5,19 @@
 // "ان کا نام ممنون ہے", "جی، یہی بات ہے"), so whole phrases are listed, and anything else blocks the talk.
 // Left out on purpose: agreeing (ہاں، بالکل، یہی بات ہے)، help is coming، how the person is or feels,
 // any count, name or advice. Nobody tapped those.
-import { CORRECTION, FACT, LINES, PHOTO_PLACE, PHOTO_SHOWS, REPLIED, SAY, UPDATE, URGENT, fits } from './facts.js';
+import {
+  ASKING,
+  CORRECTION,
+  FACT,
+  LINES,
+  PHOTO_PLACE,
+  PHOTO_SHOWS,
+  REPLIED,
+  SAY,
+  UPDATE,
+  URGENT,
+  fits,
+} from './facts.js';
 import { mannerLines } from './manner.js';
 import { known, messageLine, openingFacts, recalled, sentence } from './call.js';
 
@@ -83,25 +95,6 @@ const ALLOWED = new Set(PHRASES.map(clean));
 const ASKING_NOW = /پوچھ رہا|پوچھتا/; // "I'm asking them": a question may follow it
 const NOT_KNOWN = 'معذرت، مجھے یہ معلوم نہیں ہے۔'; // built from the phrases above
 
-// What the operator is told when a picture question goes out, so they know exactly what is being asked.
-const ASKING = {
-  patient: 'مدد کس کو چاہیے',
-  conscious: 'کیا متاثرہ شخص ہوش میں ہے',
-  bleeding: 'کیا خون زیادہ بہہ رہا ہے',
-  floor: 'وہ کس منزل پر ہیں',
-  people_count: 'وہاں کتنے لوگ ہیں',
-  injured: 'کیا کوئی زخمی ہے',
-  trapped: 'کیا وہ پھنسے ہوئے ہیں',
-  breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
-  age_group: 'متاثرہ شخص بچہ ہے، بالغ یا بزرگ',
-  fire_kind: 'آگ کس چیز میں لگی ہے',
-  medical_kind: 'طبی مسئلہ کیا ہے',
-  accident_kind: 'حادثہ کس قسم کا ہے',
-  danger_kind: 'خطرہ کس قسم کا ہے',
-  attacker_near: 'کیا خطرے والا شخص ابھی قریب ہے',
-  weapon: 'کیا اس شخص کے پاس ہتھیار ہے',
-  safe_place: 'کیا وہ محفوظ جگہ پر ہیں',
-};
 // Two questions asked in one breath are told in one sentence.
 const askingLine = (...slots) =>
   `ایک لمحہ، میں ان سے پوچھ رہا ہوں کہ ${slots.map((slot) => ASKING[slot]).join(' اور ')}۔`;

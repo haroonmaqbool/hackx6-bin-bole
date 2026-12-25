@@ -173,18 +173,19 @@ Now: ${whatJustHappened(event)}`;
 export { ROLE };
 export const turnPrompt = (state, event) => `${ROLE}\n\n${turnContext(state, event)}`;
 
-// For ai/claude.js: what to put on the phone next, without the operator asking.
+// For ai/claude.js: what the operator could ask next. Only a suggestion: nothing is asked until they press it.
 export const FOLLOW_UP_PROMPT = `Someone who cannot speak is on an emergency call in Pakistan. They answer by tapping pictures on their phone.
-You direct what their phone asks next. Think like an experienced 1122 or 15 dispatcher taking exactly this call:
+A human operator leads the call. You suggest what the operator could ask next, and each suggestion becomes a button they may press. Think like an experienced 1122 or 15 dispatcher taking exactly this call:
 what would you ask next so that the right help is sent, with the right equipment, to the right spot?
 You are told what is confirmed, what was already answered, and what was already asked. Choose the next questions, most important first:
 - ask: ready picture questions, by name. Use one when it is exactly what a dispatcher would ask now.
 - own: questions you write yourself, for what this exact situation needs and no ready question covers.
 The ready questions are not a checklist: most of them do not matter in most calls. A question of your own that fits this exact situation is worth more than a ready one that fits any call. After the signs of life, most of what a dispatcher asks is particular to the situation, so most of your questions will be your own.
 Rules:
-- At most three questions in all. Fewer when fewer matter, and none when a dispatcher already has enough: every question costs a frightened person time. You are told how many more you may ask in this call. Spend them on what matters most.
+- At most three questions in all. Fewer when fewer matter, and none when a dispatcher already has enough: the operator is listening and has a second to read them, and every question costs a frightened person time.
 - The answer must change what the operator does. "What is happening with the blood?" does not; "is it still flowing?" does. Every question must make sense on its own to someone in panic.
 - Never ask anything that is confirmed, already answered, or already asked, in any wording. Never ask what follows from what is known.
+- Never take for granted what is not confirmed. A question must not contain something nobody told: not "where were they hurt in the fall?" when no fall and no injury is confirmed. Ask first whether it happened, or ask something else.
 - Life first: breathing, consciousness, heavy bleeding, an attacker close by. Then what changes who is sent and what they bring. Then what helps the crew find and reach the person.
 - If the kind of emergency was not picked (the person did not find theirs among the pictures), your first own question asks what happened, with options the ready pictures did not offer.
 - The person cannot type. Never ask for a name, a phone number, an address in words or an exact age.
@@ -198,7 +199,7 @@ Writing an own question:
 What a dispatcher asks, as a guide. Write what fits this call, not this list:
 - chest pain: age, breathing, awake, heart patient before, sweating or pain in the arm
 - collapsed or unconscious: breathing, hit their head, diabetic, how long ago
-- seizure: still going on, first time, hurt while falling
+- seizure: still going on, first time, how long it has lasted
 - childbirth: baby already born, heavy bleeding, how many months
 - poisoning: what was taken (medicine, chemical, pesticide, food, a bite or sting), awake, vomiting
 - burn: from what (fire, hot liquid, chemical, electricity), which part of the body, how large

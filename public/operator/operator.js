@@ -405,8 +405,7 @@ function renderTheirScreen({ status, screen, message }) {
   const unread = !!message && !message.read;
   const pictures = unread && message.icons?.length ? message.icons.map(drawPicture).join('') : '';
   put($('theirScreen'), pictures + escapeHtml(unread ? message.lines.join(' / ') : screen), { y: 4 });
-  const asker = message?.from === 'ai' ? 'Asked by the AI. ' : '';
-  const waiting = message?.answers ? `${asker}Waiting for their answer` : 'Not seen yet';
+  const waiting = message?.answers ? 'Waiting for their answer' : 'Not seen yet';
   const unanswered = message?.expired ? 'no answer in time' : "they don't know";
   // The strip shows their screen now, which has moved on: this is about the message before it.
   const done = message?.answers
@@ -415,6 +414,26 @@ function renderTheirScreen({ status, screen, message }) {
   $('messageRead').textContent = unread ? waiting : message ? done : '';
   $('theySee').classList.toggle('unread', unread);
 }
+
+// What the AI would ask next. The operator leads: a question reaches the phone only when it is pressed.
+function renderSuggestions({ suggestions = [] }) {
+  const button = ({ slot = '', question }) =>
+    `<button data-slot="${slot}" lang="ur" dir="rtl">${escapeHtml(question)}</button>`;
+  $('suggest').hidden = !suggestions.length;
+  put($('suggest'), suggestions.length ? `<span>You could ask</span>${suggestions.map(button).join('')}` : '', {
+    y: 3,
+  });
+}
+$('suggest').onclick = async ({ target, detail: clicks }) => {
+  const button = target.closest('button');
+  if (!button || clicks > 1) return; // a double click must not ask the one that moves into its place too
+  const { error } = await post('/suggestion', {
+    id: current.id,
+    slot: button.dataset.slot || undefined,
+    question: button.textContent,
+  });
+  hint(error ?? '');
+};
 
 // Callers behind this one. The one who waited longest rings when this call ends.
 function renderWaiting({ waiting }) {
@@ -600,6 +619,7 @@ function render(call) {
   renderWaiting(call);
   renderIncoming(call);
   renderTheirScreen(call);
+  renderSuggestions(call);
   renderLog(call);
   // The operator picks up and hears what happened before deciding. The server checks this too (canDecide).
   $('approve').disabled = $('reject').disabled = ['idle', 'preparing', 'ringing'].includes(call.status);

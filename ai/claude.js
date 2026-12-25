@@ -1,7 +1,7 @@
 // Claude (optional, paid) for understanding in fixed mode. It needs text, so Gemini transcribes first.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, questionsLeft, toSlot } from '../agent/index.js';
+import { COLOURS, PICTURES, QUESTIONS, SAY, SLOTS, factLine, fits, toSlot } from '../agent/index.js';
 import { TIMEOUT_MS, audioPart, gemini } from './gemini.js';
 import { FOLLOW_UP_PROMPT, GUIDE, ROLE, turnContext } from './prompts.js';
 
@@ -74,10 +74,9 @@ export async function claudePlan(state, event) {
   return r.parsed_output;
 }
 
-// Between the operator's questions, Claude directs the phone: it reads the call so far and chooses what to ask
-// next, the way a dispatcher would for exactly this situation. Ready picture questions by name, and questions
-// of its own with picture answers (agent.planQuestions checks them). Without a key, or if it fails, the call
-// goes on with its set questions.
+// The operator leads the call, and Claude suggests: it reads the call so far and thinks of what a dispatcher would ask
+// next in exactly this situation. Ready picture questions by name, and questions of its own with picture answers
+// (agent.planQuestions checks them). Without a key, or if it fails, the operator sees only the set questions.
 const FOLLOW_UPS = jsonSchemaOutputFormat({
   type: 'object',
   properties: {
@@ -127,7 +126,7 @@ ${list(
     .map((line) => line.text),
 )}
 Ready questions you may choose by name: ${open.join(', ') || 'none left'}.
-Questions you may still ask in this call: ${questionsLeft(state)}.`,
+`,
         },
       ],
     },
@@ -135,7 +134,7 @@ Questions you may still ask in this call: ${questionsLeft(state)}.`,
   );
   if (r.stop_reason !== 'end_turn' || !r.parsed_output) throw new Error(`claude stopped: ${r.stop_reason}`);
   const { ask, own } = r.parsed_output;
-  console.log(`follow-ups: [${ask}] and ${own.length} of its own`);
+  console.log(`suggestions: [${ask}] and ${own.length} of its own`);
   return r.parsed_output;
 }
 

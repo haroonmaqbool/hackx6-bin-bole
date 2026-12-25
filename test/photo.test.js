@@ -13,6 +13,7 @@ import {
   mayPhotograph,
   situation,
   skip,
+  suggestions,
   tap,
 } from '../agent/index.js';
 import { callWith, fire } from './helpers.js';
@@ -123,18 +124,31 @@ test('only sensible AI boxes are kept, and they never become facts', () => {
 });
 
 test('what the AI sees becomes a question, never a fact', () => {
-  const state = callWith({ ...medical });
+  const state = callWith({ ...medical }, 'ringing');
   askAboutPhoto(state, ['injured', 'bleeding', 'made_up', 'trapped']);
   assert.deepEqual(state.facts, medical); // nothing is known until it is tapped
   assert.equal(state.pending, 'injured'); // bleeding is already answered
-  assert.deepEqual(tap(state, 'injured', 'yes').say.length, 1);
+  tap(state, 'injured', 'yes');
   assert.equal(state.pending, 'trapped');
   assert.deepEqual(skip(state), []); // the operator did not ask, so is not told
   assert.equal(state.pending, null);
+
+  // Once the operator is on the line, it is for them to ask.
+  const active = callWith({ ...medical });
+  askAboutPhoto(active, ['injured', 'bleeding']);
+  assert.equal(active.pending, null);
+  assert.deepEqual(
+    suggestions(active).map(({ slot }) => slot),
+    ['injured'],
+  );
 });
 
 test('a photo question never replaces the one on screen or one the user skipped', () => {
-  const state = Object.assign(callWith({ ...medical }), { asks: ['floor'], pending: 'floor', skipped: ['trapped'] });
+  const state = Object.assign(callWith({ ...medical }, 'ringing'), {
+    asks: ['floor'],
+    pending: 'floor',
+    skipped: ['trapped'],
+  });
   askAboutPhoto(state, ['trapped', 'injured']);
   assert.equal(state.pending, 'floor');
   tap(state, 'floor', '2');

@@ -218,6 +218,26 @@ export const FACT = {
   safe_place: { yes: 'وہ اس وقت محفوظ جگہ پر ہیں۔', no: 'وہ اس وقت محفوظ جگہ پر نہیں ہیں۔' },
 };
 
+// What the operator is told when a picture question goes out, so they know exactly what is being asked.
+export const ASKING = {
+  patient: 'مدد کس کو چاہیے',
+  conscious: 'کیا متاثرہ شخص ہوش میں ہے',
+  bleeding: 'کیا خون زیادہ بہہ رہا ہے',
+  floor: 'وہ کس منزل پر ہیں',
+  people_count: 'وہاں کتنے لوگ ہیں',
+  injured: 'کیا کوئی زخمی ہے',
+  trapped: 'کیا وہ پھنسے ہوئے ہیں',
+  breathing: 'کیا وہ ٹھیک سے سانس لے رہے ہیں',
+  age_group: 'متاثرہ شخص بچہ ہے، بالغ یا بزرگ',
+  fire_kind: 'آگ کس چیز میں لگی ہے',
+  medical_kind: 'طبی مسئلہ کیا ہے',
+  accident_kind: 'حادثہ کس قسم کا ہے',
+  danger_kind: 'خطرہ کس قسم کا ہے',
+  attacker_near: 'کیا خطرے والا شخص ابھی قریب ہے',
+  weapon: 'کیا اس شخص کے پاس ہتھیار ہے',
+  safe_place: 'کیا وہ محفوظ جگہ پر ہیں',
+};
+
 // A fact sentence exists only for a slot and value from the lists above.
 export function factLine(slot, value) {
   const line = FACT[slot]?.[value];
