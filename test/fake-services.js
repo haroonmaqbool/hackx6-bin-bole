@@ -15,5 +15,8 @@ globalThis.fetch = async (url, init = {}) => {
     const coordinates = ends.map((end) => end.split(',').map(Number));
     return Response.json({ routes: [{ distance: 3000, geometry: { coordinates } }] });
   }
+  // The AI's plan for what the operator typed, when a test gives one (FAKE_PLAN, as JSON).
+  if (address.includes('generativelanguage') && process.env.FAKE_PLAN && init.body.includes('The operator just said'))
+    return Response.json({ candidates: [{ content: { parts: [{ text: process.env.FAKE_PLAN }] } }] });
   throw new Error('no such service in the tests');
 };

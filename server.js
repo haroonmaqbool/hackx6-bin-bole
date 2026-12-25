@@ -8,7 +8,7 @@ import * as agent from './agent/index.js';
 import { think } from './ai/live-mode.js';
 import { followUps } from './ai/claude.js';
 import { understand } from './ai/fixed-mode.js';
-import { buttonsFor, looksAsked, quickSay, quickSlot } from './ai/quick.js';
+import { buttonsFor, looksAsked, mentions, quickSay, quickSlot } from './ai/quick.js';
 import { findProblems, lookAt } from './ai/photo.js';
 import { tts, hear, record, VOICE_PROVIDERS, CLIPS } from './ai/voice.js';
 import { placeName, roadRoute } from './road-route.js';
@@ -609,6 +609,14 @@ async function live(event, fallback) {
       return { ...r, unclear: true };
     }
     call.unclear = false;
+    // A ready question that is not for this emergency ("is the car on fire?" in an accident, "are you outside?"
+    // in a fire) is not refused: the operator's own words go to the phone, below as yes/no if those can answer it.
+    if (agent.QUESTIONS[r.slot] && !agent.fits(r.slot, state.facts.emergency_type) && r.heard) r.slot = 'custom';
+    // "How many are trapped?" is not "is anyone trapped?": a yes/no question would lose the number.
+    if (agent.QUESTIONS[r.slot]?.[0] === 'yes' && buttonsFor(r.heard ?? '') === 'number')
+      [r.ask, r.slot] = [r.ask.filter((slot) => slot !== r.slot), 'custom'];
+    // Facts the operator heard before are told again only if their words name them (composeReply).
+    r.mentioned = r.facts.filter((slot) => mentions(slot, r.heard ?? ''));
     // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
     // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
     // second again. Queue the second screen if operators do ask two such things at once.

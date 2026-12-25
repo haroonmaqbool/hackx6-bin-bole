@@ -69,14 +69,16 @@ export const LINES = {
   wasDanger: 'پہلے انہوں نے بتایا تھا کہ انہیں کسی سے خطرہ ہے، پھر یہ جواب بدل دیا۔',
   noLocation: 'ان کا مقام ابھی معلوم نہیں ہے۔',
   // Who is speaking, which AI, its name: one answer for all of them.
-  ai: 'جی، میں ایک اے آئی ہوں، میرا نام بِن بولے ہے۔ جو شخص بول نہیں سکتا، میں اس کی طرف سے بات کرتا ہوں، اور صرف وہی بتاتا ہوں جو وہ اپنے فون پر خود چنتا ہے۔',
+  ai: 'میں ایک اے آئی ہوں، میرا نام بِن بولے ہے۔ جو شخص بول نہیں سکتا، میں اس کی طرف سے بات کرتا ہوں، اور صرف وہی بتاتا ہوں جو وہ اپنے فون پر خود چنتا ہے۔',
+  // Asked again ("who is this?" then "human or machine?"): the long answer once is enough.
+  aiAgain: 'میں اے آئی ہوں، اور انہی کی طرف سے بات کر رہا ہوں۔',
   wait: 'ایک لمحہ، میں ابھی ان سے پوچھتا ہوں۔',
   noAnswer: 'وہ ابھی اس سوال کا جواب نہیں دے سکے۔ براہ کرم ان کے ساتھ رہیے۔',
   other: 'معذرت، یہ میں تصویروں سے نہیں پوچھ سکتا۔ کوئی ایسا سوال پوچھیے جس کا جواب وہ تصویر چن کر دے سکیں۔',
   thanks: 'آپ کا بہت شکریہ۔ میں لائن پر ہوں۔', // the operator told us something
   onScreen: 'جی، آپ کی بات ان کے فون پر آ گئی ہے۔ وہ دیکھ لیں تو بتاتا ہوں۔', // an instruction for the user
   messageRead: 'انہوں نے آپ کا پیغام دیکھ لیا ہے۔',
-  asked: 'جی، ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
+  asked: 'ابھی ان سے پوچھتا ہوں۔ جواب آتے ہی بتاتا ہوں۔',
   photo: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ جھنڈا مدد کی جگہ دکھا رہا ہے۔',
   photoAuto: 'انہوں نے ایک تصویر بھیجی ہے، وہ آپ کی اسکرین پر ہے۔ کیمرے نے اس میں ایک جگہ پر نشان لگایا ہے۔',
   photoGuess: 'یہ کیمرے کا اندازہ ہے، تصدیق نہیں ہوئی۔',
@@ -131,19 +133,24 @@ export const ANSWERED = (question, replied, before = 0) => `${I_ASKED[before % I
 
 // What the agent says about itself and about the call, when the operator talks to it rather than asks about
 // the emergency. The AI picks one by name and never writes them, so each is true of every call and is ready
-// to play at once. 'summary' is the same choice for "tell me everything": code then says every confirmed fact.
+// to play at once. None opens with "ji": after "they are lying to you" it would sound like a yes. 'summary' is the same choice for "tell me everything": code then says every confirmed fact.
 export const SAY = {
   real: 'جی نہیں، یہ مذاق نہیں ہے۔ ایک شخص نے ابھی اپنے فون سے مدد مانگی ہے۔ براہ کرم ان کی مدد کیجیے۔',
   cannot_speak:
     'وہ بول نہیں سکتے، اسی لیے میں ان کی طرف سے بات کر رہا ہوں۔ آپ جو پوچھیں گے، میں ان کے فون پر دکھا کر ان کا جواب آپ کو بتاؤں گا۔',
-  source:
-    'میں نے خود کچھ نہیں دیکھا۔ میں وہی بتا رہا ہوں جو انہوں نے ابھی اپنے فون پر خود چن کر بتایا ہے۔ جو بات فون کا اندازہ ہو، اسے میں اندازہ ہی کہتا ہوں۔',
-  listening: 'جی، میں سن رہا ہوں۔ آپ پوچھیے۔',
-  holding: 'جی، میں لائن پر ہی ہوں۔',
+  source: 'میں نے خود کچھ نہیں دیکھا۔ میں وہ جواب بتا رہا ہوں جو انہوں نے خود اپنے فون پر چنے ہیں۔',
+  listening: 'میں سن رہا ہوں۔ آپ پوچھیے۔',
+  holding: 'میں لائن پر ہی ہوں۔',
   grateful: 'آپ کا بہت شکریہ۔ براہ کرم جلدی کیجیے۔',
   unknown: 'معذرت، یہ مجھے معلوم نہیں۔',
   cannot_ask: LINES.other,
   unclear: LINES.repeat,
+};
+// The other answers to "are you sure?", picked by code (sourceReply in safety-gate.js). None opens with a yes or a no.
+export const SOURCE = {
+  tapped: 'یہ انہوں نے خود اپنے فون پر چنا ہے۔', // after the fact they ask about
+  again: 'میں کوئی اندازہ نہیں لگا رہا۔ میں ان کے اپنے چنے ہوئے جواب بتا رہا ہوں۔', // asked a second time
+  rest: 'باقی جواب انہوں نے خود اپنے فون پر چنے ہیں۔', // a second time, after what is a guess
 };
 
 // Spoken as their own clip before a new fact, so each fact needs only one recording.
