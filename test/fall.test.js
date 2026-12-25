@@ -45,11 +45,11 @@ test('someone who falls with the phone in a pocket and lies there is a fall', ()
   assert.equal(feel(walking(3000), knock(3.5), bounce(), breathing(4000)).length, 1);
 });
 
-test('it is felt after about three seconds of stillness, and only once however long it lies there', () => {
+test('it is felt after about two seconds of stillness, and only once however long it lies there', () => {
   const [at, ...more] = feel(inHand(1000), air(300), knock(2), lying(20000));
   assert.deepEqual(more, []);
   const landed = 1300 + 50;
-  assert.ok(at >= landed + 2700 && at <= landed + 3000, `felt at ${at - landed} ms after landing`);
+  assert.ok(at >= landed + 1900 && at <= landed + 2200, `felt at ${at - landed} ms after landing`);
 });
 
 test('walking, running and holding the phone are not falls', () => {
@@ -72,7 +72,7 @@ test('a short jolt in the hand is not a drop, so a soft knock after it is not a 
 test('a second knock while it settles starts the wait again', () => {
   const [at] = feel(inHand(500), knock(3), lying(1500), knock(3), lying(5000));
   const second = 500 + 50 + 1500 + 50;
-  assert.ok(at >= second + 2700, `felt ${at - second} ms after the second knock`);
+  assert.ok(at >= second + 1900, `felt ${at - second} ms after the second knock`);
 });
 
 test('the page hears the phone move, and says nothing without readings', () => {

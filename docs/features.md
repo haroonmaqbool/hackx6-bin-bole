@@ -248,7 +248,7 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 **How it works:**
 
-- **The knock, then stillness** (`makeFallDetector` in `public/user/fall.js`): a hard knock (2.5 g), or a softer one (1.3 g) just after the phone was in the air, then 2 seconds of lying still. Walking, running, putting the phone down and catching it again are not falls (`test/fall.test.js`).
+- **The knock, then stillness** (`makeFallDetector` in `public/user/fall.js`): a hard knock (2 g), or a softer one (1.2 g) just after the phone was in the air, then about 2 seconds of lying still. Walking, running, putting the phone down and catching it again are not falls (`test/fall.test.js`).
 - **What happened is asked, not assumed.** The phone's call runs as a medical one, so its news buttons fit someone who fell (breathing, conscious, bleeding), but that kind is never spoken, shown on the desk or offered as a question (`kindUnknown` in `agent/call.js`). The phone asks "what happened?" with the four emergencies; unanswered, it asks again and the silence counts. What they tap is told as news, not as a correction.
 - **Where:** the phone starts looking for GPS the moment it feels the fall, so the call has an unconfirmed place.
 - **iPhone:** a page feels motion only after the person says yes, and it may ask only after a tap. So the first tap anywhere asks, and if they said no, a small "warn me if I fall" button stays on the first screen. Other phones feel falls from the start.

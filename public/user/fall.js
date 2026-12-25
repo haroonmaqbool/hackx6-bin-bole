@@ -4,13 +4,13 @@
 // the numbers to tune on a real phone: drop it on a cushion and on a bed, and walk, run and climb stairs with it.
 
 // In g: 1 is the phone lying still, 0 is the phone falling freely.
-const FREE_FALL_G = 0.4; // below this the phone is in the air
-const FREE_FALL_MS = 80; // that long in the air is a drop of at least 3 cm, not a jolt in the hand
-const KNOCK_G = 2.5; // a hard knock on its own. Walking peaks near 1.5, running near 3, but a runner goes on moving
-const KNOCK_AFTER_DROP_G = 1.3; // after a drop a soft landing counts too: a bed, a cushion, a body
+const FREE_FALL_G = 0.5; // below this the phone is in the air
+const FREE_FALL_MS = 60; // that long in the air is a drop of about 2 cm, not a jolt in the hand
+const KNOCK_G = 2; // a hard knock on its own. Walking peaks near 1.5, running near 3, but a runner goes on moving
+const KNOCK_AFTER_DROP_G = 1.2; // after a drop a soft landing counts too: a bed, a cushion, a body
 const DROP_TO_KNOCK_MS = 500; // the landing comes this soon after the phone leaves the hand
-const KNOCK_SETTLE_MS = 800; // the bounce and the clatter after the knock are not counted
-const LIE_STILL_MS = 2000; // then it must lie still this long
+const KNOCK_SETTLE_MS = 600; // the bounce and the clatter after the knock are not counted
+const LIE_STILL_MS = 1400; // then it must lie still this long
 const LIE_STILL_SPREAD_G = 0.3; // still: lying on the floor, or in the pocket of someone breathing. Picked up is more
 
 // One reading at a time, oldest first: { t: time in ms, g: how hard the phone is pushed, in g }.
