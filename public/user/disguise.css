@@ -1,0 +1,68 @@
+/* The disguise (disguise.js): a plain dark calculator, with nothing of ours on it. Above the black cover.
+   Its own colours and font, written out here: the dark screen's rules for buttons must not show through. */
+#disguise {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 14px;
+  padding: 18px 14px max(18px, env(safe-area-inset-bottom));
+  background: #000;
+  font-family: system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#sum {
+  position: relative;
+  align-self: end;
+  overflow: hidden;
+  padding: 0 10px;
+  color: #d8d8d8;
+  font-size: min(76px, 17vw);
+  font-weight: 300;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+}
+/* The real screen waits for an answer: a dot that could be part of any calculator. */
+#disguise.waiting #sum::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #777;
+}
+#keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+#disguise button {
+  height: min(76px, 11vh);
+  border: 0;
+  border-radius: 38px;
+  background: #2b2b2b;
+  color: #d8d8d8;
+  font:
+    400 30px system-ui,
+    sans-serif;
+}
+#disguise button:active {
+  background: #555;
+}
+#disguise button:is([data-key='÷'], [data-key='×'], [data-key='−'], [data-key='+'], [data-key='=']) {
+  background: #a35f00;
+}
+#disguise button[data-key='C'] {
+  grid-column: span 3;
+  background: #6b6b6b;
+}
+#disguise button[data-key='0'] {
+  grid-column: span 2;
+}

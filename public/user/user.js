@@ -365,6 +365,7 @@ function renderFix() {
   );
 }
 
+const disguise = makeDisguise();
 const sight = makeSight();
 const camera = makeCamera({
   // What the AI sees in the live picture. If it can't answer, the camera works without boxes.
@@ -624,6 +625,7 @@ function render(state) {
 
   renderQuestions();
   renderStillThere();
+  disguise.render(call, inCall());
   stayAwake();
 }
 

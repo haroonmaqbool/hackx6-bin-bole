@@ -427,11 +427,15 @@ Three named steps show how far the call is: calling, talking, help. After approv
 - **Hide** makes the screen black, as if switched off. The call goes on.
 - Quick taps on the black screen do nothing. **Press and hold** brings the app back. Three quick taps show a faint reminder.
 - Nothing lights up a hidden screen: not a question, a lost connection, or the end of the call.
+- **A thumbs-up to the front camera** turns the screen into a calculator, and a thumbs-up brings the call back. The calculator works, so someone who picks up the phone sees nothing odd. The thumb must be held for most of a second, and one long thumbs-up changes the screen once.
+- The call goes on under the calculator. A small grey dot beside the number means the real screen is waiting for an answer.
+- **Press and hold the calculator's number** also brings the call back. That way needs no camera: it works if the camera was refused, the room is dark, or the connection is too slow to fetch the hand model.
+- The hand model runs on the phone. The camera's picture is never sent, kept or shown.
 - The operator is told, by voice and on screen, not to call the phone back.
 
-**Limits:** a web page can't mute the phone's own ringtone or lower its brightness setting. Questions still time out after 20 seconds while the screen is hidden; the operator can ask again.
+**Limits:** a web page can't mute the phone's own ringtone or lower its brightness setting. Questions still time out after 20 seconds while the screen is hidden; the operator can ask again. The phone asks for the camera at the start of a danger call, and its camera light or dot stays on while it watches for the thumb. The hand model is about 18 MB the first time. Only the black screen can be put up by hand; the calculator needs the thumb.
 
-**Change it:** behaviour in `public/user/silent-mode.js`, look in `public/user/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`.
+**Change it:** behaviour in `public/user/silent-mode.js`, look in `public/user/silent-mode.css`, the operator's warning in `openingFacts` in `agent/call.js`. The calculator and the thumb are in `public/user/disguise.js` and `disguise.css`; the numbers to tune are at the top of the file, and `user.html?hand` shows what the camera sees on a real phone.
 
 ## 9. The operator's desk
 

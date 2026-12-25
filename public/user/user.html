@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="/shared/operator-message.css">
 <link rel="stylesheet" href="/user/my-answers.css">
 <link rel="stylesheet" href="/user/silent-mode.css">
+<link rel="stylesheet" href="/user/disguise.css">
 <link rel="stylesheet" href="/user/every-screen.css">
 </head>
 <body class="phone">
@@ -108,6 +109,8 @@
 <!-- Silent mode: hide the app behind a black screen; press and hold to come back -->
 <button id="hide"><i data-icon="moon"></i><span lang="ur">چھپائیں</span></button>
 <div id="cover" hidden><div id="coverHint"><i data-icon="tap"></i><span lang="ur">دبائے رکھیں</span></div></div>
+<!-- The disguise: a calculator that works. A thumbs-up to the camera, or holding the number, brings the call back -->
+<div id="disguise" hidden><output id="sum">0</output><div id="keys"></div></div>
 
 <div id="offline" role="alert"><span class="struck"><i data-icon="wifi"></i></span><span lang="ur" id="offlineText">رابطہ نہیں ہے</span></div>
 
@@ -125,6 +128,7 @@
 <script src="/user/my-answers.js"></script>
 <script src="/shared/rescuer.js"></script>
 <script src="/user/sight.js"></script>
+<script src="/user/disguise.js"></script>
 <script src="/user/steady.js"></script>
 <script src="/user/camera.js"></script>
 <script src="/user/family-message.js"></script>
