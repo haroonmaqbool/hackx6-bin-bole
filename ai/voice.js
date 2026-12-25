@@ -92,8 +92,9 @@ function uplift(text) {
 
 // --- ElevenLabs: the same voices Retell uses, without paying Retell by the minute.
 // Urdu needs eleven_v3 or eleven_v4: about half a credit a character, and about 2 seconds for a short line.
-// v4, because it acts: measured on the team's voice, an urgent line is spoken at 206 Hz and a calm one at 155,
-// while v3 said both alike.
+// Two models, measured on the team's voice. v4 acts: an urgent line is spoken at 206 Hz and a calm one at 155. But it
+// blurs some words in every take: طبی was heard as تبھی, and مقام (place) as مکان (house). v3 says them clearly
+// and acts little. So v4 speaks only the lines with a feeling (moodOf), and v3 every other fact.
 // That is too slow to wait for in a call, so a reply is built from recordings (pieces, below).
 const ELEVENLABS_VOICE = env.ELEVENLABS_VOICE_ID || 'nPczCjzI2devNBz1zQrb'; // Brian, built in. Library voices need a paid plan
 
@@ -113,25 +114,31 @@ async function inTurn(ask, soon) {
   }
 }
 
-const ELEVENLABS_MODEL = env.ELEVENLABS_MODEL || 'eleven_v4';
-// How a sentence is acted: v3 and v4 read a word in brackets as a direction and do not say it.
+const PLAIN_MODEL = env.ELEVENLABS_MODEL || 'eleven_v3';
+const ACTING_MODEL = 'eleven_v4';
+// How a line is acted: v4 reads words in brackets as a direction and does not say them.
 const DIRECTION = {
   urgent: '[urgent]',
   worried: '[worried]',
-  serious: '[concerned]',
   warm: '[gentle, caring]',
   relieved: '[relieved]',
 };
-const directed = (words, moodOf) => [DIRECTION[moodOf(words)], words].filter(Boolean).join(' ');
-const takeOf = (words) => `${ELEVENLABS_VOICE} ${ELEVENLABS_MODEL} ${words}`; // the same words acted differently are another clip
+// What is asked of the service for these words, and the key its recording is kept under.
+function takeOf(words, moodOf) {
+  const direction = DIRECTION[moodOf(words)];
+  if (!direction) return { key: ELEVENLABS_VOICE + words, text: words, model_id: PLAIN_MODEL };
+  const text = `${direction} ${words}`;
+  const key = `${ELEVENLABS_VOICE} ${ACTING_MODEL} ${text}`;
+  return { key, text, model_id: ACTING_MODEL, voice_settings: { stability: 0.5 } };
+}
 
-const askElevenlabs = (text, soon = true) => inTurn(() => requestElevenlabs(text), soon);
-const requestElevenlabs = async (text) =>
+const askElevenlabs = (take, soon = true) => inTurn(() => requestElevenlabs(take), soon);
+const requestElevenlabs = async ({ key, ...body }) =>
   audioOf(
     await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, model_id: ELEVENLABS_MODEL, voice_settings: { stability: 0.5 } }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }),
     'elevenlabs',
@@ -185,8 +192,8 @@ export function pieces(text, known) {
 export async function record(lines, moodOf = () => null) {
   let ready = 0;
   for (const line of lines) {
-    const words = directed(line, moodOf);
-    await audio(takeOf(words), () => askElevenlabs(words, false)).then(
+    const take = takeOf(line, moodOf);
+    await audio(take.key, () => askElevenlabs(take, false)).then(
       () => ready++,
       (e) => console.error('elevenlabs:', problem(e)),
     );
@@ -196,13 +203,13 @@ export async function record(lines, moodOf = () => null) {
 
 function elevenlabs(text, moodOf) {
   // Each run of sentences with a feeling of its own is a piece, and so is each run already recorded.
-  const known = (words) => moodOf(words) || recorded(takeOf(words));
-  const parts = pieces(text, known).map((words) => directed(words, moodOf));
-  const say = (words) => audio(takeOf(words), () => askElevenlabs(words));
-  return clip(takeOf(parts.join(' ')), async () =>
+  const known = (words) => moodOf(words) || recorded(takeOf(words, moodOf).key);
+  const takes = pieces(text, known).map((words) => takeOf(words, moodOf));
+  return clip(takes.map(({ key }) => key).join(' '), async () => {
+    if (takes.length < 2) return askElevenlabs(takes[0]);
     // New pieces are made at the same moment. MP3 files joined end to end play as one.
-    parts.length < 2 ? askElevenlabs(parts[0]) : Buffer.concat(await Promise.all(parts.map(say))),
-  );
+    return Buffer.concat(await Promise.all(takes.map((take) => audio(take.key, () => askElevenlabs(take)))));
+  });
 }
 
 // --- Azure: any sentence in about a second, free up to 500,000 characters a month.
@@ -216,7 +223,6 @@ const PROSODY = {
   urgent: 'rate="+10%" pitch="+7%" volume="+15%"',
   worried: 'rate="+4%" pitch="+4%"',
   warm: 'rate="-3%" pitch="+2%"',
-  serious: 'rate="-3%" pitch="-4%"',
   relieved: 'rate="-2%" pitch="+4%"',
 };
 // A set line may be more than one sentence, so the longest run with a feeling of its own is taken first.

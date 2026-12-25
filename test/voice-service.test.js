@@ -53,14 +53,15 @@ test('each sentence is acted with its own feeling, and the direction is never pa
   assert.equal(said(await tts(LINES.thanks, 'elevenlabs', moodOf)), `<[gentle, caring] ${LINES.thanks}>`);
 });
 
-test('facts joined in the opening are told with the gravest feeling among them', () => {
-  const plain = (line) => line.replace('۔', '');
-  assert.equal(
-    moodOf(`${plain(FACT.emergency_type.medical)}، ${plain(FACT.patient.other)} اور ${FACT.breathing.no}`),
-    'urgent',
-  );
-  assert.equal(moodOf(`${plain(FACT.emergency_type.fire)} اور ${FACT.floor[2]}`), 'serious');
-  assert.equal(moodOf(`${FACT.emergency_type.fire} ${FACT.floor[2]}`), null); // two sentences: each has its own
-  assert.equal(moodOf(FACT.safe_place.yes), 'relieved');
-  assert.equal(moodOf(FACT.floor[2]), null);
+test('a fact is said by the clear voice; only a line with a feeling is acted', async () => {
+  const models = [];
+  globalThis.fetch = async (url, { body }) => {
+    models.push(JSON.parse(body).model_id);
+    return new Response('clip');
+  };
+  await tts(FACT.emergency_type.medical, 'elevenlabs', moodOf);
+  await tts(LINES.location, 'elevenlabs', moodOf);
+  await tts(FACT.weapon.knife, 'elevenlabs', moodOf);
+  await tts(FACT.breathing.yes, 'elevenlabs', moodOf);
+  assert.deepEqual(models, ['eleven_v3', 'eleven_v3', 'eleven_v3', 'eleven_v4']);
 });
