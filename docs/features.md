@@ -427,6 +427,16 @@ Three named steps show how far the call is: calling, talking, help. After approv
 
 **Change it:** `sendHelp` and `screenLine` in `agent/call.js`.
 
+## 11b. Staying with them until help is there
+
+**What happens:** after help is approved nobody asks the person anything, so someone who went still with the page open would never be noticed. Now, after 30 seconds without a touch, the phone shows a full-screen "are you with us?" with a kind picture (three take turns) and one big "I am here" button. Any touch on the phone answers it. If two in a row go unanswered, the operator hears one urgent fixed sentence: they are not answering even when asked, and not touching the phone. It is said once per silence, and when they touch the phone again the operator hears that too. The phone's screen is kept awake meanwhile.
+
+**Why:** the person cannot call out, so silence is the only sign something may be wrong. The AI only reports what the phone measured and never says the person has collapsed: that is for the operator to judge.
+
+**Limits:** not asked in a danger call, for a fire the person should be leaving (unless they tapped "trapped"), while a question with its own timer is on the phone, while the camera is open, while an answer is being changed, or when the page is hidden or the phone is lost. "I am here" taps are not told to the operator. The first ask comes after 30 seconds; set `STAY_MS` (milliseconds) to show it sooner in a demo.
+
+**Change it:** `stayOn`, `stayScreen` and `COMPANY` in `agent/call.js`; `LINES.stillQuiet` in `agent/facts.js`; `armStay` in `server.js`; `#checkIn` in `public/user/`.
+
 ## 12. When something fails
 
 | If this fails                | Then                                                                                                                    |
