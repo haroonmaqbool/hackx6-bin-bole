@@ -75,7 +75,15 @@ const MOODS = new Map([
     SAY.real,
   ].map((line) => [line, 'worried']),
   // All that the agent says about itself and the call, and what the person did with a message.
-  ...[...Object.values(SAY), ...Object.values(SOURCE), LINES.ai, LINES.wait, LINES.messageRead, ...WAYS.flat()]
+  ...[
+    ...Object.values(SAY),
+    ...Object.values(SOURCE),
+    LINES.ai,
+    LINES.aiAgain,
+    LINES.wait,
+    LINES.messageRead,
+    ...WAYS.flat(),
+  ]
     .filter((line) => line !== SAY.real)
     .map((line) => [line, 'warm']),
   [LINES.other, 'gentle'], // the acting voice said چن کر (choosing) like سن کر (hearing)

@@ -211,14 +211,6 @@ export function composeReply(state, plan, event = {}) {
   let fixed = quiet ? null : (SAY[plan.say] ?? null);
 
   const again = recalled(state, plan.recall); // already answered on the phone: told again, never asked again
-  // What the operator asked about (or the user tapped) is said even if the AI left it out.
-  const wanted = new Set([event.slot ?? plan.slot, ...(plan.facts ?? [])].map((slot) => answeredBy(state.facts, slot)));
-  const facts = event.intro
-    ? openingFacts(state)
-    : summary
-      ? openingFacts(state).slice(0, -1) // everything confirmed, without asking for help again
-      : [...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)), ...again];
-
   // Everything asked in one breath goes to the phone, so no part of the operator's question is dropped.
   // "Tell me everything again" asks nothing. And when a remembered answer is the reply, the kind the AI sorted
   // the question into is not asked as well ("how many robbers?" is not "how many people?").
@@ -231,21 +223,41 @@ export function composeReply(state, plan, event = {}) {
           )
           .slice(0, MOST_ASKS);
   const ask = asks[0] ?? null;
+
+  // What the operator asked about (or the user tapped) is said even if the AI left it out. Beside it the AI often
+  // lists every fact it knows ("heart attack, right?" -> the whole story): those the operator already heard are
+  // said again only when their words name them (plan.mentioned, from the server).
+  const saidBefore = (state.log ?? []).filter((line) => line.who === 'ai').map((line) => line.text);
+  const told = new Set(saidBefore.flatMap((text) => factsIn(state, text)));
+  // "Are you sure?" doubts what they just heard, so that is said again. Three facts or more are the whole story.
+  const sure = fixed === SAY.source;
+  const doubted = sure && plan.facts?.length < 3;
+  const extra = (plan.facts ?? []).filter(
+    (slot) => doubted || !told.has(answeredBy(state.facts, slot)) || plan.mentioned?.includes(slot),
+  );
+  const wanted = new Set([event.slot ?? plan.slot, ...extra].map((slot) => answeredBy(state.facts, slot)));
+  const facts = event.intro
+    ? openingFacts(state)
+    : summary
+      ? openingFacts(state).slice(0, -1) // everything confirmed, without asking for help again
+      : [...[...wanted].filter((slot) => known(state, slot)).map((slot) => sentence(state, slot)), ...again];
+
   // "Are you sure it is the fifth floor?": the fact, then who chose it, so a wrong floor is never agreed with.
   // What is only being asked now was chosen by nobody. The location says itself whether they confirmed it.
-  const sure = fixed === SAY.source;
   const tapped = facts.length > 0 && !wanted.has('location');
   if (sure) fixed = !tapped && (facts.length || ask) ? null : sourceReply(state, tapped);
 
   const isAi = clean(talk).includes('AI');
   if (event.intro && !isAi) talk = LINES.intro;
   // These two answers are always the same, so they are the recorded lines, not the AI's wording of them.
-  if (!event.intro && plan.slot === 'are_you_ai') talk = LINES.ai;
+  // Asked again who it is: the short one.
+  const whoWeAre = saidBefore.some((text) => text.includes(LINES.ai)) ? LINES.aiAgain : LINES.ai;
+  if (!event.intro && plan.slot === 'are_you_ai') talk = whoWeAre;
   if (!event.intro && plan.slot === 'statement') talk = LINES.thanks;
   // A fact is the whole answer, and asking has its set line: both are recorded, so the operator does not
   // wait for the voice to learn the AI's own words around them.
   if (fixed) talk = fixed;
-  if (facts.length && !event.intro && talk !== LINES.ai && talk !== fixed) talk = '';
+  if (facts.length && !event.intro && talk !== whoWeAre && talk !== fixed) talk = '';
   // "Their name and age?": the part that cannot be asked is said, and the part that can is asked.
   // A phone that is disconnected shows nothing, so it is not said that they are being asked.
   const asking = state.contact === 'lost' ? LINES.offline : askingLine(...asks);

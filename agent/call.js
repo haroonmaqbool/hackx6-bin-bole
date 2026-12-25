@@ -491,7 +491,10 @@ export function messageLine({ message, contact }) {
 
 // The operator asked about `slot`: answer from confirmed facts, or ask the user.
 export function answer(state, slot) {
-  if (slot === 'are_you_ai') return { say: [LINES.ai] };
+  if (slot === 'are_you_ai') {
+    const toldBefore = state.log.some(({ who, text }) => who === 'ai' && text.includes(LINES.ai));
+    return { say: [toldBefore ? LINES.aiAgain : LINES.ai] };
+  }
   if (slot === 'statement') return { say: [LINES.thanks] };
   if (slot === 'instruction' || slot === 'custom') return { say: [messageLine(state)] };
   if (slot === 'location') return { say: [locationLine(state)] };

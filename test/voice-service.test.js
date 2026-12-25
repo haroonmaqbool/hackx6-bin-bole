@@ -79,7 +79,14 @@ test('every kind of line has its feeling: heavy news is grave, a question gentle
   assert.equal(moodOf(asking), 'gentle', asking);
   // With an answer before it, the two are said apart, each with its own feeling.
   assert.equal(moodOf(`${asking} ${FACT.trapped.yes}`), null);
-  for (const line of [...Object.values(SAY), ...Object.values(SOURCE), LINES.ai, LINES.wait, LINES.messageRead])
+  for (const line of [
+    ...Object.values(SAY),
+    ...Object.values(SOURCE),
+    LINES.ai,
+    LINES.aiAgain,
+    LINES.wait,
+    LINES.messageRead,
+  ])
     assert.ok(moodOf(line), line);
   // A number must only be clear, and a guess must not sound like news.
   for (const line of [...Object.values(FACT.floor), ...Object.values(FACT.people_count), LINES.photoGuess, LINES.alarm])

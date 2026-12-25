@@ -52,6 +52,10 @@ const onlyAbout = (slot, said) =>
     (word) => ANY_QUESTION.includes(word) || ALSO[slot].includes(word) || WORDS[slot].test(word),
   );
 
+// Do these words name that fact? "hosh mein hain aur saans le rahe hain?" names conscious and breathing.
+// ponytail: the Urdu word lists above only; an English "awake and breathing?" asked again hears only what the AI sorted it into.
+export const mentions = (slot, text) => !!WORDS[slot]?.test(text.toLowerCase());
+
 // For when the AI is not there: is this a question, or something to tell the person?
 export const looksAsked = (text) =>
   /\?|؟|\b(kya|kaun|kon|kitn|kahan|kidhar|kis|kaisa)\b|کیا|کون|کتن|کہاں|کدھر|کس/.test(text.toLowerCase());
@@ -97,7 +101,26 @@ const CHAT = [
     'are_you_ai',
     null,
     // Not a bare "kaun hai?": in a danger call that asks about the attacker.
-    /^(?!(kaun|kon|کون)( (hai|hain|ہے|ہیں))?$)(aap|ap|tum|ye|yeh|آپ|تم|یہ)? ?(kaun|kon|kaunsa|konsa|kaun sa|kon sa|کون|کونسا|کون سا) ?(ai|اے آئی)? ?(ho|hain|hai|bol raha hai|bol rahe hain|ہو|ہیں|ہے|بول رہا ہے|بول رہے ہیں)?$/,
+    /^((hello|helo|ہیلو|ji|jee|جی) )?(?!(kaun|kon|کون)( (hai|hain|ہے|ہیں))?$)(aap|ap|tum|ye|yeh|آپ|تم|یہ)? ?(kaun|kon|kaunsa|konsa|kaun sa|kon sa|کون|کونسا|کون سا) ?(ai|اے آئی)? ?(ho|hain|hai|bol raha hai|bol rahe hain|ہو|ہیں|ہے|بول رہا ہے|بول رہے ہیں)?$/,
+  ],
+  [
+    'are_you_ai',
+    null,
+    // "Are you a human or a machine?"
+    /^((hello|helo|ہیلو|ji|jee|جی) )?((kya |کیا )?(aap|ap|tum|آپ|تم) (insaan|insan|robot|machine|انسان|روبوٹ|مشین) (ho|hain|ہو|ہیں)( (ya|یا) (insaan|insan|robot|machine|computer|انسان|روبوٹ|مشین|کمپیوٹر))?( (ho|hain|ہو|ہیں))?|(are you|is this) (a )?(human|person|robot|machine|bot|recording|computer)( or (a )?(human|person|robot|machine|bot|computer))?)$/,
+  ],
+  [
+    'statement',
+    'cannot_speak',
+    // "Can you speak?" to the caller: they cannot. Only "you": whether the patient can talk is for the phone.
+    /^((hello|helo|ہیلو|ji|jee|جی) )?((kya |کیا )?(aap|ap|tum|آپ|تم) (khud |خود )?(bol|baat kar|بول|بات کر) (sakte|sakti|sakta|سکتے|سکتی|سکتا) (hain|ho|hai|ہیں|ہو|ہے)( kya| کیا)?|can you (speak|talk)|why (cant|can't|can not) you (speak|talk))$/,
+  ],
+  [
+    'statement',
+    'summary',
+    // The operator's opening ("1122, what is your emergency?") and "tell me everything again": all that is
+    // known, at once. A bare "kya hua?" stays with quickSlot (emergency_type).
+    /^(?!(kya hua|kya masla|کیا ہوا|کیا مسئلہ)( hai| ہے)?$)((((assalam o alaikum|assalam u alaikum|assalamualaikum|assalam alaikum|asalam o alaikum|salam|السلام علیکم|hello|helo|ہیلو|ji|jee|جی) )*((rescue |ریسکیو )?(1122|one one two two|ون ون ٹو ٹو|15|پندرہ|police|پولیس|rescue|ریسکیو)( (rescue|ریسکیو|police|پولیس|emergency|ایمرجنسی))? )?(ji |jee |جی )?((bataiye|bataen|bataein|batayein|batain|batao|بتائیں|بتائیے|بتاؤ) )?((aap ki |ap ki |آپ کی )?(kya emergency hai|emergency kya hai|kya masla hai|masla kya hai|kya hua( hai)?|کیا ایمرجنسی ہے|ایمرجنسی کیا ہے|کیا مسئلہ ہے|مسئلہ کیا ہے|کیا ہوا( ہے)?)|what is (your|the) emergency|what's your emergency|whats your emergency|what happened))|((ji |jee |جی )?(dobara|dubara|phir se|دوبارہ|پھر سے) (poora |pura |sab |پورا |سب )?(bataiye|bataen|batayein|batain|batao|بتائیں|بتائیے|بتاؤ)( (kya hua( hai)?|کیا ہوا( ہے)?))?|(please )?tell me (everything )?again))$/,
   ],
   [
     'statement',
@@ -114,7 +137,7 @@ const CHAT = [
   [
     'statement',
     'listening',
-    /^((hello|helo|ہیلو) )?(can you hear me|(kya |کیا )?((aap|ap|tum|آپ|تم)( ko| کو)? )?((mujhe|meri awaaz|meri baat|مجھے|میری آواز|میری بات) (sun (rahe|sakte|pa rahe) (hain|ho)|سن (رہے|سکتے|پا رہے) (ہیں|ہو))|(meri awaaz|میری آواز) (aa rahi hai|آ رہی ہے)))$/,
+    /^((hello|helo|ہیلو) )?(can you hear me|(kya |کیا )?((aap|ap|tum|آپ|تم)( ko| کو)? )?((mujhe|meri awaaz|meri baat|مجھے|میری آواز|میری بات) (sun (rahe|sakte|pa rahe) (hain|ho)|سن (رہے|سکتے|پا رہے) (ہیں|ہو))|(meri |میری )?(awaaz|awaz|آواز) (aa rahi hai|آ رہی ہے)))$/,
   ],
   [
     'statement',
