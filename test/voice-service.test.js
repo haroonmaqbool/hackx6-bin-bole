@@ -13,7 +13,7 @@ Object.assign(process.env, {
   AZURE_SPEECH_REGION: 'test',
 });
 const { CLIPS, record, tts } = await import('../ai/voice.js');
-const { FACT, LINES, URGENT, moodOf } = await import('../agent/index.js');
+const { FACT, LINES, URGENT, moodOf, natural, setLines, urgentNews } = await import('../agent/index.js');
 const real = globalThis.fetch;
 after(async () => {
   globalThis.fetch = real;
@@ -47,7 +47,7 @@ test('each sentence is acted with its own feeling, and the direction is never pa
   globalThis.fetch = async (url, { body }) => new Response(`<${JSON.parse(body).text}>`);
   const urgent = `${URGENT} ${FACT.breathing.no}`;
   const audio = said(await tts(`${urgent} ${FACT.floor[2]}`, 'elevenlabs', moodOf));
-  assert.equal(audio, `<[urgent] ${URGENT}><[urgent] ${FACT.breathing.no}><${FACT.floor[2]}>`);
+  assert.equal(audio, `<[urgent] ${URGENT}><[serious, firm] ${FACT.breathing.no}><${FACT.floor[2]}>`);
   await record([LINES.thanks], moodOf); // recorded ahead: the same take is played, not made again
   globalThis.fetch = async () => new Response('down', { status: 500 });
   assert.equal(said(await tts(LINES.thanks, 'elevenlabs', moodOf)), `<[gentle, caring] ${LINES.thanks}>`);
@@ -64,4 +64,19 @@ test('a fact is said by the clear voice; only a line with a feeling is acted', a
   await tts(FACT.weapon.knife, 'elevenlabs', moodOf);
   await tts(FACT.breathing.yes, 'elevenlabs', moodOf);
   assert.deepEqual(models, ['eleven_v3', 'eleven_v3', 'eleven_v3', 'eleven_v4']);
+});
+
+test('urgent news goes high, low, highest; a fact without "listen now" stays urgent; all of it is recorded ahead', async () => {
+  globalThis.fetch = async (url, { body }) => new Response(`<${JSON.parse(body).text}>`);
+  const fact = FACT.conscious.no;
+  const news = natural({ log: [], facts: { conscious: 'no' }, status: 'active' }, `${URGENT} ${fact}`);
+  const plea = news.slice(`${URGENT} ${fact} `.length);
+  assert.ok(plea);
+  await record(setLines(), moodOf, urgentNews());
+  globalThis.fetch = async () => new Response('down', { status: 500 }); // nothing is left to wait for
+  assert.equal(
+    said(await tts(news, 'elevenlabs', moodOf)),
+    `<[urgent] ${URGENT}><[serious, firm] ${fact}><[pleading, voice rising] ${plea}>`,
+  );
+  assert.equal(said(await tts(fact, 'elevenlabs', moodOf)), `<[urgent] ${fact}>`);
 });

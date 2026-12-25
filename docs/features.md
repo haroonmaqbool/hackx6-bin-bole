@@ -164,8 +164,8 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 - The answers are set lines (`SAY` in `agent/facts.js`). The AI only picks one by name (`say` in its plan), so each is true of every call and can't carry an invented fact. `summary` makes code say every confirmed fact.
 - The commonest ones (a greeting, "who is this?", "hold on", thanks) are recognised by their words and answered without asking the AI (`quickSay` in `ai/quick.js`).
-- The voice rises and falls: urgent, worried, gentle or relieved (`moodOf` in `agent/manner.js`). ElevenLabs gets the feeling as a direction it does not read aloud (`DIRECTION` in `ai/voice.js`), Azure as pace and pitch. Every other fact is said by a plainer, clearer model: the one that acts blurs words such as "medical" and "location" in Urdu. Only the tone changes, never the words, and it never says how the person feels.
-- Every set line is short, so the operator is not kept waiting for the end of a sentence. The operator's browser plays the voice a little faster than recorded (`PACE` in `public/operator/operator-audio.js`).
+- The voice rises and falls: urgent, firm, pleading, worried, gentle or relieved (`moodOf` in `agent/manner.js`). Urgent news is never on one height: "listen now" is high, the fact after it is low and firm, and the plea is highest. ElevenLabs gets the feeling as a direction it does not read aloud (`DIRECTION` in `ai/voice.js`), Azure as pitch, loudness and pace. Every other fact is said by a plainer, clearer model: the one that acts blurs words such as "medical" and "location" in Urdu. Only the tone changes, never the words, and it never says how the person feels.
+- Every set line is short, so the operator is not kept waiting for the end of a sentence. The voice service ignores a speed setting for Urdu, so the operator's browser sets the pace (`paceOf` in `public/operator/operator-audio.js`): urgent news 12% faster, ordinary news as recorded, and a little faster when much is waiting.
 
 **Change it:** the wording is `SAY` and `LINES` in `agent/facts.js`; when each is used is the `say` list in `ROLE` (`ai/prompts.js`).
 

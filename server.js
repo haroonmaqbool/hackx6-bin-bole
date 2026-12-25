@@ -1342,7 +1342,7 @@ server.listen(PORT, async () => {
     `Demo:     http://localhost:${PORT}/ (${pin.required ? 'PIN on' : 'no PIN: anyone with the link can call'})`,
   );
   console.log(`agent: ${mode}, voice: ${voice}`);
-  if (voice === 'elevenlabs') record(agent.setLines(), agent.moodOf);
+  if (voice === 'elevenlabs') record(agent.setLines(), agent.moodOf, agent.urgentNews());
   if (auth.required) auth.operators().catch((e) => console.error(e.message)); // who may still sign in
   if (!retellReady()) return;
   try {

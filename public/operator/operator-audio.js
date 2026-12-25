@@ -5,8 +5,13 @@
 // operator hears each one to its end, in the order it was tapped. A sound in the room only pauses the voice: the operator must not miss a fact
 // because a door slammed.
 // How fast the voice speaks. The voice service ignores a speed setting for Urdu, so the browser sets the pace;
-// the pitch stays the same. 1 is the voice as recorded.
-const PACE = 1; // as recorded: faster sounded rushed
+// the pitch stays the same. 1 is the voice as recorded: everything faster sounded rushed. So only what cannot wait
+// is faster, and it stands out by it. When much is waiting, the ordinary news also hurries a little.
+const URGENT_PACE = 1.12;
+const CATCH_UP_PACE = 1.06;
+const MANY_WAITING = 3;
+const paceOf = ({ urgent, first }, waiting) =>
+  urgent ? URGENT_PACE : !first && waiting >= MANY_WAITING ? CATCH_UP_PACE : 1;
 // Who is calling, what can kill, what the operator asked, what kind it is (a robbery, a fall), then everything else.
 // Last, "please send help, ask me anything": it gives the operator the turn, so nothing should still be waiting.
 const tellsKind = ({ facts = {} }) => Object.keys(facts).some((slot) => slot.endsWith('_kind'));
@@ -89,7 +94,7 @@ const speaker = {
     };
     if (audio) {
       clip = this.playing = new Audio(audio);
-      clip.playbackRate = PACE;
+      clip.playbackRate = paceOf(this.line, this.queue.length);
       clip.onended = clip.onerror = done;
       clip.play().catch(done);
     } else {

@@ -118,14 +118,16 @@ const PLAIN_MODEL = env.ELEVENLABS_MODEL || 'eleven_v3';
 const ACTING_MODEL = 'eleven_v4';
 // How a line is acted: v4 reads words in brackets as a direction and does not say them.
 const DIRECTION = {
-  urgent: '[urgent]',
+  urgent: '[urgent]', // about 210 Hz
+  firm: '[serious, firm]', // 130
+  pleading: '[pleading, voice rising]', // 232
   worried: '[worried]',
   warm: '[gentle, caring]',
   relieved: '[relieved]',
 };
-// What is asked of the service for these words, and the key its recording is kept under.
-function takeOf(words, moodOf) {
-  const direction = DIRECTION[moodOf(words)];
+// What is asked of the service for these words, and the key its recording is kept under. reply: all that is said with them.
+function takeOf(words, moodOf, reply) {
+  const direction = DIRECTION[moodOf(words, reply)];
   if (!direction) return { key: ELEVENLABS_VOICE + words, text: words, model_id: PLAIN_MODEL };
   const text = `${direction} ${words}`;
   const key = `${ELEVENLABS_VOICE} ${ACTING_MODEL} ${text}`;
@@ -189,22 +191,27 @@ export function pieces(text, known) {
 
 // The set lines are recorded whole before the first call, so each keeps its flow. One at a time, so a
 // call in progress is not held up. Recordings are kept: this costs credits once and is instant after that.
-export async function record(lines, moodOf = () => null) {
+// replies: sentences that sound different when they are said together, such as urgent news.
+export async function record(lines, moodOf = () => null, replies = []) {
   let ready = 0;
-  for (const line of lines) {
-    const take = takeOf(line, moodOf);
+  const takes = [
+    ...lines.map((line) => takeOf(line, moodOf)),
+    ...replies.flatMap((reply) => pieces(reply, moodOf).map((words) => takeOf(words, moodOf, reply))),
+  ];
+  const each = [...new Map(takes.map((take) => [take.key, take])).values()];
+  for (const take of each) {
     await audio(take.key, () => askElevenlabs(take, false)).then(
       () => ready++,
       (e) => console.error('elevenlabs:', problem(e)),
     );
   }
-  console.log(`voice: ${ready} of ${lines.length} set lines recorded`);
+  console.log(`voice: ${ready} of ${each.length} set lines recorded`);
 }
 
 function elevenlabs(text, moodOf) {
   // Each run of sentences with a feeling of its own is a piece, and so is each run already recorded.
-  const known = (words) => moodOf(words) || recorded(takeOf(words, moodOf).key);
-  const takes = pieces(text, known).map((words) => takeOf(words, moodOf));
+  const known = (words) => moodOf(words, text) || recorded(takeOf(words, moodOf, text).key);
+  const takes = pieces(text, known).map((words) => takeOf(words, moodOf, text));
   return clip(takes.map(({ key }) => key).join(' '), async () => {
     if (takes.length < 2) return askElevenlabs(takes[0]);
     // New pieces are made at the same moment. MP3 files joined end to end play as one.
@@ -220,7 +227,10 @@ const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 // Azure's Urdu voice has no acted styles, so the feeling is in the pace, pitch and loudness of each sentence.
 // All in one request, so the reply is still one even clip.
 const PROSODY = {
-  urgent: 'rate="+10%" pitch="+7%" volume="+15%"',
+  // No rate here: the operator's page plays urgent news faster, whatever the voice (paceOf).
+  urgent: 'pitch="+7%" volume="+15%"',
+  firm: 'pitch="-6%" volume="+10%"',
+  pleading: 'pitch="+12%" volume="+15%"',
   worried: 'rate="+4%" pitch="+4%"',
   warm: 'rate="-3%" pitch="+2%"',
   relieved: 'rate="-2%" pitch="+4%"',
@@ -229,7 +239,7 @@ const PROSODY = {
 const acted = (text, moodOf) =>
   pieces(text, moodOf)
     .map((words) => {
-      const style = PROSODY[moodOf(words)];
+      const style = PROSODY[moodOf(words, text)];
       return style ? `<prosody ${style}>${xml(words)}</prosody>` : xml(words);
     })
     .join(' ');

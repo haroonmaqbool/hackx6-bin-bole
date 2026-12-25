@@ -134,6 +134,22 @@ function desk() {
 }
 const line = (audio, extra) => ({ text: audio, audio, ...extra });
 
+test('urgent news is spoken faster, and ordinary news hurries only when much is waiting', () => {
+  const { speaker } = desk();
+  const pace = () => speaker.playing.playbackRate;
+  speaker.say(line('fact'));
+  assert.equal(pace(), 1);
+  speaker.say(line('danger', { urgent: true }));
+  const urgent = pace();
+  assert.ok(urgent > 1.05 && urgent < 1.2); // faster than that blurs
+  for (const name of ['b', 'c', 'd', 'e']) speaker.say(line(name));
+  assert.equal(pace(), urgent);
+  speaker.playing.onended();
+  assert.ok(pace() > 1 && pace() < urgent);
+  for (let i = 0; i < 4; i++) speaker.playing.onended();
+  assert.equal(pace(), 1);
+});
+
 test('a noise only pauses the voice; real words end that line and the next is still heard', () => {
   const { speaker, played } = desk();
   speaker.say(line('a'));

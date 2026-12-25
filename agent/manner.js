@@ -51,12 +51,22 @@ const URGENT_FACTS = Object.entries(FACT).flatMap(([slot, values]) =>
 const GOOD = [FACT.breathing.yes, FACT.conscious.yes, FACT.safe_place.yes, FACT.attacker_near.no];
 const MOODS = new Map([
   ...[...GOOD, LINES.touching, LINES.phoneBack].map((line) => [line, 'relieved']),
-  ...[URGENT, ...URGENT_FACTS, ...Object.values(PLEAS).flatMap(Object.values)].map((line) => [line, 'urgent']),
+  ...[URGENT, ...URGENT_FACTS].map((line) => [line, 'urgent']),
+  ...Object.values(PLEAS)
+    .flatMap(Object.values)
+    .map((line) => [line, 'pleading']),
   ...[LINES.intro, LINES.plea, LINES.quiet, LINES.phoneLost, LINES.doNotCall, SAY.real].map((line) => [
     line,
     'worried',
   ]),
   ...[...WAYS.flat(), SAY.grateful, SAY.cannot_speak, SAY.holding, LINES.repeat].map((line) => [line, 'warm']),
 ]);
+// Urgent news is never on one height: "listen now" is high, the fact after it low and firm, the plea highest.
+// A fact said without "listen now" before it keeps the urgent tone, or it would sound like small news.
+export const urgentNews = () => URGENT_FACTS.map((fact) => `${URGENT} ${fact}`);
 // The feeling of one of the lines above, or null for a plain one. Most facts are plain: they must be clear first.
-export const moodOf = (line) => MOODS.get(line) ?? null;
+// reply: everything that is said with it.
+export function moodOf(line, reply = line) {
+  if (reply !== line && reply.startsWith(URGENT) && URGENT_FACTS.includes(line)) return 'firm';
+  return MOODS.get(line) ?? null;
+}
