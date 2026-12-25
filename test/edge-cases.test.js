@@ -156,6 +156,8 @@ describe('at the same moment', together, () => {
       const page = await open(address);
       await desk('/accept');
       const lines = () => page.events.filter(({ name }) => name === 'say').map(({ data }) => data);
+      for (let i = 0; i < 100 && lines().length < 3; i++) await sleep(10); // the greeting, what happened, the place
+      assert.equal(lines().length, 3);
       const { id, facts, first } = lines()[1];
       assert.deepEqual(facts, { emergency_type: 'accident', conscious: 'no', accident_kind: 'road' });
       assert.ok(first && lines()[0].first && !lines()[2].first);
@@ -278,7 +280,9 @@ describe('a wrong tap', together, () => {
         return page.events.findLast(({ name, data }) => name === 'say' && data.facts?.people_count === value).data.id;
       };
       const logged = async (value) =>
-        (await state()).log.findLast(({ text }) => text === agent.FACT.people_count[value]);
+        (await state()).log.findLast(({ text }) =>
+          ['', ...agent.NEWS].some((opener) => text === `${opener} ${agent.FACT.people_count[value]}`.trim()),
+        );
       const first = await line('2');
       const second = await line('3');
       await desk('/outdated', { id: first });
