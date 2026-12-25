@@ -750,6 +750,11 @@ async function start() {
     $('signs').append(sign);
   }
   watchFalls();
+  // Asked as the page opens, and the answer thrown away: after a fall nobody may be able to say yes.
+  navigator.geolocation?.getCurrentPosition(
+    () => {},
+    () => {},
+  );
   listen();
 }
 // The server may be restarting as the page opens: try again, never a blank first screen.
