@@ -286,3 +286,42 @@ test('a family link shows how far help is, opens nothing else, and tells the cal
   await desk('/resolve', { id: (await see('', cookies.host)).id });
   assert.deepEqual(await (await status()).json(), { step: 'arrived' }); // and it stays so after the call
 });
+
+test('the Proof opens with the PIN or a sign-in, follows a call, and keeps it until the next one', async () => {
+  for (const who of ['stranger', 'phone']) {
+    assert.equal((await ask(locked, 'GET', '/proof', { cookie: cookies[who] })).status, 302, who);
+    assert.equal((await ask(locked, 'GET', '/events?role=proof', { cookie: cookies[who] })).status, 401, who);
+  }
+  for (const who of ['host', 'operator'])
+    assert.equal((await ask(locked, 'GET', '/proof', { cookie: cookies[who] })).status, 200, who);
+
+  const site = await boot({ DEMO_PIN: '' });
+  const shown = async () => {
+    const reader = (await ask(site, 'GET', '/events?role=proof')).body.getReader();
+    let text = '';
+    while (!text.includes('\n\n')) text += new TextDecoder().decode((await reader.read()).value);
+    await reader.cancel();
+    assert.match(text, /^event: proof\n/); // never the desk's own view
+    return JSON.parse(text.match(/data: (.*)/)[1]);
+  };
+  assert.equal((await shown()).id, null);
+  const caller = `phone=${randomUUID()}`;
+  await ask(site, 'POST', '/start', { cookie: caller, body: '{"emergency_type":"accident"}' });
+  await ask(site, 'POST', '/accept', { cookie: caller });
+  assert.equal((await shown()).kind, 'accident');
+  const { id } = await shown();
+  await ask(site, 'POST', '/reset', { cookie: caller });
+  assert.deepEqual([(await shown()).id, (await shown()).over], [id, true]);
+  // A phone confirms its place before it calls, and sends both together: that is a tap too.
+  const cookie = `phone=${randomUUID()}`;
+  const place = { lat: 31.5, lng: 74.3, confirmed: true };
+  await ask(site, 'POST', '/start', { cookie, body: JSON.stringify({ emergency_type: 'fire', ...place }) });
+  assert.equal((await shown()).id, id); // nobody has picked it up yet
+  await ask(site, 'POST', '/accept', { cookie });
+  let where;
+  for (let i = 0; i < 40 && !where; i++) {
+    where = (await shown()).rows.flatMap((row) => row.facts ?? []).find(({ slot }) => slot === 'location');
+    if (!where) await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.deepEqual([where.gps, where.traced], [false, true]);
+});

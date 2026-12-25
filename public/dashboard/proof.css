@@ -1,0 +1,288 @@
+/* The Proof, read from the back of the room. The colour is the call, as on every other page. */
+body {
+  --call: var(--ink-2);
+  --on-call: #fff;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(280px, 27vw) minmax(0, 1fr);
+  background: var(--desk);
+}
+body:not([data-kind='']) {
+  --on-call: var(--ink);
+}
+body[data-kind='fire'] {
+  --call: var(--fire);
+}
+body[data-kind='medical'] {
+  --call: var(--medical);
+}
+body[data-kind='accident'] {
+  --call: var(--accident);
+}
+body[data-kind='violence'] {
+  --call: var(--violence);
+}
+body.offline::after {
+  content: 'No connection. Trying again.';
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--stop);
+  color: #fff;
+  font-weight: 700;
+}
+
+aside {
+  background: var(--call);
+  color: var(--on-call);
+  padding: clamp(16px, min(2vw, 3.5vh), 40px) clamp(16px, 2vw, 40px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  overflow: auto;
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: clamp(14px, 1vw, 20px);
+}
+.top img {
+  background: var(--ink);
+  border-radius: 12px;
+  padding: 8px 14px;
+  width: auto;
+  height: clamp(40px, 5.5vh, 64px);
+}
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 700 clamp(22px, 2vw, 40px) / 1.1 var(--display);
+}
+.kind span:empty {
+  display: none;
+}
+.kind .drawing {
+  display: block;
+  height: clamp(32px, 3vw, 60px);
+}
+.clock strong {
+  font: 800 clamp(80px, min(12vw, 21vh), 240px) / 0.86 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.clock > span {
+  margin-left: 10px;
+  font: 700 clamp(20px, 1.8vw, 36px) / 1 var(--display);
+}
+.clock p {
+  margin: 14px 0 0;
+  font-weight: 700;
+  font-size: clamp(16px, 1.25vw, 25px);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+dl {
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+dl div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 2px solid color-mix(in srgb, var(--on-call) 28%, transparent);
+}
+dt {
+  font-weight: 600;
+  font-size: clamp(15px, 1.1vw, 22px);
+  line-height: 1.25;
+}
+dd {
+  margin: 0;
+  min-width: 1em;
+  font: 800 clamp(34px, min(3.6vw, 6vh), 72px) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(18px, 2vw, 40px);
+}
+h1 {
+  margin: 0 0 clamp(12px, 2vh, 28px);
+  font: 800 clamp(28px, 2.9vw, 58px) / 1.05 var(--display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+#empty {
+  margin: 0;
+  max-width: 24em;
+  color: var(--mute);
+  font-size: clamp(19px, 1.7vw, 32px);
+}
+#other {
+  margin: 12px 0 0;
+  color: var(--mute);
+  font-size: clamp(14px, 0.95vw, 19px);
+}
+#other:empty {
+  display: none;
+}
+#rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 0 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#rows li {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(220px, 24vw) minmax(0, 1fr);
+  gap: clamp(16px, 1.6vw, 32px);
+}
+.cards {
+  display: grid;
+  gap: 8px;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px 8px 8px;
+  border-radius: 14px;
+  background: #fff;
+}
+.card > span:last-child {
+  min-width: 0;
+  display: grid;
+  line-height: 1.25;
+}
+.card small,
+.card i {
+  color: var(--mute);
+  font: 600 clamp(14px, 0.95vw, 19px) / 1.3 var(--latin), var(--urdu);
+}
+.card b {
+  font: 700 clamp(20px, 1.6vw, 32px) / 1.15 var(--display), var(--urdu);
+}
+.shown {
+  flex: none;
+  width: clamp(60px, 5vw, 96px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--card);
+  font-size: clamp(28px, 2.4vw, 46px);
+}
+.shown small {
+  display: none; /* the Urdu word under the phone's picture */
+}
+.shown .picture,
+.shown .who {
+  display: flex;
+  font-size: 0.7em;
+}
+.shown :is(.pic, .drawing, img) {
+  width: clamp(48px, 4.2vw, 80px);
+  height: clamp(48px, 4.2vw, 80px);
+  object-fit: contain;
+}
+#rows p {
+  position: relative;
+  margin: 0;
+  padding: 8px 22px;
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  align-content: center;
+}
+/* The thread from the tap to the words. */
+#rows p::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: calc(50% - 3px);
+  width: clamp(16px, 1.6vw, 32px);
+  height: 6px;
+  background: var(--go);
+}
+#rows q {
+  quotes: none;
+  font: 500 clamp(19px, 1.5vw, 30px) / 2 var(--urdu);
+}
+.card.none {
+  background: var(--warn);
+}
+.card.none :is(small, i, b) {
+  color: var(--warn-ink);
+}
+#rows li:has(.none) p::before {
+  background: var(--warn-ink);
+}
+.stopped .card {
+  padding-left: 22px;
+  background: var(--stop);
+  color: #fff;
+}
+.stopped .card .icon {
+  font-size: clamp(30px, 2.6vw, 50px);
+}
+.stopped .card i {
+  color: #fff;
+}
+#rows .stopped p {
+  background: #fdeceb;
+}
+#rows .stopped p::before {
+  background: var(--stop);
+}
+.stopped q {
+  text-decoration: line-through var(--stop) 3px;
+}
+.stopped p small {
+  color: var(--stop);
+  font-weight: 700;
+  font-size: clamp(15px, 1vw, 20px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #rows li {
+    animation: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (max-width: 900px) {
+  body {
+    display: block;
+    height: auto;
+  }
+  aside {
+    justify-content: start;
+  }
+  #rows li {
+    grid-template-columns: 1fr;
+  }
+  #rows p::before {
+    display: none;
+  }
+}

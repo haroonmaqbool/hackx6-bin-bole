@@ -6,9 +6,9 @@ import vm from 'node:vm';
 
 const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
 
-for (const page of ['user/user.html', 'operator/operator.html'])
+for (const page of ['user/user.html', 'operator/operator.html', 'dashboard/proof.html'])
   test(`no two scripts of ${page} use the same name`, () => {
-    const ours = [...read(page).matchAll(/<script src="\/((?:shared|user|operator)\/[^"]+)"/g)].map(([, path]) => path);
+    const ours = [...read(page).matchAll(/<script src="\/((?:shared|user|operator|dashboard)\/[^"]+)"/g)].map(([, path]) => path);
     assert.ok(ours.length > 5);
     assert.doesNotThrow(() => new vm.Script(ours.map(read).join('\n;\n')));
   });

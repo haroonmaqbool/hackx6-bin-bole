@@ -19,5 +19,6 @@ Run `npm test`. One file for each part of `agent/`.
 | `access.test.js` | Who may open each address, guessing, floods, and requests from other websites |
 | `edge-cases.test.js` | Two things at the same moment, a phone with a bad signal, and requests that make no sense |
 | `contact.test.js` | Silence is told as what the phone measured, and while help is on the way the phone asks if they are still there |
+| `proof.test.js` | A fact counts as traced only when that answer is really in the call |
 | `fake-services.js` | Made-up voice and road services for `edge-cases.test.js` |
 | `helpers.js` | Sets up a call for a test |

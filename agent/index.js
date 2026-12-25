@@ -7,3 +7,4 @@ export * from './handover.js';
 export * from './manner.js';
 export * from './urgency.js';
 export * from './family.js';
+export * from './proof.js';
