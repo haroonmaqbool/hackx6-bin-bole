@@ -83,6 +83,11 @@
   filter: grayscale(1);
   opacity: 0.8;
 }
+/* A hand is in the picture right now: the thumb lights up, so they know the camera has it. */
+#hide.watching.seen::after {
+  filter: none;
+  opacity: 1;
+}
 #hide[data-hand]:not([data-hand=''])::after {
   content: '👍 ' attr(data-hand);
   font-size: 12px;

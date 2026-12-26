@@ -1,14 +1,14 @@
 // The disguise, for someone hiding from a person who is a danger to them: the phone looks like a calculator while the
-// call goes on underneath. A thumbs-up to the front camera puts the calculator up, and a thumbs-up takes it away again.
+// call goes on underneath. A hand held up to the front camera puts the calculator up, and a hand takes it away again.
 // The camera's picture is looked at on this phone and never leaves it: nothing is sent, kept or shown to anyone.
 // Without the camera (refused, a dark room, an old phone, a slow line) nothing breaks: pressing and holding the
 // calculator's number brings the call back, and the hide button works as before (silent-mode.js).
 
 // The numbers to tune on a real phone: user.html?hand shows what the camera sees.
-const THUMB = 'Thumb_Up'; // the model's name for the sign
-const THUMB_SURE = 0.5; // how sure the model must be, from 0 to 1. Its own sample photo of a thumb scores 0.74 here
-const THUMB_HOLD_MS = 700; // held this long: a hand passing by is not a sign
-const THUMB_GONE_MS = 500; // away this long before a thumb counts again. A look the model missed is shorter
+// The sign is any hand the model finds, not one shape of it: on a real phone, in a dim room, the model found the
+// hand but was too seldom sure that it was a thumbs-up.
+const HAND_HOLD_MS = 700; // held this long: a hand passing by is not a sign
+const HAND_GONE_MS = 500; // away this long before a hand counts again. A look the model missed is shorter
 const LOOK_EVERY_MS = 250; // four looks a second: enough for a held sign, and easy on the battery
 
 // A ready-made hand model, MediaPipe's gesture recognizer. About 18 MB the first time; the browser then keeps it.
@@ -16,21 +16,21 @@ const HAND_LIBRARY = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.
 const HAND_MODEL =
   'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 
-// One look at a time, oldest first: { t: time in ms, sign: what the model sees, score: how sure, from 0 to 1 }.
-// Returns true once when a thumbs-up has been held long enough, and not again until the thumb has gone away:
-// one long thumbs-up changes the screen once, not back and forth.
-function makeThumbWatcher() {
-  let since = null; // when this thumb was first seen
+// One look at a time, oldest first: { t: time in ms, hand: whether the model sees a hand }.
+// Returns true once when a hand has been held up long enough, and not again until the hand has gone away:
+// one long look at a hand changes the screen once, not back and forth.
+function makeSignWatcher() {
+  let since = null; // when this hand was first seen
   let lastSeen = -Infinity;
   let counted = false;
-  return ({ t, sign, score }) => {
-    if (sign === THUMB && score >= THUMB_SURE) {
+  return ({ t, hand }) => {
+    if (hand) {
       since ??= t;
       lastSeen = t;
-      if (counted || t - since < THUMB_HOLD_MS) return false;
+      if (counted || t - since < HAND_HOLD_MS) return false;
       return (counted = true);
     }
-    if (t - lastSeen >= THUMB_GONE_MS) [since, counted] = [null, false];
+    if (t - lastSeen >= HAND_GONE_MS) [since, counted] = [null, false];
     return false;
   };
 }
@@ -81,10 +81,10 @@ async function loadHandModel() {
   });
 }
 
-// Watches the front camera for the sign and calls onThumb each time it is given. onLook hears every look, or
+// Watches the front camera for the sign and calls onSign each time it is given. onLook hears every look, or
 // { problem } when there is nothing to look with. Never fails: no camera, no model or no permission is no sign,
 // and nothing more.
-function makeHandWatch(onThumb, onLook = () => {}) {
+function makeHandWatch(onSign, onLook = () => {}) {
   const video = document.createElement('video');
   video.muted = video.playsInline = true;
   video.setAttribute('playsinline', '');
@@ -132,7 +132,7 @@ function makeHandWatch(onThumb, onLook = () => {}) {
       if (!load()) return onLook({ problem: 'slow line' });
       onLook({ wait: 'camera' });
       const camera = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 320, height: 240 },
+        video: { facingMode: 'user', width: 640, height: 480 }, // smaller, and a hand at arm's length is lost
       });
       if (mine !== run) return camera.getTracks().forEach((track) => track.stop());
       stream = video.srcObject = camera;
@@ -140,15 +140,16 @@ function makeHandWatch(onThumb, onLook = () => {}) {
       onLook({ wait: 'hand model' });
       const hands = await model;
       if (mine !== run) return;
-      const held = makeThumbWatcher();
+      const held = makeSignWatcher();
       timer = setInterval(() => {
         try {
           if (video.readyState < 2) return;
           const t = performance.now();
-          const top = hands.recognizeForVideo(video, t).gestures[0]?.[0];
-          const look = { t, sign: top?.categoryName ?? 'None', score: top?.score ?? 0 };
+          const seen = hands.recognizeForVideo(video, t);
+          // shape: what the model takes the hand for, only for the readout of user.html?hand
+          const look = { t, hand: seen.landmarks.length > 0, shape: seen.gestures[0]?.[0]?.categoryName ?? 'None' };
           onLook(look);
-          if (held(look)) onThumb();
+          if (held(look)) onSign();
         } catch (e) {
           onLook({ problem: e.message });
         }
@@ -183,6 +184,7 @@ function makeDisguise() {
     () => set(!silentMode.disguised),
     (look) => {
       $('hide').classList.toggle('watching', !look.problem && !look.wait);
+      $('hide').classList.toggle('seen', !!look.hand); // the thumb lights up: "I see your hand"
       // Until then, what it waits for, or why the sign can't be used on this phone.
       // ponytail: in the browser's own words. For real users: a picture.
       $('hide').dataset.hand = look.problem ?? (look.wait ? `… ${look.wait}` : '');
@@ -198,7 +200,7 @@ function makeDisguise() {
   function watch() {
     if ((hiding || silentMode.disguised || tuning) && !document.hidden) return hand.start();
     hand.stop();
-    $('hide').classList.remove('watching');
+    $('hide').classList.remove('watching', 'seen');
     $('hide').dataset.hand = '';
   }
   function set(disguised) {
@@ -245,18 +247,13 @@ function showHand() {
   box.style.cssText =
     'position:fixed;left:0;right:0;top:0;z-index:30;white-space:pre-wrap;margin:0;padding:8px;font:13px monospace;color:#0f0;background:#000d;pointer-events:none';
   box.textContent = 'hand: waiting for the camera and the model';
-  const held = makeThumbWatcher(); // its own, counting what the page is told
+  const held = makeSignWatcher(); // its own, counting what the page is told
   let looks = 0;
-  let thumbs = 0;
-  let best = 0;
+  let signs = 0;
   return (look) => {
     if (look.problem || look.wait) return (box.textContent = `hand: ${look.problem ?? `waiting for the ${look.wait}`}`);
     looks += 1;
-    if (look.sign === THUMB) best = Math.max(best, look.score);
-    if (held(look)) thumbs += 1;
-    box.textContent = [
-      `secure ${isSecureContext}  looks ${looks}  now ${look.sign} ${look.score.toFixed(2)}`,
-      `best thumb ${best.toFixed(2)} (needs ${THUMB_SURE})  thumbs counted ${thumbs}`,
-    ].join('\n');
+    if (held(look)) signs += 1;
+    box.textContent = `looks ${looks}  now ${look.hand ? `a hand (${look.shape})` : 'no hand'}  signs counted ${signs}`;
   };
 }
