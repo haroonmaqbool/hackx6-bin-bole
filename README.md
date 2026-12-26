@@ -117,8 +117,8 @@ flowchart TB
     D1 <-- "HTTPS: POST and one SSE stream" --> H2
     D2 -- "audio, with a 10-minute token" --> AZ["Azure Speech"]
     H2 -- "issues the token" --> AZ
-    H4 --> AN["Anthropic: Claude plans"]
-    H4 --> GG["Google: Gemini plans, sees, speaks as last resort"]
+    H4 --> AN["Anthropic: Claude plans, and looks at the camera"]
+    H4 --> GG["Google: Gemini, the backup for both,<br/>and the voice of last resort"]
     H4 --> TTS["ElevenLabs, Azure or Uplift: the voice"]
     H3 --> OSRM["OSRM: road route"]
     H3 --> NOM["Nominatim: the area's name"]
@@ -144,7 +144,7 @@ Three things are worth noticing in that picture:
 | Planner | Claude Sonnet through `@anthropic-ai/sdk`, with Gemini as the backup after 2.5 seconds |
 | Hearing the operator | Azure Speech, live in the operator's browser through Microsoft's Speech SDK |
 | Voice | ElevenLabs, Azure neural voice, Uplift or Gemini voice, chosen on the desk. Retell as an alternative carrier |
-| Vision | Gemini for boxes on the camera picture; CLIP ViT-B/32 on the phone as a second opinion |
+| Vision | Claude draws boxes on the camera picture, with Gemini as the backup; CLIP ViT-B/32 on the phone as a second opinion |
 | Map | Leaflet with OpenStreetMap tiles; routes from the public OSRM service |
 | Storage | Calls in progress: memory only. Ended calls and operator accounts: Supabase (Postgres) |
 | Tests | Node's built-in test runner, `node --test`, 38 test files |
@@ -184,9 +184,9 @@ ai/                  the outside services. Decides nothing
   live-mode.js       plans a reply: Claude first, Gemini as backup
   fixed-mode.js      backup mode: only sorts the question into a topic
   quick.js           recognises the common questions by their words, with no AI
-  claude.js          the Claude requests: plan, follow-up questions, sorting
+  claude.js          the Claude requests: plan, follow-up questions, sorting, the camera's look
   gemini.js          the Gemini request, and the race between two models
-  photo.js           boxes on the camera picture, and questions a photo raises
+  photo.js           one look at a picture: boxes, and the questions it raises
   voice.js           Urdu speech from four services, and the saved clips
 
 public/
@@ -541,22 +541,24 @@ sequenceDiagram
 sequenceDiagram
     participant U as Caller's phone
     participant S as server.js
-    participant G as Gemini
+    participant G as Camera model (Claude, then Gemini)
     participant O as Operator's desk
 
     loop while the camera is open, at most 30 looks a call
         U->>S: POST /look, a small picture
-        S->>G: what looks wrong here?
-        G-->>S: boxes
+        S->>G: what looks wrong here, and what is worth asking?
+        G-->>S: boxes and questions
         S-->>U: the boxes
     end
     Note over U: CLIP on the phone looks at each box<br/>the guide plants her flag
     U->>S: POST /photo, with the flag and the boxes
     S-->>O: SSE: the photo beside the map
     S-->>O: say: "They sent a photo. This is the camera's guess, not confirmed."
-    S->>G: which picture questions does it raise?
+    Note over S: a picture already looked at is not looked at again
     S-->>O: SSE: up to two suggested questions
 ```
+
+One look gives both the boxes and the questions. Claude looks first; Gemini joins after three seconds, or at once when Claude fails, and the first answer counts. After a look that finds nothing the phone waits 2, 3, 5, then 8 seconds, so the quota is there when it is needed. If nobody can look, the operator still gets the photo, without a mark. After help is approved the crew card shows the photo too.
 
 ### Approval, the ambulance and the end
 
@@ -675,7 +677,7 @@ Some things are measured on the phone itself. None of them is trusted as a fact.
 | --- | --- | --- | --- | --- |
 | Motion | `public/user/fall.js` | Going down fast for 0.15 s, a stop of 1.3 g or more, then about 2 s of stillness; or a knock of 2.5 g and stillness | Only "a fall was felt" | "Their phone felt a jolt like a hard fall. Not confirmed." With no touch for 30 s, the phone places the call itself and says so |
 | Microphone | `public/user/alarm.js` | The repeating 3 kHz beeps of a common smoke or CO alarm | Only "an alarm was heard" | "Their phone hears what sounds like an alarm. Not confirmed." |
-| Camera, live | `public/user/camera.js`, `ai/photo.js` | Gemini draws boxes around what looks wrong | Small pictures to Gemini while the camera is open; not kept | Nothing until a photo is sent |
+| Camera, live | `public/user/camera.js`, `ai/photo.js` | Claude draws boxes around what looks wrong (Gemini when Claude is slow or fails) | Small pictures to Anthropic, and to Google as the backup, while the camera is open; not kept | Nothing until a photo is sent |
 | Camera, second opinion | `public/user/sight.js`, `sight-worker.js` | CLIP ViT-B/32 looks at each box. It must agree and be at least 60% sure | Nothing: it runs on the phone | "This is the camera's guess, not confirmed" |
 | Camera stabiliser | `public/user/steady.js` | Follows the whole picture so marks stay on the scene | Nothing | Not told |
 | Front camera | `public/user/disguise.js` | A thumbs-up, held, turns the screen into a working calculator and back | Nothing | Not told |
@@ -727,7 +729,7 @@ Of two alike, the one who waited longer goes first. An unanswered question never
 | Voice clips | `.voice-cache/` on the server | Kept; they hold only the agent's sentences |
 | Sensor readings | The phone | Never sent; only the result is |
 
-What goes to outside services: the operator's speech to Microsoft (Azure), the operator's words and the call's facts to Anthropic and Google, camera pictures to Google, the sentences to speak to the chosen voice service, and a place rounded to about 100 m to the OSRM routing service. On a Retell call the operator's voice also goes through Retell.
+What goes to outside services: the operator's speech to Microsoft (Azure), the operator's words and the call's facts to Anthropic and Google, camera pictures to Anthropic (and to Google when Claude is slow or fails), the sentences to speak to the chosen voice service, and a place rounded to about 100 m to the OSRM routing service. On a Retell call the operator's voice also goes through Retell.
 
 The family's link never says what happened, and it does not exist in a danger call: the attacker may be family (`agent/family.js`).
 
@@ -815,7 +817,7 @@ On a laptop the settings are in `.env` (never committed; start from `.env.exampl
 | --- | --- | --- |
 | `DEMO_PIN` | On any shared host | 3 to 8 digits. Without it nothing is locked and anyone with the link can spend credits |
 | `GEMINI_API_KEY` | Yes | Planner backup, camera, last-resort voice |
-| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | For the best planner | With a key, Claude plans and Gemini is the backup |
+| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | For the best planner | With a key, Claude plans and looks at the camera, and Gemini is the backup |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_VOICE` | Yes | Hears the operator live; also the free Urdu voice |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL` | Optional | The most natural Urdu voice |
 | `UPLIFTAI_API_KEY`, `UPLIFTAI_VOICE_ID` | Optional | Pakistani voices; a small free plan |
@@ -824,6 +826,7 @@ On a laptop the settings are in `.env` (never committed; start from `.env.exampl
 | `RETELL_API_KEY`, `RETELL_PUBLIC_KEY`, `RETELL_VOICE`, `RETELL_VOICE_MODEL` | Optional | The Retell voice. Needs `cloudflared` on a laptop |
 | `PUBLIC_HOST`, `RETELL_AGENT_ID` | Hosted Retell only | The server's address and the one agent to reuse |
 | `GEMINI_MODELS`, `VISION_MODELS`, `TTS_VOICE`, `TTS_MODELS`, `BRAIN` | Optional | Model choices; defaults are in the code |
+| `CAMERA_PER_MINUTE` | Optional | The camera's requests a minute to each model, for all phones together. Default 10 |
 | `STAY_MS` | Optional | Shows "are you with us?" sooner in a demo |
 | `VOICE_CACHE` | Optional | Another folder for saved clips; tests use it |
 | `PORT` | Optional | Default 3000 |
