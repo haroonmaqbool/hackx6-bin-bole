@@ -9,3 +9,6 @@ voices/*.mp3
 .retell-agent
 .voice-cache/
 .vercel
+
+# The film is kept off GitHub: its source and its footage stay on the laptop.
+/video/
