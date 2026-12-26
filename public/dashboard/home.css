@@ -28,8 +28,8 @@
 .coming .way { opacity: 1 }
 .coming .way.glow { opacity: .22 }
 .coming .van { opacity: 1 }
-/* The city steps back behind the words. */
-.hero::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, var(--night) 22%, #0b1530d9 38%, #0b153000 58%); pointer-events: none }
+/* The city steps back behind the words, and behind the links at the top: the ambulance's road passes there. */
+.hero::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(var(--night) 84px, #0b153000 170px), linear-gradient(90deg, var(--night) 22%, #0b1530d9 38%, #0b153000 58%); pointer-events: none }
 .hero > :not(svg) { position: absolute; z-index: 2 }
 .hero header { inset: 26px clamp(22px, 5.5vw, 96px) auto; display: flex; align-items: center; justify-content: space-between; gap: 24px }
 .wordmark img { display: block }
@@ -60,17 +60,17 @@ nav a { text-decoration: none; padding: 10px 0 }
 .steps i { display: block; height: 8px; border-radius: 8px; background: currentColor; opacity: .28 }
 .steps b { font-size: 6.4cqw; line-height: 1.9 }
 [data-step=talking] .steps span:nth-child(-n + 2) i, [data-step=approved] .steps i { opacity: 1 }
-#status { font-size: 7.6cqw; font-weight: 700; line-height: 1.8; text-wrap: balance }
+#status { margin-top: 3cqw; font-size: 7.6cqw; font-weight: 700; line-height: 1.8; text-wrap: balance }
 #statusEnglish { font-size: 16px; font-weight: 700 }
 [data-step=approved] .live { background: var(--go); color: #fff }
-[data-step=approved] .wave { visibility: hidden }
+[data-step=approved] .wave { display: none }
 /* Danger stays dark, as in the app, also when help is approved. */
 .phone[data-kind=violence] .live { background: #07090b; color: #a3adb4 }
 .wave { display: flex; align-items: center; gap: 6px; height: 48px }
 .wave i { width: 6px; height: 100%; border-radius: 9px; background: currentColor; scale: 1 .16 }
 
-/* The operator's side of the same call */
-.desk { left: calc(var(--x) + var(--tall) * .2446 + 22px); bottom: calc(100% - var(--y) - var(--tall) * .5); width: clamp(260px, 21vw, 340px); padding: 22px 24px 24px; border-radius: 26px; background: #fff; color: var(--ink); box-shadow: 0 30px 70px #0009 }
+/* The operator's side of the same call. Its shadow falls to the right, so it doesn't darken the phone. */
+.desk { left: calc(var(--x) + var(--tall) * .2446 + 22px); bottom: calc(100% - var(--y) - var(--tall) * .5); width: clamp(260px, 21vw, 340px); padding: 22px 24px 24px; border-radius: 26px; background: #fff; color: var(--ink); box-shadow: 30px 30px 60px -10px #0009 }
 .desk h2 { max-width: none; font: 700 15px/1.3 var(--latin); letter-spacing: 0; color: var(--mute) }
 #phrase { text-wrap: balance; font-size: clamp(24px, 1.85vw, 34px); font-weight: 700; line-height: 1.9; margin-top: 4px }
 #phrase:empty { display: none }

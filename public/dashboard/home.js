@@ -29,13 +29,25 @@ function place(part) {
   const angle = (Math.atan2(ahead.y - here.y, ahead.x - here.x) * 180) / Math.PI;
   van.setAttribute('transform', `translate(${here.x} ${here.y}) rotate(${angle})`);
 }
+// The road ends under the phone. The ambulance stops just before it, where it can still be seen.
+function stopAt() {
+  const phone = $('phone').getBoundingClientRect();
+  const toScreen = ways[0].getScreenCTM();
+  const room = 30 * toScreen.a; // half an ambulance and a small gap
+  for (let part = 1; part > 0; part -= 0.005) {
+    const { x, y } = ways[0].getPointAtLength(length * part).matrixTransform(toScreen);
+    if (x > phone.right + room || x < phone.left - room || y < phone.top - room || y > phone.bottom + room) return part;
+  }
+  return 0.7;
+}
 function sendHelp() {
   $('city').classList.add('coming');
-  if (still.matches) return place(0.7);
+  const stop = stopAt();
+  if (still.matches) return place(stop);
   const start = performance.now();
   const step = (now) => {
     const part = Math.min(1, Math.max(0, now - start) / DRIVE);
-    place(0.86 * (1 - (1 - part) ** 1.6)); // slows down as it nears the phone
+    place(stop * (1 - (1 - part) ** 1.6)); // slows down as it nears the phone
     if (part < 1) frame = requestAnimationFrame(step);
   };
   frame = requestAnimationFrame(step);
