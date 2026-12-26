@@ -10,6 +10,7 @@ Run `npm test`. One file for each part of `agent/`.
 | `comfort.test.js` | The phone's words are kind and true: it never claims an answer or help too early |
 | `alarm.test.js` | The phone hears a smoke alarm's beeps, and not other sounds |
 | `server.test.js` | Nobody is asked or answered before the operator picks up or after the call ends. Two callers at once never mix or end each other's call |
+| `desks.test.js` | Several operators: one call has one operator, nobody hears another's caller, and a call whose operator disappears is taken over |
 | `urgency.test.js` | The most urgent caller goes first, silence is never good news, and nobody waits for ever |
 | `family.test.js` | The family's link shows only how far help is, and never exists in danger from a person |
 | `voice-service.test.js` | A busy voice service: at most three clips asked for at once, and no line is lost |

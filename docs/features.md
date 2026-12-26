@@ -203,6 +203,26 @@ It shows every call, so the demo PIN does not open it: it needs an operator's ow
 
 **Change it:** `CRITICAL`, `CALM` and `LONG_WAIT_MS` in `agent/urgency.js`.
 
+## 21b. Several operators
+
+**What the operators see:** the calls nobody has taken, on every free desk, and at the top who else is on duty and what they are on. The first to press **Accept** gets the call. The other one is told "sana@example.com has taken that call" and sees the next caller.
+
+**Why:** a second caller should not wait while another operator is free.
+
+**How it works:**
+
+- An operator's account is their desk, so two pages of one account show the same call. Two operators need two accounts.
+- Only the desk that has a call hears it, and only that desk can ask, approve or end it.
+- If an operator disappears for 15 seconds (closed page, signed out) and someone else is on duty, the call goes back in the line, before callers nobody has answered. The next operator hears everything from the beginning. A laptop that froze or lost its signal is noticed after 90 seconds.
+- Help that was approved stays approved when the call changes hands.
+- With nobody else on duty the call waits for its operator, as before.
+
+**Without accounts** (a laptop, or the demo PIN) everyone shares one desk. For a second one, open `/operator.html?desk=2` in another browser or on another laptop. `?desk=` goes back to the shared one.
+
+**Limits:** no hold and no transfer to a chosen colleague. Voice and mode are shared by all desks. Retell carries one desk's call at a time; the others get the built-in voice.
+
+**Change it:** `desks.js`; the times are `DESK_GONE_MS` and `DESK_SILENT_MS` (milliseconds).
+
 ## 22. Tell my family
 
 **What the user sees:** once help is approved, a white button with a family on it. It opens the phone's own share menu with the message already written: they pick a person or a chat and send it. When someone opens the link, the button gets a tick and says "the message was opened". Under it is a box to tick, "send my place too", which is empty at the start of every call.

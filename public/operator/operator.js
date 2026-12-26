@@ -127,12 +127,19 @@ async function send(path, body, failed, tries = 3) {
 }
 
 let retellCall = null;
+let retellFor; // the id of the call it was started for
 
 // Also behind "Turn on microphone": a reloaded page has lost its microphone, but the call goes on.
 async function accept() {
   const { id } = current;
   const { voice, retell } = await getConfig().catch(() => ({})); // never leave a call unanswered
-  if (voice === 'retell' && retell && window.startRetellCall) return acceptWithRetell(retell);
+  // Retell carries one call at a time. While another operator is using it, this one gets the built-in voice.
+  if (voice === 'retell' && retell && window.startRetellCall) {
+    if (retellCall && retellCall.status !== 'ended') return;
+    const line = await send('/retell', { id }, 'NOT ACCEPTED. Press Accept again.');
+    if (!line || current.id !== id) return;
+    if (!line.busy) return acceptWithRetell(retell, id);
+  }
   try {
     if (!microphone) {
       const opened = await openMicrophone();
@@ -146,9 +153,12 @@ async function accept() {
   } catch {
     hint('No microphone. You can still type your questions.'); // never leave a call unanswered
   }
-  send('/accept', { id }, 'NOT ACCEPTED. Press Accept again.'); // id: never the caller who came to the desk meanwhile
+  // id: never the caller who came to the desk meanwhile
+  const answer = await send('/accept', { id }, 'NOT ACCEPTED. Press Accept again.');
+  if (answer?.taken) hint(takenBy(answer.taken));
 }
 
+const takenBy = (name) => `${name} has taken that call.`;
 const release = (stream) => stream.getTracks().forEach((track) => track.stop());
 
 // The call is over: what is said in the room now is nobody's business, and must not start a turn.
@@ -167,8 +177,9 @@ function renderMicrophone() {
 }
 
 // Retell hears the operator and speaks the AI's Urdu; picking up its call answers ours (server.js).
-function acceptWithRetell(retell) {
+function acceptWithRetell(retell, id) {
   if (retellCall && retellCall.status !== 'ended') return;
+  retellFor = id;
   hint('Connecting the call');
   $('mic').classList.add('on');
   $('micState').textContent = 'Retell call: just speak';
@@ -533,13 +544,24 @@ function renderWaiting({ waiting }) {
   put($('waiting'), waiting.length ? `${count}: ${kinds}` : '', { y: 3 });
 }
 
+// The other operators on duty, and whether they are free.
+function renderTeam({ team = [] }) {
+  const one = ({ name, type }) =>
+    `<li class="${type ? 'busy' : 'free'}">${escapeHtml(name)}<small>${type ? KINDS[type] : 'Free'}</small></li>`;
+  $('team').hidden = !team.length;
+  put($('team'), team.map(one).join(''));
+}
+
 // Everyone who is calling, the most urgent first, with where they are and why they are urgent: the operator chooses whom to take. Only until a call is
 // picked up (canPick, checked by the server too), so nobody is left in the middle of a call.
 const waitedFor = (ms) => (ms < 60000 ? 'just now' : `${Math.floor(ms / 60000)} min`);
 const whereIs = ({ place, location }) =>
   place ?? (location ? `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}` : 'No location yet');
 const LEVELS = { critical: 'Critical', urgent: 'Urgent', less: 'Less urgent' }; // agent/urgency.js decides
-const pick = (id) => send('/pick', { id }, 'Not chosen. Press again.');
+async function pick(id) {
+  const answer = await send('/pick', { id }, 'Not chosen. Press again.');
+  if (answer?.taken) hint(takenBy(answer.taken));
+}
 const otherPins = L.layerGroup();
 function renderIncoming({ id, incoming = [], canPick }) {
   const rows = canPick || incoming.length > 1 ? incoming : []; // one call that is already picked up needs no list
@@ -550,6 +572,7 @@ function renderIncoming({ id, incoming = [], canPick }) {
         (call) =>
           `<li><button data-id="${call.id}"${call.id === id ? ' aria-current="true"' : ''}${canPick ? '' : ' disabled'}>` +
           `<i class="level ${call.level}">${LEVELS[call.level]}</i>` +
+          (call.dropped ? '<em>Operator disconnected</em>' : '') +
           `<b>${KINDS[call.type]}</b><span>${escapeHtml(whereIs(call))}</span>` +
           call.why.map((fact) => `<em>${escapeHtml(fact)}</em>`).join('') +
           `<small>${call.id === id ? 'On your desk' : `Waiting ${waitedFor(call.waited)}`}</small></button></li>`,
@@ -715,13 +738,24 @@ function render(call) {
   // The server started again and knows nothing of the call that was here.
   if (current.id && call.server !== current.server)
     hint('CALL LOST: the server started again. The caller is told to call once more.', true);
+  // While this page was away, or a moment before Accept, another operator took the call that was here.
+  if (current.id && call.id !== current.id && call.moved?.id === current.id) hint(takenBy(call.moved.by), true);
+  if (retellCall && call.id !== retellFor) retellCall.end();
+  // The call went back in the line while this page was away. Accept takes it again.
+  const givenBack = onTheLine() && call.id === current.id && ['ringing', 'preparing'].includes(call.status);
+  if (givenBack) {
+    speaker.stop();
+    retellCall?.end();
+    hint('You were disconnected and the call went back in the line. Press Accept to take it again.', true);
+  }
   current = call;
-  if (microphone && call.id !== micCall) closeMicrophone();
+  if (microphone && (call.id !== micCall || givenBack)) closeMicrophone();
   renderMicrophone();
   $('status').textContent = STATUS[call.status];
   $('status').dataset.status = call.status;
   $('ring').style.display = ['ringing', 'preparing'].includes(call.status) ? 'flex' : 'none'; // may pick up while the caller still answers
   renderWaiting(call);
+  renderTeam(call);
   renderIncoming(call);
   renderTheirScreen(call);
   renderSuggestions(call);
@@ -775,4 +809,13 @@ function sayLine(line) {
   if ($('aiVoice').checked) speaker.say(line);
   else told(line);
 }
-connect({ state: render, say: sayLine });
+// The desk checks in, so a laptop that froze or lost its signal is noticed and its caller gets another operator.
+setInterval(() => fetch('/beat', { method: 'POST', body: '{}' }).catch(() => {}), 5000);
+const listenToServer = () => connect({ state: render, say: sayLine });
+let updates = listenToServer();
+// A page that is left can stay frozen in the browser with its connection open, so the server would think that the
+// operator is still here. Leaving hangs up; the Back button brings the page and its updates back.
+addEventListener('pagehide', () => updates.close());
+addEventListener('pageshow', ({ persisted }) => {
+  if (persisted) updates = listenToServer();
+});

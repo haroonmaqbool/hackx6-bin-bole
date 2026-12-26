@@ -19,6 +19,7 @@ The same screen has links to the desk, the city dashboard, and both sides on one
 - If the AI seems to hear itself, or your voice is missed while it speaks, adjust the **sensitivity** slider.
 - **Mute** (or the M key) switches the microphone off: nothing said in the room reaches the listening service.
 - **A second caller** needs a second phone, or a private browser window: two tabs in one browser count as the same phone. The desk shows "1 waiting", and that call rings when the first one ends. With several waiting, the most urgent rings first.
+- **A second operator** signs in with another account on another laptop. Without accounts, open `/operator.html?desk=2` there: see [features §21b](features.md#21b-several-operators).
 - **End call** hangs up: the AI stops mid-sentence and the phone shows the call has ended.
 - **Settings → Voice** picks who speaks. `retell` is a full voice call with its own listening (see [retell.md](retell.md)); the others use the built-in call.
 - **Settings → Play the AI's voice**: turn it off for a quiet desk. The AI's words still appear in the log.

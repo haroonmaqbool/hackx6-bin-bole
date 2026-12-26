@@ -124,6 +124,42 @@
   font-weight: 700;
   color: var(--accident);
 }
+#team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+#team[hidden] {
+  display: none;
+}
+#team li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 12px;
+  border-radius: 40px;
+  background: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+#team li::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+#team .busy::before {
+  background: var(--accident);
+}
+#team small {
+  opacity: 0.75;
+}
 #status[data-status='ringing'] {
   background: var(--sign);
   color: var(--ink);
