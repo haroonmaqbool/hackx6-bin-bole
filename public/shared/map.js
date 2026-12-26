@@ -137,21 +137,33 @@ function makeMap(id, { onPick, zoomControl = false } = {}) {
     road = L.layerGroup([line({ weight: 6, opacity: 0.3 }), line({ weight: 14, opacity: 0.12 }), ahead]).addTo(map);
     van = L.marker(points[0], { icon: ambulanceIcon(), zIndexOffset: 1000, interactive: false }).addTo(map);
     map.invalidateSize({ pan: false });
-    map.fitBounds(ahead.getBounds(), { padding: [44, 44], animate: false });
+    // Room for half an ambulance at the edges. Less on the phone's low map: 44 there showed the whole city, and the
+    // ambulance stood on the flag from the start.
+    const edge = Math.min(44, map.getSize().y / 5);
+    map.fitBounds(ahead.getBounds(), { padding: [edge, edge], animate: false });
 
     const start = performance.now() - help.elapsed;
     let next = 1; // the point it is driving towards
+    // The place this many metres along the road.
+    const along = (metres) => {
+      const m = Math.max(0, Math.min(total, metres));
+      const i = Math.max(1, reached.findIndex((r) => r >= m));
+      const part = (m - reached[i - 1]) / (reached[i] - reached[i - 1] || 1);
+      const [a, b] = [points[i - 1], points[i]];
+      return L.latLng(a.lat + (b.lat - a.lat) * part, a.lng + (b.lng - a.lng) * part);
+    };
     const step = () => {
       const elapsed = performance.now() - start;
       const metres = Math.min(1, elapsed / help.duration) * total;
       while (next < points.length - 1 && reached[next] < metres) next += 1;
-      const [a, b] = [points[next - 1], points[next]];
-      const part = (metres - reached[next - 1]) / (reached[next] - reached[next - 1] || 1);
-      const here = L.latLng(a.lat + (b.lat - a.lat) * part, a.lng + (b.lng - a.lng) * part);
+      const here = along(metres);
       van.setLatLng(here);
       ahead.setLatLngs([here, ...points.slice(next)]);
-      const [p, q] = [map.project(a), map.project(b)];
-      if (a.distanceTo(b) > 1) turn((Math.atan2(q.x - p.x, p.y - q.y) * 180) / Math.PI);
+      // It faces along the road under the whole van, 20 pixels each way, so it
+      // turns bit by bit and a tiny kink does not turn it. No CSS transition here: set anew on every frame, it never ran.
+      const reach = (20 * 40075016 * Math.cos((here.lat * Math.PI) / 180)) / (256 * 2 ** map.getZoom());
+      const [p, q] = [map.project(along(metres - reach)), map.project(along(metres + reach))];
+      if (p.distanceTo(q) > 1) turn((Math.atan2(q.x - p.x, p.y - q.y) * 180) / Math.PI);
       if (metres < total) frame = requestAnimationFrame(step);
       else {
         arrived = true;

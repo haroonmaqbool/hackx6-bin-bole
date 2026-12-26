@@ -11,7 +11,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as agent from '../agent/index.js';
-import { roadRoute } from '../road-route.js';
+import { roadRoute, withoutTurningBack } from '../road-route.js';
 import { callWith, fire } from './helpers.js';
 
 const HOME = { lat: 31.47, lng: 74.41 };
@@ -684,4 +684,19 @@ describe('a question the AI filed under another emergency', together, () => {
         }),
       },
     ));
+});
+
+test('the ambulance does not drive away to a U-turn and back', () => {
+  const at = (north, east) => ({
+    lat: 31.5 + north / 111195,
+    lng: 74.3 + east / (111195 * Math.cos((31.5 * Math.PI) / 180)),
+  });
+  const metresEast = ({ lng }) => (lng - 74.3) * 111195 * Math.cos((31.5 * Math.PI) / 180);
+  // North to the road, west to the U-turn, back east on its other side 15 metres away, then south to the person.
+  const there = [at(0, 0), at(130, 0), at(130, -400), at(115, -400), at(115, 600), at(-900, 600)];
+  const way = withoutTurningBack(there);
+  assert.ok(way.every((point) => metresEast(point) > -50), 'it still drives west');
+  assert.deepEqual([way[0], way.at(-1)], [there[0], there.at(-1)]);
+  const bends = [at(0, 0), at(0, 500), at(-900, 500), at(-900, 900)];
+  assert.deepEqual(withoutTurningBack(bends), bends);
 });

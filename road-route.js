@@ -11,6 +11,39 @@ const metres = (a, b) => 111195 * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Ma
 
 const rough = ({ lat, lng }) => `${lng.toFixed(3)},${lat.toFixed(3)}`;
 
+const SAME_ROAD_METRES = 40; // the two sides of a divided road are closer together than this
+const DETOUR_METRES = 100; // shorter than this is a bend, not a drive there and back
+
+// The point of the line from a to b that is nearest to p.
+function nearestOn(a, b, p) {
+  const wide = Math.cos((p.lat * Math.PI) / 180);
+  const [x, y] = [(b.lng - a.lng) * wide, b.lat - a.lat];
+  const part = ((p.lng - a.lng) * wide * x + (p.lat - a.lat) * y) / (x * x + y * y || 1);
+  const at = Math.max(0, Math.min(1, part));
+  return { lat: a.lat + (b.lat - a.lat) * at, lng: a.lng + (b.lng - a.lng) * at };
+}
+
+// On a divided road a route first drives away to the next U-turn and then comes back past the same place. True for
+// traffic, but on the map the simulated ambulance seems to leave the person. So where the way comes back to a place
+// where it has already been, everything in between is left out.
+export function withoutTurningBack(route) {
+  const reached = [0]; // metres from the start to each point
+  for (let i = 1; i < route.length; i += 1) reached.push(reached[i - 1] + metres(route[i - 1], route[i]));
+  const kept = [];
+  for (let i = 0; i < route.length; i += 1) {
+    kept.push(route[i]);
+    for (let j = route.length - 1; j > i + 1; j -= 1) {
+      if (reached[j - 1] - reached[i] <= DETOUR_METRES) break;
+      const back = nearestOn(route[j - 1], route[j], route[i]);
+      if (metres(back, route[i]) > SAME_ROAD_METRES) continue;
+      kept.push(back);
+      i = j - 1; // goes on with the point after it
+      break;
+    }
+  }
+  return kept;
+}
+
 // Points from one place to the other: [{ lat, lng }], or null if no route is found.
 export async function roadRoute(from, to) {
   try {
@@ -19,7 +52,7 @@ export async function roadRoute(from, to) {
     const { routes } = await response.json();
     if (!routes?.length || routes[0].distance > LONGEST_METRES) return null;
     const route = routes[0].geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
-    return metres(route.at(-1), to) <= FARTHEST_END_METRES ? route : null;
+    return metres(route.at(-1), to) <= FARTHEST_END_METRES ? withoutTurningBack(route) : null;
   } catch (e) {
     console.error('no road route:', e.message);
     return null;

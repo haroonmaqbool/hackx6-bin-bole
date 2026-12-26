@@ -202,9 +202,6 @@ body [lang='ur'] {
   transform-origin: 50% 100%;
   animation: drop 380ms var(--soft);
 }
-.ambulance svg {
-  transition: transform 0.6s ease-out; /* turns into a street instead of snapping */
-}
 @keyframes drop {
   from {
     opacity: 0.6;
