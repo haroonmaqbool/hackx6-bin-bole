@@ -20,6 +20,7 @@ import { fromElsewhere, levelOf, mayOpen, ROUTES, SAFE_HEADERS } from './access.
 import { addressOf, guessGuard } from './guesses.js';
 import { phoneLink } from './phone-address.js';
 import qrcode from 'qrcode-generator';
+import { makeDesks } from './desks.js';
 import { problem } from './log.js';
 
 const PORT = process.env.PORT || 3000;
@@ -28,11 +29,37 @@ process.on('unhandledRejection', (e) => console.error('unhandled:', problem(e ??
 
 // Every call that has not ended, by the phone it came from, oldest first.
 const calls = new Map();
-// The one on the operator's desk. The others wait, and the most urgent comes next (agent/urgency.js).
-// ponytail: one desk for one operator. More operators need a desk each.
-let state = agent.newState();
 const inOrder = () => agent.byNeed([...calls.values()], Date.now());
-const waiting = () => inOrder().filter((call) => call !== state);
+// Each operator has a desk (desks.js). The calls nobody has are offered on the free ones, the most urgent first
+// (agent/urgency.js).
+const desks = makeDesks({
+  line: inOrder,
+  empty: agent.newState,
+  goneMs: Number(process.env.DESK_GONE_MS) || 15e3, // a reload or a short loss of signal is over sooner
+  silentMs: Number(process.env.DESK_SILENT_MS) || 90e3, // behind other tabs, a browser may let a page check in only once a minute
+});
+// Where nobody signs in there is one desk from the start. A second one is opened by name: /operator.html?desk=2
+const SHARED = { key: '', name: 'Demo desk' };
+if (!auth.required) desks.open(SHARED.key, SHARED.name);
+const DESK_NAME = /^[\w-]{1,20}$/;
+const MOST_NAMED = 20;
+// Whose desk a request is about: the signed-in operator's, else the one named in the browser's cookie, else the shared one.
+function deskKeyOf(cookies, operator) {
+  if (operator) return { key: `operator ${operator}`, name: operator, operator };
+  const name = cookies?.match(/(?:^|; )desk=([\w-]{1,20})(?=;|$)/)?.[1];
+  return name ? { key: `desk ${name}`, name: `Desk ${name}` } : SHARED;
+}
+function deskOf({ key, name, operator = null }) {
+  if (!desks.find(key) && key.startsWith('desk ') && desks.all().length > MOST_NAMED)
+    throw Object.assign(Error('Too many desks are open.'), { status: 503 });
+  const desk = desks.open(key, name);
+  desk.operator = operator;
+  if (!desk.pages.size) desk.leftAt = Date.now(); // it just asked for something
+  return desk;
+}
+const isShown = (call) => desks.all().some((desk) => desk.call === call);
+// The operator of this desk is talking on it. Until Accept a desk only shows a call.
+const talking = (desk) => desks.holds(desk) && agent.onTheLine(desk.call);
 // A phone without a call gets an empty one that nobody keeps, so its taps cannot reach anyone else's.
 const callOf = (phone) => calls.get(phone) ?? agent.newState();
 const SERVER = randomUUID(); // new at every start, so a page can tell a call that ended from one this server never knew
@@ -64,11 +91,11 @@ function tooMany(call) {
   return ++use.requests > MOST_A_MINUTE;
 }
 // Room for one more call. When all places are taken, a call that nobody is behind any more makes way: its phone is
-// gone or never opened the page. A caller who is there, and the call on the desk, are never put out.
+// gone or never opened the page. A caller who is there, and a call on a desk, are never put out.
 function makeRoom() {
   if (calls.size < MOST_CALLS) return;
   const here = new Set(clients.values());
-  const left = [...calls].find(([phone, call]) => call !== state && (call.contact === 'lost' || !here.has(phone)));
+  const left = [...calls].find(([phone, call]) => !isShown(call) && (call.contact === 'lost' || !here.has(phone)));
   if (!left) throw Object.assign(Error('All lines are busy. Try again.'), { status: 503 });
   const [phone, call] = left;
   if (call.contact === 'lost') archive(call); // someone was there once; a flood of empty calls is not kept
@@ -84,13 +111,14 @@ const waitTimers = new WeakMap(); // by call
 const VOICES = retellReady() ? ['retell', ...VOICE_PROVIDERS] : VOICE_PROVIDERS;
 // VOICE in .env picks the starting voice (e.g. azure for testing, to save Retell credits).
 let voice = VOICES.includes(process.env.VOICE) ? process.env.VOICE : VOICES[0]; // switchable from the operator page
-let retell = null; // the live Retell call: { line, turn } while connected
+let retell = null; // the live Retell call: { line, turn, desk } while connected
+let retellFor = null; // who is calling Retell now: { desk, id, at }, id: the call they want to answer
 let retellAgent = null; // filled in once the tunnel and agent are ready
 // live: the AI plans every reply; code speaks the facts (agent.composeReply). fixed: only the set sentences.
 const MODES = ['live', 'fixed'];
 let mode = 'live';
-const clients = new Map(); // each open page: the phone it is, or null for the operator's side
-const proofPages = new Set(); // open pages of The Proof (agent/proof.js): they only read, and are no desk
+const clients = new Map(); // each open page: the phone it is, or the desk it shows
+const proofPages = new Map(); // open pages of The Proof (agent/proof.js), with the key of their desk: they only read, and are no desk
 const photos = new WeakMap(); // the photo of each call, by its state: gone from memory when the call is
 
 // Calls that have ended, newest first, with their facts and log. The city view's list gets the summary only;
@@ -216,7 +244,10 @@ recentCalls()
 const sendTo = (client, event, data) => client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 // elapsed, not a clock time: the phones' clocks may disagree with the server's.
 const view = (call) => {
-  const line = call.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(call, call !== state);
+  // Everyone on duty is with someone else. With no operator there at all, that would not be true.
+  const present = desks.all().filter((desk) => desks.isHere(desk) || desks.all().length === 1);
+  const busy = present.length > 0 && !present.some((desk) => desk.call === call);
+  const line = call.status === 'idle' ? { icons: [], text: '' } : agent.screenLine(call, busy);
   return {
     ...call,
     server: SERVER,
@@ -245,45 +276,55 @@ function namePlace(call) {
   });
 }
 // Everyone who is calling, the most urgent first, for the operator to choose from: what happened, where, how long ago,
-// how urgent and why. A new call never takes the desk from the one ringing: Accept must answer the call it was pressed for.
-const incoming = () =>
-  inOrder().map((call) => ({
+// how urgent and why. A call another operator has is not listed.
+const incoming = (desk) =>
+  desks.free(desk).map((call) => ({
     id: call.id,
-    type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
+    type: kindOf(call),
     status: call.status,
     waited: Date.now() - call.startedAt,
     location: call.location,
     place: places.get(call)?.name ?? null,
     level: agent.urgencyOf(call, Date.now()).level,
     why: agent.urgencyOf(call, Date.now()).why,
+    dropped: desks.wasDropped(call), // its operator disappeared
   }));
 const familyFor = (call) => {
   const link = familyLinkOf(call);
   return link && { link, opened: familyOpened.has(call) };
 };
-// A phone sees its own call and nothing about the others. The operator also sees who is waiting,
+const kindOf = (call) => (agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type);
+// A phone sees its own call and nothing about the others or about the operators. The operator also sees who is waiting,
 // and may choose among them until a call is picked up (canPick).
-const viewFor = (phone) =>
-  phone === null
-    ? {
-        ...view(state),
-        crewLink: state.id ? `/crew/${crewKeyOf(state)}` : null,
-        waiting: waiting().map((call) => ({
-          id: call.id,
-          type: agent.kindUnknown(call) ? 'fall' : call.facts.emergency_type,
-          level: agent.urgencyOf(call, Date.now()).level,
-        })),
-        incoming: incoming(),
-        canPick: !state.answeredAt,
-        suggestions: agent.suggestions(state),
-      }
-    : { ...view(callOf(phone)), family: familyFor(callOf(phone)) };
+const viewForPhone = (phone) => ({ ...view(callOf(phone)), family: familyFor(callOf(phone)) });
+function viewForDesk(desk) {
+  const { call } = desk;
+  const mine = desks.holds(desk);
+  return {
+    ...view(call),
+    // Help was approved, and then its operator disappeared: here it rings until someone takes it over.
+    ...(call.status === 'approved' && !mine && { status: 'ringing' }),
+    crewLink: call.id ? `/crew/${crewKeyOf(call)}` : null,
+    waiting: desks
+      .free()
+      .filter((other) => other !== call)
+      .map((other) => ({ id: other.id, type: kindOf(other), level: agent.urgencyOf(other, Date.now()).level })),
+    incoming: incoming(desk),
+    canPick: !mine,
+    suggestions: mine ? agent.suggestions(call) : [],
+    moved: desk.moved, // the call that was here and went to another operator: { id, by }
+    team: desks
+      .onDuty()
+      .filter((other) => other !== desk)
+      .map((other) => ({ name: other.name, type: desks.holds(other) ? kindOf(other.call) : null })),
+  };
+}
+const viewFor = (page) => (typeof page === 'string' ? viewForPhone(page) : viewForDesk(page));
 // The Proof: when each line was written, what a spoken one held, and when the operator knew what and where. Kept off
 // the call, so it is neither saved nor sent to the caller's phone.
 const writtenAt = new WeakMap(); // by line of the log
 const saidWith = new WeakMap(); // by line of the log: its facts (factsNow)
 const knewAt = new WeakMap(); // by call: { what, where }
-let lastProof = null; // of the call that ended last, until another is picked up
 function knew(call, about) {
   if (!knewAt.has(call)) knewAt.set(call, {});
   knewAt.get(call)[about] ??= Date.now();
@@ -292,31 +333,48 @@ function proofOf(call) {
   const log = call.log.map((line) => ({ ...line, at: writtenAt.get(line), said: saidWith.get(line) }));
   return agent.proof({ ...call, log }, knewAt.get(call));
 }
-function logSaid(entry, facts) {
-  state.log.push(entry);
+function logSaid(call, entry, facts) {
+  call.log.push(entry);
   writtenAt.set(entry, Date.now()); // now: the next update waits until its clip is made
   saidWith.set(entry, facts);
 }
-const proofNow = () => (state.answeredAt || !lastProof ? proofOf(state) : lastProof);
+// The call of the viewer's own desk, or the one that ended there last (lastProof), until another is picked up. A projector
+// signed in as nobody in particular has no calls: it shows the newest call of any desk.
+function proofNow(key) {
+  const own = desks.find(key);
+  if (own && desks.holds(own)) return proofOf(own.call);
+  if (own?.lastProof) return own.lastProof.proof;
+  const talks = desks.all().filter(desks.holds);
+  if (talks.length) return proofOf(talks.reduce((a, b) => (b.call.answeredAt > a.call.answeredAt ? b : a)).call);
+  const ended = desks.all().flatMap(({ lastProof }) => lastProof ?? []);
+  if (ended.length) return ended.reduce((a, b) => (b.at > a.at ? b : a)).proof;
+  return proofOf(own?.call ?? agent.newState());
+}
+const sendProof = () => {
+  for (const [page, key] of proofPages) sendTo(page, 'proof', proofNow(key));
+};
 // Every change passes through here, so this is where a prepared call starts to ring.
 const publish = () => {
   for (const call of calls.values())
     for (const line of call.log) if (!writtenAt.has(line)) writtenAt.set(line, Date.now());
-  if (state.answeredAt && state.location) knew(state, 'where');
+  desks.seat();
+  for (const desk of desks.all()) if (desks.holds(desk) && desk.call.location) knew(desk.call, 'where');
   for (const call of calls.values()) if (agent.readyToCall(call, Date.now() - call.startedAt)) call.status = 'ringing';
   // The opening is recorded while the phone rings, so it starts the moment the operator accepts.
-  if (state.status === 'ringing' && voice === 'elevenlabs')
-    agent
-      .situationParts(state)
-      .filter(Boolean)
-      .forEach((part) => tts(part, voice));
+  if (voice === 'elevenlabs')
+    for (const call of new Set(desks.all().map((desk) => desk.call)))
+      if (call.status === 'ringing')
+        agent
+          .situationParts(call)
+          .filter(Boolean)
+          .forEach((part) => tts(part, voice));
   for (const call of calls.values()) {
     planFollowUps(call);
     armReplyTimer(call);
     namePlace(call);
   }
-  for (const [client, phone] of clients) sendTo(client, 'state', viewFor(phone));
-  for (const page of proofPages) sendTo(page, 'proof', proofNow());
+  for (const [client, page] of clients) sendTo(client, 'state', viewFor(page));
+  sendProof();
 };
 
 // The clips of a call are made at the same time but reach the desk in the order they were said: a slow old line must
@@ -352,7 +410,7 @@ const factsNow = (call, slots, text, about) =>
     ].map((key) => [key, agent.valueOf(call, key)]),
   );
 
-// Only the call on the desk is spoken. What a waiting caller taps is told when the operator picks up.
+// Only a call that an operator has is spoken, and only at that desk. What a waiting caller taps is told at the pickup.
 const greeting = new WeakSet(); // calls whose opening is still being made: news waits for it, or the operator never hears who is calling
 async function speak(
   call,
@@ -360,7 +418,9 @@ async function speak(
   urgent = false,
   { first = false, last = false, reply = false, corrects, about } = {},
 ) {
-  if (call !== state) return;
+  const desk = desks.holderOf(call);
+  if (!desk) return;
+  const onRetell = retell?.desk === desk;
   const said = voiceOf(call);
   if (urgent) {
     if (Date.now() - said.urgentAt < LISTEN_AGAIN_MS) lines = lines.filter((line) => line !== agent.URGENT);
@@ -368,14 +428,14 @@ async function speak(
   }
   // One clip per reply, so the voice carries on through the sentences instead of stopping after each.
   // Gemini's free voice keeps one saved clip per sentence (about 10 new ones a day).
-  if (voice !== 'gemini' || retell) lines = [agent.natural(call, lines.join(' '))]; // in words that fit the moment
-  if (retell) {
+  if (voice !== 'gemini' || onRetell) lines = [agent.natural(call, lines.join(' '))]; // in words that fit the moment
+  if (onRetell) {
     // Retell speaks it. During the operator's turn the words are the answer to that turn;
     // otherwise (a tap, a timeout, urgent news) the agent cuts in at once.
     for (const text of lines) {
-      const from = agent.factsIn(state, text);
+      const from = agent.factsIn(call, text);
       const facts = factsNow(call, from, text, about);
-      logSaid({ who: 'ai', text, from }, facts);
+      logSaid(call, { who: 'ai', text, from }, facts);
       Object.assign(said.told, facts);
       if ('emergency_type' in facts) knew(call, 'what');
     }
@@ -395,10 +455,10 @@ async function speak(
   if (overtakes) said.cutBy = said.last;
   try {
     for (const text of lines) {
-      const from = agent.factsIn(state, text);
+      const from = agent.factsIn(call, text);
       const facts = factsNow(call, from, text, about);
       const entry = { who: 'ai', text, from };
-      logSaid(entry, facts);
+      logSaid(call, entry, facts);
       const audio = await tts(text, voice, agent.moodOf);
       await before;
       if (said.cuts !== cuts) {
@@ -408,7 +468,7 @@ async function speak(
           return void sayRest(call, facts);
         }
       }
-      if (state !== call) return;
+      if (desks.holderOf(call) !== desk) return; // it ended, or another operator has it now
       const id = randomUUID();
       if (Object.keys(facts).length) {
         said.facts.set(id, facts);
@@ -416,7 +476,8 @@ async function speak(
       }
       const line = { id, text, audio, first, last, urgent, reply, facts, corrects };
       if (urgent) said.unbegun.set(id, { line, contact: call.contact });
-      for (const [client, phone] of clients) if (phone === null || callOf(phone) === call) sendTo(client, 'say', line);
+      for (const [client, page] of clients)
+        if (page === desk || (typeof page === 'string' && callOf(page) === call)) sendTo(client, 'say', line);
     }
   } finally {
     if (cutsIn) said.urgent -= 1;
@@ -426,12 +487,14 @@ async function speak(
 }
 
 // A desk that was cut off gets the urgent lines that no desk began to say, if they are still true.
-function sayUnbegun(client) {
-  const unbegun = voices.get(state)?.unbegun ?? new Map();
+function sayUnbegun(client, desk) {
+  if (!desks.holds(desk)) return;
+  const { call } = desk;
+  const unbegun = voices.get(call)?.unbegun ?? new Map();
   for (const [id, { line, contact }] of unbegun) {
     const keys = Object.keys(line.facts);
     // Without a fact in it, the line is about the phone: gone, quiet or back.
-    const holds = keys.length ? stillTrue(state, line.facts).length === keys.length : state.contact === contact;
+    const holds = keys.length ? stillTrue(call, line.facts).length === keys.length : call.contact === contact;
     if (holds) sendTo(client, 'say', line);
     else unbegun.delete(id);
   }
@@ -610,17 +673,17 @@ async function notUnderstood(call, { spoken }) {
   if (!again) await speak(call, [agent.LINES.repeat], false, isReply);
 }
 
-async function live(event, fallback) {
-  const call = state;
+async function live(desk, event, fallback) {
+  const { call } = desk;
   try {
-    const r = await think(state, event);
-    if (state !== call) return {}; // reset while the AI was thinking: this reply is for an old call
+    const r = await think(call, event);
+    if (desks.holderOf(call) !== desk) return {}; // it ended or changed hands while the AI was thinking
     if (r.sound === 'noise') return r; // nobody spoke: say nothing
     if (r.sound === 'unclear') {
       await notUnderstood(call, { spoken: true });
       return { ...r, unclear: true };
     }
-    if (r.heard && !event.intro && !event.slot) state.log.push({ who: 'operator', text: r.heard });
+    if (r.heard && !event.intro && !event.slot) call.log.push({ who: 'operator', text: r.heard });
     const nothing = !r.facts.length && !r.ask.length && !r.recall.length && ['other', 'statement'].includes(r.slot);
     if (r.say === 'unclear' && nothing) {
       publish();
@@ -630,7 +693,7 @@ async function live(event, fallback) {
     call.unclear = false;
     // A ready question that is not for this emergency ("is the car on fire?" in an accident, "are you outside?"
     // in a fire) is not refused: the operator's own words go to the phone, below as yes/no if those can answer it.
-    if (agent.QUESTIONS[r.slot] && !agent.fits(r.slot, state.facts.emergency_type) && r.heard) r.slot = 'custom';
+    if (agent.QUESTIONS[r.slot] && !agent.fits(r.slot, call.facts.emergency_type) && r.heard) r.slot = 'custom';
     // "How many are trapped?" is not "is anyone trapped?": a yes/no question would lose the number.
     if (agent.QUESTIONS[r.slot]?.[0] === 'yes' && buttonsFor(r.heard ?? '') === 'number')
       [r.ask, r.slot] = [r.ask.filter((slot) => slot !== r.slot), 'custom'];
@@ -639,15 +702,15 @@ async function live(event, fallback) {
     // A ready picture question beats a screen of the AI's own for the same thing: its answer is a fixed sentence.
     // ponytail: so "how many people, and what colour is the car?" asks only the first; the operator asks the
     // second again. Queue the second screen if operators do ask two such things at once.
-    const named = r.ask.find((slot) => agent.fits(slot, state.facts.emergency_type));
+    const named = r.ask.find((slot) => agent.fits(slot, call.facts.emergency_type));
     if (r.slot === 'custom' && named) r.slot = named;
     // Already answered on the phone: the answer is told again, and the question is not sent again.
-    if (r.slot === 'custom' && agent.recalled(state, r.recall).length) r.slot = 'other';
+    if (r.slot === 'custom' && agent.recalled(call, r.recall).length) r.slot = 'other';
     // The AI picked a line about itself or the call ("they cannot speak", "I can't ask for a name"): the
     // operator was talking to it, so their words are not put on the person's phone as a question.
     if (r.slot === 'custom' && (agent.SAY[r.say] || r.say === 'summary') && r.say !== 'grateful') r.slot = 'other';
     // The operator repeated the question the person is still looking at: it stays as it is.
-    const stillWaiting = r.repeat && state.message?.answers && !state.message.read;
+    const stillWaiting = r.repeat && call.message?.answers && !call.message.read;
     const show = agent.cleanShow(r.show, r.slot === 'custom');
     // The AI drew no usable answers for an open question: yes and no under it would mean nothing.
     if (r.slot === 'custom' && !stillWaiting && show.answers === 'yes_no') {
@@ -656,15 +719,15 @@ async function live(event, fallback) {
       if (!buttons) Object.assign(r, { slot: 'other', say: 'cannot_ask' });
     }
     if (['instruction', 'custom'].includes(r.slot) && !stillWaiting && !event.intro && !event.slot) {
-      agent.passOn(state, r.heard, show);
+      agent.passOn(call, r.heard, show);
       publish(); // the user reads it at once; the voice follows
     }
-    const { say, asks, blocked } = agent.composeReply(state, r, event);
+    const { say, asks, blocked } = agent.composeReply(call, r, event);
     if (blocked) {
       console.log("  gate blocked the AI's own words");
-      state.log.push({ who: 'gate', text: r.talk, why: blocked }); // shown to the operator: what was stopped
+      call.log.push({ who: 'gate', text: r.talk, why: blocked }); // shown to the operator: what was stopped
     }
-    for (const slot of asks) agent.askUser(state, slot);
+    for (const slot of asks) agent.askUser(call, slot);
     armWaitTimer(call);
     publish(); // the picture reaches the phone now; the voice follows when its clip is ready
     await speak(call, [say], false, isReply);
@@ -731,12 +794,12 @@ function showWords(call, text) {
   return [agent.messageLine(call)];
 }
 
-async function handleQuestion(input) {
-  if (!agent.onTheLine(state)) return NO_CALL;
-  const call = state;
+async function handleQuestion(desk, input) {
+  if (!talking(desk)) return NO_CALL;
+  const { call } = desk;
   if (input.audio) {
     const text = await hear(input); // Azure, with its key: then the clip is handled as typed words
-    if (state !== call) return NO_CALL; // it ended while the clip was being heard
+    if (desks.holderOf(call) !== desk) return NO_CALL; // it ended while the clip was being heard
     if (text === '') return { sound: 'noise' };
     if (text && isEcho(call, text)) return { sound: 'noise' };
     if (text) input = { text, spoken: true };
@@ -747,43 +810,43 @@ async function handleQuestion(input) {
   if (chat || quick) call.unclear = false;
   if (chat) {
     console.log(`quick -> ${chat.say ?? chat.slot}`);
-    state.log.push({ who: 'operator', text: input.text });
-    await speak(call, [agent.composeReply(state, chat).say], false, isReply);
+    call.log.push({ who: 'operator', text: input.text });
+    await speak(call, [agent.composeReply(call, chat).say], false, isReply);
     return { text: input.text, slot: chat.slot };
   }
   // The questions every operator asks need no AI: recognised by their words, answered or asked at once.
   if (quick) {
     console.log(`quick -> ${quick}`);
-    state.log.push({ who: 'operator', text: input.text });
-    const { say, ask } = agent.composeReply(state, { talk: '', facts: [quick], ask: null, slot: quick });
-    if (ask) agent.askUser(state, ask);
+    call.log.push({ who: 'operator', text: input.text });
+    const { say, ask } = agent.composeReply(call, { talk: '', facts: [quick], ask: null, slot: quick });
+    if (ask) agent.askUser(call, ask);
     armWaitTimer(call);
     publish();
     await speak(call, [say], false, isReply);
     return { text: input.text, slot: quick };
   }
   if (mode === 'live') {
-    const r = await live(input, () => (input.text ? showWords(call, input.text) : [agent.LINES.repeat]));
+    const r = await live(desk, input, () => (input.text ? showWords(call, input.text) : [agent.LINES.repeat]));
     armWaitTimer(call);
     return { text: r.heard, slot: r.slot, sound: r.sound, unclear: r.unclear };
   }
   const understood = await understand(input);
-  if (state !== call) return NO_CALL;
+  if (desks.holderOf(call) !== desk) return NO_CALL;
   const { transcript, sound } = understood;
   // Not sorted (the AI failed), but heard: the words go to the phone, never "please repeat".
   const slot = understood.slot ?? (transcript && (looksAsked(transcript) ? 'custom' : 'instruction'));
   if (sound === 'noise') return { sound };
-  state.log.push({ who: 'operator', text: transcript || '(unclear)' });
-  if (slot === 'instruction') agent.passOn(state, transcript);
+  call.log.push({ who: 'operator', text: transcript || '(unclear)' });
+  if (slot === 'instruction') agent.passOn(call, transcript);
   const answers = slot === 'custom' && buttonsFor(transcript); // no AI pictures here: yes and no, or a number
-  if (answers) agent.passOn(state, transcript, agent.cleanShow({ answers }, true));
+  if (answers) agent.passOn(call, transcript, agent.cleanShow({ answers }, true));
   publish();
   if (slot === 'custom' && !answers) {
     await speak(call, [agent.LINES.other], false, isReply);
     return { text: transcript, slot: 'other' };
   }
   // No answer in time, or nothing heard: ask to repeat rather than guess.
-  await speak(call, slot && transcript ? agent.answer(state, slot).say : [agent.LINES.repeat], false, isReply);
+  await speak(call, slot && transcript ? agent.answer(call, slot).say : [agent.LINES.repeat], false, isReply);
   armWaitTimer(call);
   return { text: transcript, slot };
 }
@@ -830,16 +893,15 @@ function readMarks(text) {
 }
 
 // Once help is approved and the place is known, find the way by road and let the ambulance set off.
-let routing = false;
-async function dispatchHelp() {
-  if (routing || !agent.canSendHelp(state)) return;
-  const call = state;
-  const place = state.location;
-  routing = true;
-  const route = await roadRoute(agent.ambulanceStart(state), place);
-  routing = false;
-  if (state !== call || state.location !== place) return dispatchHelp(); // it changed meanwhile: look again
-  agent.sendHelp(state, Date.now(), route);
+const routing = new WeakSet(); // calls whose way is being looked up
+async function dispatchHelp(call) {
+  if (routing.has(call) || hasEnded(call) || !agent.canSendHelp(call)) return;
+  const place = call.location;
+  routing.add(call);
+  const route = await roadRoute(agent.ambulanceStart(call), place).finally(() => routing.delete(call));
+  if (hasEnded(call)) return;
+  if (call.location !== place) return dispatchHelp(call); // it changed meanwhile: look again
+  agent.sendHelp(call, Date.now(), route);
   publish();
 }
 
@@ -894,25 +956,28 @@ async function receivePhoto(call, jpeg, flag) {
     .catch((e) => console.error('photo not told:', problem(e)));
 }
 
-function answerCall() {
-  state.status = 'active';
-  state.answeredAt = Date.now();
+// The operator takes the call their desk shows. The first one to press gets it: nothing here waits for anything.
+function answerCall(desk, operator) {
+  const { call } = desk;
+  if (!desks.claim(desk, call)) return;
+  if (operator) acceptedBy.set(call, operator);
+  if (call.status !== 'approved') call.status = 'active'; // taken over from an operator who disappeared: still approved
+  call.answeredAt ??= Date.now();
   publish();
-  const call = state;
   greeting.add(call);
   // Fixed words: no AI to wait for, and always the same greeting. Its first sentence is always recorded, so it is
   // heard at once while the rest, which depends on what was tapped, is still being made.
   // Each part is its own clip: most are recorded sentences, so the operator never waits in silence for one long clip.
-  if (retell) {
+  if (retell?.desk === desk) {
     greeting.delete(call);
-    return speak(state, [agent.situation(state)]);
+    return speak(call, [agent.situation(call)]);
   }
   // The first two say who is calling and what happened: nothing comes before them. The last one gives the operator
   // the turn, so what is tapped meanwhile comes before it.
   const parts = agent
-    .situationParts(state)
+    .situationParts(call)
     .filter(Boolean)
-    .map((part, i, all) => speak(state, [part], false, { first: i < 2, last: i === all.length - 1 }));
+    .map((part, i, all) => speak(call, [part], false, { first: i < 2, last: i === all.length - 1 }));
   // Once the desk has every part, it puts urgent news in the right place itself. A slow voice holds it up only so long.
   const longest = new Promise((done) => setTimeout(done, Number(process.env.GREETING_MS ?? 9000)));
   Promise.race([Promise.allSettled(parts), longest]).then(() => greeting.delete(call));
@@ -921,9 +986,10 @@ function answerCall() {
 
 // One turn of a Retell call: run the operator's words through the same agent, collect what it says,
 // and send that back as this turn's reply (empty if it stays quiet).
+const retellDesks = new WeakMap(); // by line: the desk whose call it carries
 async function retellTurn(line, id, run) {
   const turn = [];
-  retell = { line, turn };
+  retell = { line, turn, desk: retellDesks.get(line) };
   try {
     await run();
   } catch (e) {
@@ -933,9 +999,35 @@ async function retellTurn(line, id, run) {
   line.respond(id, turn.join(' '));
 }
 
+// An operator who disappeared gives the call back, so another one takes it. The next one is told everything from the
+// beginning, so what the last one had heard no longer counts.
+const canAnswer = (desk) => !desks.holds(desk) && ['ringing', 'preparing', 'approved'].includes(desk.call.status);
+function giveBackCalls() {
+  const left = desks.giveBack();
+  for (const call of left) {
+    if (call.status === 'active') call.status = 'ringing';
+    call.unclear = false;
+    voices.delete(call);
+    greeting.delete(call);
+    call.log.push({ who: 'user', text: 'desk: the operator was disconnected, the call is back in the line' });
+  }
+  return left.length > 0;
+}
+let onDuty = '';
+setInterval(() => {
+  const now = desks
+    .onDuty()
+    .map(({ key }) => key)
+    .join('\n'); // everyone's desk shows who is on duty
+  if (giveBackCalls() || now !== onDuty) publish();
+  onDuty = now;
+}, 1000).unref();
+
+const RETELL_DIAL_MS = 20e3; // connecting takes a few seconds; after this the line is free again
 const LONGEST_WORDS = 2000; // letters in one typed question: it is shown on the phone and sent to the AI
 
-// Each route gets the body, then the call of the phone that sent it. The operator's routes use the call on the desk.
+// Each route gets the body, then the call of the phone that sent it. The operator's routes get their desk
+// instead of that phone's call (staff), and use the call on it.
 const routes = {
   // fall: the phone felt a hard fall just before (true), or nobody touched it after one and it calls by itself ('auto').
   'POST /start': ({ emergency_type, scanning, fall, ...location }, _, phone) => {
@@ -954,7 +1046,6 @@ const routes = {
     call.status = 'preparing';
     agent.nextQuestion(call);
     calls.set(phone || randomUUID(), call); // help must never fail for want of an id
-    if (state.status === 'idle') state = call;
     setTimeout(publish, agent.PREPARE_MS); // ring by then, answered or not
     armWaitTimer(call);
     const where = call.location ? ', location shared' : '';
@@ -967,19 +1058,32 @@ const routes = {
     publish();
   },
   // The operator chooses whom to take. Only until a call is picked up: nobody is left in the middle of one.
-  'POST /pick': ({ id }) => {
+  'POST /pick': ({ id }, desk) => {
     const call = [...calls.values()].find((waiting) => waiting.id === id);
-    if (!call || state.answeredAt) return;
-    state = call;
+    if (!call || desks.holds(desk)) return;
+    if (desks.holderOf(call)) return { taken: desks.holderOf(call).name };
+    Object.assign(desk, { call, moved: null });
     publish();
   },
   // The operator may pick up while the caller is still answering the first pictures: nobody is made to wait.
   // id: the call the operator was looking at, so a late press cannot answer the next caller.
-  'POST /accept': ({ id }, _, __, operator) => {
-    if (id && id !== state.id) return;
-    if (!['ringing', 'preparing'].includes(state.status)) return;
-    if (operator) acceptedBy.set(state, operator);
-    return answerCall();
+  // taken: another operator was faster.
+  'POST /accept': ({ id }, desk, _, operator) => {
+    const wanted = id && [...calls.values()].find((call) => call.id === id);
+    const holder = wanted && desks.holderOf(wanted);
+    if (holder && holder !== desk) return { taken: holder.name };
+    if ((id && id !== desk.call.id) || !canAnswer(desk)) return;
+    return answerCall(desk, operator);
+  },
+  // The desk is about to call Retell, which carries one call at a time. busy: another desk is using it.
+  'POST /retell': ({ id }, desk) => {
+    const calling = retellFor && Date.now() - retellFor.at < RETELL_DIAL_MS;
+    if ((retell && retell.desk !== desk) || (calling && retellFor.desk !== desk)) return { busy: true };
+    retellFor = { desk, id: id ?? desk.call.id, at: Date.now() };
+  },
+  // The desk's page is still there: sent every few seconds.
+  'POST /beat': (_, desk) => {
+    desk.beatAt = Date.now();
   },
   // A caller can mark other people without changing the dispatch location.
   'POST /flag': ({ session, id, remove, lat, lng }, call) => {
@@ -1009,7 +1113,7 @@ const routes = {
     if (location.confirmed) handTouched(call); // a pin set by hand; GPS alone is not a touch
     if (location.confirmed) call.log.push({ who: 'user', text: 'location confirmed on the map' });
     if (agent.helpIsOff(call)) call.help = null; // the place moved, by a pin or a better GPS fix: find a new way there
-    dispatchHelp();
+    dispatchHelp(call);
     publish(); // the map moves at once; the voice follows
     if (say.length) await speak(call, say);
   },
@@ -1077,58 +1181,65 @@ const routes = {
     if (say.length) await speak(call, say);
   },
   // spoken: heard by the desk's microphone, so it may be the room and not the operator.
-  'POST /ask': ({ text = '', spoken }) => {
+  'POST /ask': ({ text = '', spoken }, desk) => {
     if (typeof text !== 'string') throw new agent.Refused('No words');
     if (text.length > LONGEST_WORDS) throw new agent.Refused('Too long. Ask one thing at a time.');
     if (!text.trim() && spoken !== true) return {}; // Enter in an empty box is not a question
-    return handleQuestion({ text: text.trim(), spoken: spoken === true });
+    return handleQuestion(desk, { text: text.trim(), spoken: spoken === true });
   },
   // The operator pressed a question the AI suggested. It goes to the phone as their own, without another look by the AI.
-  'POST /suggestion': ({ id, slot, question }) => {
-    if (!agent.onTheLine(state) || id !== state.id) return;
-    state.log.push({ who: 'operator', text: agent.takeSuggestion(state, { slot, question }) });
-    armWaitTimer(state);
+  'POST /suggestion': ({ id, slot, question }, desk) => {
+    const { call } = desk;
+    if (!talking(desk) || id !== call.id) return;
+    call.log.push({ who: 'operator', text: agent.takeSuggestion(call, { slot, question }) });
+    armWaitTimer(call);
     publish();
   },
   // id: the call the operator was looking at, so a late press cannot decide the next one.
-  'POST /decision': ({ approve, id }) => {
+  'POST /decision': ({ approve, id }, desk) => {
+    const { call } = desk;
     if (typeof approve !== 'boolean') throw new agent.Refused('Approve or reject?');
-    if (!agent.canDecide(state) || (id && id !== state.id)) return;
-    state.status = approve ? 'approved' : 'rejected';
-    if (approve) state.approvedOn ??= agent.valuesNow(state);
-    if (!approve) return closeCall(state.id); // no help is coming: the call ends, and is kept as rejected
-    dispatchHelp();
-    armStay(state); // from here nobody asks them anything: the phone stays with them
+    if (!desks.holds(desk) || !agent.canDecide(call) || (id && id !== call.id)) return;
+    call.status = approve ? 'approved' : 'rejected';
+    if (approve) call.approvedOn ??= agent.valuesNow(call);
+    if (!approve) return closeCall(desk, call.id); // no help is coming: the call ends, and is kept as rejected
+    dispatchHelp(call);
+    armStay(call); // from here nobody asks them anything: the phone stays with them
     publish();
   },
   // The desk left out a line because one of its facts was corrected before it was heard. Two desks may both say so.
-  'POST /outdated': ({ id }) => {
-    const said = voices.get(state);
+  'POST /outdated': ({ id }, desk) => {
+    if (!desks.holds(desk)) return;
+    const { call } = desk;
+    const said = voices.get(call);
     const left = said?.facts.get(id);
     said?.unbegun.delete(id);
     if (!said?.facts.delete(id)) return;
     const entry = said.unheard.get(id); // none if they heard its beginning before something urgent cut it off
     if (entry) entry.unsaid = true;
     publish();
-    return sayRest(state, left);
+    return sayRest(call, left);
   },
   // The desk began to say this line: only what was heard needs correcting later.
-  'POST /told': ({ id }) => {
-    const said = voices.get(state);
+  'POST /told': ({ id }, desk) => {
+    if (!desks.holds(desk)) return;
+    const { call } = desk;
+    const said = voices.get(call);
     const facts = said?.facts.get(id);
     Object.assign(said?.told ?? {}, facts);
     said?.unheard.delete(id);
     said?.unbegun.delete(id);
     if (facts && 'emergency_type' in facts) {
-      knew(state, 'what');
-      for (const page of proofPages) sendTo(page, 'proof', proofNow());
+      knew(call, 'what');
+      sendProof();
     }
   },
   // The operator has seen that something changed after they approved help.
-  'POST /noted': ({ key, id }) => {
-    if ((id && id !== state.id) || !Object.hasOwn(state.changed, key)) return;
-    state.changed[key].noted = true;
-    state.log.push({ who: 'operator', text: 'Seen: changed after approval' });
+  'POST /noted': ({ key, id }, desk) => {
+    const { call } = desk;
+    if (!desks.holds(desk) || (id && id !== call.id) || !Object.hasOwn(call.changed, key)) return;
+    call.changed[key].noted = true;
+    call.log.push({ who: 'operator', text: 'Seen: changed after approval' });
     publish();
   },
   // The user has seen the operator's message. lines: what was on their screen.
@@ -1172,28 +1283,28 @@ const routes = {
   },
   // The call on the desk ends and the most urgent caller comes next.
   // id: the call the operator meant, so a second press cannot end the next one.
-  'POST /reset': ({ id }) => closeCall(id),
+  'POST /reset': ({ id }, desk) => closeCall(desk, id),
   // Help arrived.
-  'POST /resolve': ({ id }) => {
-    if (agent.canResolve(state)) closeCall(id, 'resolved');
+  'POST /resolve': ({ id }, desk) => {
+    if (desks.holds(desk) && agent.canResolve(desk.call)) closeCall(desk, id, 'resolved');
   },
   // Operator accounts (auth.js). Anyone signed in may add or remove one, but not their own.
   'GET /dashboard/operators': () => auth.operators(),
   'POST /dashboard/operators': ({ email, password }) => auth.addOperator(email, password),
   'POST /dashboard/operators/remove': ({ id }, _, __, operator) => auth.removeOperator(id, operator),
 };
-function closeCall(id, outcome) {
-  if (id && id !== state.id) return;
-  if (state.answeredAt) lastProof = { ...proofOf(state), over: true };
-  keepCrewCard(state, outcome);
-  closeFamilyLink(state, outcome);
-  archive(state, outcome);
-  clearTimeout(waitTimers.get(state));
-  clearTimeout(replyTimers.get(state)?.timer);
-  clearTimeout(stayTimers.get(state));
-  for (const [phone, call] of calls) if (call === state) calls.delete(phone);
-  state = inOrder()[0] ?? agent.newState();
-  publish();
+function closeCall(desk, id, outcome) {
+  const { call } = desk;
+  if (id && id !== call.id) return;
+  if (call.answeredAt) desk.lastProof = { at: Date.now(), proof: { ...proofOf(call), over: true } };
+  keepCrewCard(call, outcome);
+  closeFamilyLink(call, outcome);
+  archive(call, outcome);
+  clearTimeout(waitTimers.get(call));
+  clearTimeout(replyTimers.get(call)?.timer);
+  clearTimeout(stayTimers.get(call));
+  for (const [phone, open] of calls) if (open === call) calls.delete(phone);
+  publish(); // the next caller comes to this desk (desks.seat)
 }
 
 // A request's fields. Anything that is not a JSON object is the sender's mistake.
@@ -1354,11 +1465,20 @@ const server = createServer(async (req, res) => {
     }
     const operator = auth.operatorOf(req.headers.cookie);
     const role = operator ? 'host' : pin.roleOf(req.headers.cookie);
+    const deskKey = deskKeyOf(req.headers.cookie, operator);
     const page = findFile(pathname);
     const level = levelOf(req.method, pathname, { file: page, asUser: searchParams.get('role') === 'user' });
     if (!level) return json(404, { error: 'not found' });
     if ((req.method === 'POST' || pathname === '/logout') && fromElsewhere(req.headers))
       return json(403, { error: 'This came from another site.' });
+    // A second desk where nobody signs in: the browser remembers its name.
+    // Before the PIN, which would lose it. A name opens nothing.
+    if (page === 'public/operator/operator.html' && searchParams.has('desk')) {
+      const name = searchParams.get('desk');
+      const age = DESK_NAME.test(name) ? 86400 : 0;
+      res.setHeader('set-cookie', `desk=${age ? name : ''}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${secure}`);
+      return res.writeHead(302, { location: pathname, 'cache-control': 'no-store' }).end();
+    }
     if (!mayOpen(level, { operator, role }, locks)) {
       const needsPin = pin.required && role !== 'host';
       if (page) {
@@ -1369,7 +1489,7 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === '/launch') {
       if (pin.required && role !== 'host') return json(401, { length: pin.LENGTH, wait: pin.waitFor(addressOf(req)) });
-      const phones = new Set([...clients.values()].filter(Boolean)).size;
+      const phones = new Set([...clients.values()].filter((page) => page && typeof page === 'string')).size;
       return json(200, { ...(await phoneCode(req)), phones });
     }
     if (req.method === 'POST' && pathname === '/pin') {
@@ -1425,22 +1545,30 @@ const server = createServer(async (req, res) => {
     if (pathname === '/events') {
       if (searchParams.get('role') === 'proof') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-        proofPages.add(res);
+        proofPages.set(res, deskKey.key);
         req.on('close', () => proofPages.delete(res));
-        return sendTo(res, 'proof', proofNow());
+        return sendTo(res, 'proof', proofNow(deskKey.key));
       }
-      const mine = searchParams.get('role') === 'user' ? phoneOf(req) : null;
-      if (mine !== null && clients.size >= MOST_PAGES) return json(503, { error: 'Too many phones at once.' });
+      const desk = searchParams.get('role') === 'user' ? null : deskOf(deskKey);
+      const mine = desk ? null : phoneOf(req);
+      if (!desk && clients.size >= MOST_PAGES) return json(503, { error: 'Too many phones at once.' });
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      clients.set(res, mine);
-      if (mine !== null) callOf(mine).goneAt = null;
+      clients.set(res, desk ?? mine);
+      if (desk)
+        Object.assign(desk, { beatAt: null }).pages.add(res); // judged by its check-ins once it sends one
+      else callOf(mine).goneAt = null;
       req.on('close', () => {
         clients.delete(res);
+        if (desk) {
+          desk.pages.delete(res);
+          if (!desk.pages.size) desk.leftAt = Date.now();
+          return;
+        }
         // When the last page of a phone goes, that phone is gone.
-        if (mine !== null && ![...clients.values()].includes(mine)) callOf(mine).goneAt = Date.now();
+        if (![...clients.values()].includes(mine)) callOf(mine).goneAt = Date.now();
       });
-      sendTo(res, 'state', viewFor(mine));
-      return mine === null ? sayUnbegun(res) : undefined;
+      sendTo(res, 'state', viewFor(desk ?? mine));
+      return desk ? sayUnbegun(res, desk) : undefined;
     }
     if (pathname === '/speech-token') {
       // A ten-minute pass for Azure's live listening (operator-audio.js): the key itself never reaches the browser.
@@ -1455,7 +1583,7 @@ const server = createServer(async (req, res) => {
       return pass?.ok ? json(200, { token: await pass.text(), region }) : json(404, { error: 'no live listening' });
     }
     if (pathname === '/handover') {
-      return json(200, agent.handover(state, Date.now()));
+      return json(200, agent.handover(desks.find(deskKey.key)?.call ?? agent.newState(), Date.now()));
     }
     if (pathname === '/config') {
       const id = phoneOf(req) ? undefined : randomUUID();
@@ -1484,7 +1612,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && pathname === '/talk') {
       const audio = await readBody(req);
-      return json(200, await handleQuestion({ audio, mime: req.headers['content-type'] || 'audio/webm' }));
+      return json(
+        200,
+        await handleQuestion(deskOf(deskKey), { audio, mime: req.headers['content-type'] || 'audio/webm' }),
+      );
     }
     if (req.method === 'POST' && pathname === '/photo')
       return json(200, await receivePhoto(callOf(phone), await readBody(req), searchParams));
@@ -1498,7 +1629,7 @@ const server = createServer(async (req, res) => {
     const route = routes[`${req.method} ${pathname}`];
     if (route) {
       const body = await readFields(req, 1e5);
-      return json(200, await route(body, callOf(phone), phone, operator));
+      return json(200, await route(body, level === 'staff' ? deskOf(deskKey) : callOf(phone), phone, operator));
     }
 
     const clip = CLIPS.get(pathname.match(/^\/audio\/([0-9a-f]{40})\.mp3$/)?.[1]);
@@ -1537,9 +1668,18 @@ const server = createServer(async (req, res) => {
 
 // Retell connects when the operator starts a Retell call. Picking up answers the ringing call.
 attachRetell(server, {
-  onOpen: (line) =>
-    retellTurn(line, 0, () => (['ringing', 'preparing'].includes(state.status) ? answerCall() : undefined)), // as /accept does
-  onTurn: (said, line, id) => retellTurn(line, id, () => (said ? handleQuestion({ text: said }) : undefined)),
+  onOpen: (line) => {
+    const { desk, id } = retellFor ?? { desk: desks.all()[0] };
+    retellFor = null;
+    retellDesks.set(line, desk);
+    // Another operator may have taken that caller while this was connecting: the next one is never answered by it.
+    const wanted = desk && canAnswer(desk) && (!id || id === desk.call.id);
+    return retellTurn(line, 0, () => (wanted ? answerCall(desk, desk.operator) : undefined)); // as /accept does
+  },
+  onTurn: (said, line, id) => {
+    const desk = retellDesks.get(line);
+    return retellTurn(line, id, () => (said && desk ? handleQuestion(desk, { text: said }) : undefined));
+  },
   onClose: (line) => {
     if (retell?.line === line) retell = null;
   },

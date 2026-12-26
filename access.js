@@ -40,6 +40,8 @@ export const ROUTES = {
   'POST /look': 'caller',
 
   'POST /accept': 'staff',
+  'POST /beat': 'staff',
+  'POST /retell': 'staff',
   'POST /pick': 'staff',
   'POST /ask': 'staff',
   'POST /suggestion': 'staff',

@@ -59,7 +59,9 @@ function load(scripts, fetch, extra = '') {
     addEventListener(name, act) {
       this.on[name] = (data) => act({ data: JSON.stringify(data) });
     }
-    close() {}
+    close() {
+      this.closed = true;
+    }
   }
   const document = { body, hidden: false, getElementById: $, createElement: element, addEventListener() {} };
   const own = {
@@ -80,7 +82,10 @@ function load(scripts, fetch, extra = '') {
     navigator: {},
     setInterval() {},
     clearInterval() {},
-    addEventListener() {},
+    happens: {}, // what the page listens to, by name
+    addEventListener(name, act) {
+      page.happens[name] = act;
+    },
   };
   const missing = {
     has: (it, key) => key in it || !(key in globalThis),
@@ -197,4 +202,52 @@ test('one lost request is sent again without a word, and a rejection is told onc
   assert.equal(asked, 2);
   assert.equal(hint.textContent, 'Call rejected and ended');
   assert.ok(!hint.classList.contains('failed'));
+});
+
+// The desk as the server shows it: a call with this id and status, and whatever else a test needs.
+const shown = (id, status, more = {}) => ({
+  ...{ id, status, server: 'a', facts: { emergency_type: 'fire' }, log: [], asks: [], answers: [], changed: {} },
+  ...{ waiting: [], incoming: [], team: [], screen: '', ...more },
+});
+const openDesk = async (fetch = async () => answer(200)) => {
+  const desk = load(DESK, async (path, init) =>
+    path === '/config' ? answer(200, { modes: [], voices: [] }) : fetch(path, init),
+  );
+  await sleep(20);
+  return { ...desk, show: (call) => desk.streams[0].on.state(call) };
+};
+
+test('an operator whose call went to someone else is told who has it', async () => {
+  const { $, show } = await openDesk();
+  show(shown('one', 'ringing'));
+  show(shown('two', 'ringing', { moved: { id: 'one', by: 'sana@example.com' } }));
+  assert.equal($('hint').textContent, 'sana@example.com has taken that call.');
+  $('hint').textContent = '';
+  show(shown('two', 'ringing', { moved: { id: 'one', by: 'sana@example.com' } }));
+  assert.equal($('hint').textContent, '', 'told once');
+});
+
+test('an operator who was a moment too late is told so', async () => {
+  const { $, show } = await openDesk(async (path) => answer(200, path === '/accept' ? { taken: 'Desk 2' } : {}));
+  show(shown('one', 'ringing'));
+  $('accept').onclick({ detail: 1 });
+  await sleep(100);
+  assert.equal($('hint').textContent, 'Desk 2 has taken that call.');
+});
+
+test('an operator who comes back to a call that went back in the line is told to take it again', async () => {
+  const { $, show } = await openDesk();
+  show(shown('one', 'active'));
+  show(shown('one', 'ringing'));
+  assert.match($('hint').textContent, /You were disconnected.*Press Accept/);
+});
+
+test('a desk that is left hangs up its live updates at once, and gets them again when the browser brings it back', async () => {
+  const { page, streams } = await openDesk();
+  page.happens.pagehide();
+  assert.ok(streams[0].closed, 'a browser keeps the page frozen, with its connection open');
+  page.happens.pageshow({ persisted: true });
+  assert.equal(streams.length, 2);
+  page.happens.pageshow({ persisted: false });
+  assert.equal(streams.length, 2, 'not on a normal load');
 });
